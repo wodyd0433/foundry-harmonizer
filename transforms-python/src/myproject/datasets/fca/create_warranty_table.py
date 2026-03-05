@@ -78,11 +78,13 @@ def compute(
     # -----------------------------------------------------------
     # 5. Final select with derived fields
     # -----------------------------------------------------------
-    result = joined.select(
-        (pl.lit(Customer.FCA + "_") + pl.col("claim_id")).alias(WarrantyClaim.claim_id),
+    result = joined.with_columns(
+        pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
+    ).select(
+        (pl.col(WarrantyClaim.customer_id) + pl.lit("-") + pl.col("claim_id")).alias(WarrantyClaim.claim_id),
         pl.col("claim_id").alias(WarrantyClaim.claim_number),
         pl.col("vin").alias(WarrantyClaim.vin),
-        pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
+        pl.col(WarrantyClaim.customer_id),
         pl.col(WarrantyClaim.odometer_km),
         pl.col(WarrantyClaim.repair_date),
         (
