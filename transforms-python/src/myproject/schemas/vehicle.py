@@ -45,7 +45,7 @@ class Vehicle:
         ]
         if expected_customer_id:
             output.append(
-                Check(E.col(Vehicle.customer_id).equals(expected_customer_id), f"Verify Customer", on_error="FAIL")
+                Check(E.col(Vehicle.customer_id).equals(expected_customer_id), "Verify Customer", on_error="FAIL")
             )
 
         return output
