@@ -1,0 +1,35 @@
+import polars as pl
+
+
+class Vehicle:
+    SCHEMA = pl.Schema(
+        {
+            "vin": pl.Utf8,
+            "model_year": pl.Utf8,
+            "model": pl.Utf8,
+            "body_model": pl.Utf8,
+            "vehicle_line": pl.Utf8,
+            "production_date": pl.Date,
+            "warranty_start_date": pl.Date,
+            "in_service_date": pl.Date,
+            "sold_date": pl.Date,
+            "ship_date": pl.Date,
+            "country": pl.Utf8,
+            "customer_id": pl.Utf8,
+        }
+    )
+
+    (
+        vin,
+        model_year,
+        model,
+        body_model,
+        vehicle_line,
+        production_date,
+        warranty_start_date,
+        in_service_date,
+        sold_date,
+        ship_date,
+        country,
+        customer_id,
+    ) = SCHEMA.names()
