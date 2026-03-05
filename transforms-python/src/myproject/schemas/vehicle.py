@@ -1,4 +1,6 @@
 import polars as pl
+from transforms.api import Check
+from transforms import expectations as E
 
 
 class Vehicle:
@@ -33,3 +35,8 @@ class Vehicle:
         country,
         customer_id,
     ) = SCHEMA.names()
+
+    CHECKS = [
+        Check(E.primary_key(vin), "Pk check", on_error="FAIL"),
+        Check(E.schema().equals(SCHEMA), "Schema check", on_error="FAIL"),
+    ]
