@@ -36,7 +36,10 @@ class Vehicle:
         customer_id,
     ) = SCHEMA.names()
 
-    CHECKS = [
-        Check(E.primary_key(vin), "Pk check", on_error="FAIL"),
-        Check(E.schema().equals(SCHEMA), "Schema check", on_error="FAIL"),
-    ]
+    @staticmethod
+    def checks(customer_id: str) -> list:
+        return [
+            Check(E.primary_key(Vehicle.vin), "Primary key", on_error="FAIL"),
+            Check(E.schema().equals(Vehicle.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.col(Vehicle.customer_id).equals(customer_id), f"Correct Customer", on_error="FAIL"),
+        ]

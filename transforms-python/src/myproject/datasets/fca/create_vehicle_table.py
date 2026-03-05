@@ -7,7 +7,9 @@ COUNTRY_MAP = {"USA": "UNITED STATES", "undefined": None, "": None}
 
 
 @transform.using(
-    output_dataset=Output("ri.foundry.main.dataset.71a51075-82a3-45e4-a807-c29ad7fec372", checks=Vehicle.CHECKS),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.71a51075-82a3-45e4-a807-c29ad7fec372", checks=Vehicle.checks(Customer.FCA)
+    ),
     vin_dataset=Input("ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"),
     vehicle_dataset=Input("ri.foundry.main.dataset.7688d212-bda0-41a9-9cb5-0b6ca84d2091"),
 )
