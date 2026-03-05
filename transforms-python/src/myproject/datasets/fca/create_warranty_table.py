@@ -30,17 +30,25 @@ def compute(
     # 1. GCS VIN Details → 1 row per (vin, claim_id)
     # -----------------------------------------------------------
     claims_gcs = (
-        vin_df.with_columns(
+        vin_df.filter(pl.col("error").is_null())
+        .with_columns(
             pl.col("repair_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
-            pl.col("dealerCountry").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
+            pl.col("totExpense").cast(pl.Float64, strict=False).alias(WarrantyClaim.total_expense),
+            pl.when(pl.col("dealerCountry").str.strip_chars().is_in(["undefined", "", "null"]))
+            .then(None)
+            .when(pl.col("dealerCountry").str.strip_chars() == "USA")
+            .then(pl.lit("UNITED STATES"))
+            .otherwise(pl.col("dealerCountry").str.strip_chars())
+            .alias(WarrantyClaim.country),
         )
-        .group_by("vin", "claim_id")
-        .agg(
-            pl.col(WarrantyClaim.repair_date).drop_nulls().first(),
-            pl.col("mileage_km").drop_nulls().first().alias(WarrantyClaim.odometer_km),
-            pl.col("narrative").drop_nulls().first().alias(WarrantyClaim.narrative),
-            pl.col(WarrantyClaim.country).drop_nulls().first(),
-            pl.col("totExpense").cast(pl.Float64, strict=False).drop_nulls().first().alias(WarrantyClaim.total_expense),
+        .unique(subset=["vin", "claim_id"])
+        .select(
+            "vin",
+            "claim_id",
+            WarrantyClaim.repair_date,
+            pl.col("mileage_km").alias(WarrantyClaim.odometer_km),
+            WarrantyClaim.country,
+            WarrantyClaim.total_expense,
         )
     )
 
@@ -87,16 +95,10 @@ def compute(
         pl.col(WarrantyClaim.customer_id),
         pl.col(WarrantyClaim.odometer_km),
         pl.col(WarrantyClaim.repair_date),
-        (
-            (pl.col("adj_labor") + pl.col("adj_parts"))
-            / (pl.col(WarrantyClaim.total_labor_cost) + pl.col(WarrantyClaim.total_part_cost))
-        ).alias(WarrantyClaim.technical_factor),
         pl.col(WarrantyClaim.total_labor_cost),
         pl.col(WarrantyClaim.total_part_cost),
-        pl.col(WarrantyClaim.narrative),
-        pl.col(WarrantyClaim.country),
         pl.col(WarrantyClaim.total_expense),
-        (pl.col("adj_labor") + pl.col("adj_parts")).alias(WarrantyClaim.total_cost_after_tf),
+        pl.col(WarrantyClaim.country),
     )
 
     output_dataset.write_dataframe(result)
