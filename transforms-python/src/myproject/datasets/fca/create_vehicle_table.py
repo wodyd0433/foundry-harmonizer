@@ -19,6 +19,10 @@ def compute(
     vin_deduped = (
         vin_df.with_columns(
             pl.col("inSrvDate").str.to_date("%m/%d/%Y", strict=False).alias("in_service_date"),
+            pl.col("dealerCountry")
+              .str.strip_chars()
+              .replace({"USA": "UNITED STATES", "undefined": None, "": None})
+              .alias("country"),
         )
         .group_by("vin")
         .agg(
