@@ -89,7 +89,9 @@ def compute(
     result = joined.with_columns(
         pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
     ).select(
-        (pl.col(WarrantyClaim.customer_id) + pl.lit("-") + pl.col("claim_id")).alias(WarrantyClaim.claim_id),
+        (pl.col(WarrantyClaim.customer_id) + pl.lit("-") + pl.col("vin") + pl.lit("-") + pl.col("claim_id")).alias(
+            WarrantyClaim.claim_id
+        ),
         pl.col("claim_id").alias(WarrantyClaim.claim_number),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
