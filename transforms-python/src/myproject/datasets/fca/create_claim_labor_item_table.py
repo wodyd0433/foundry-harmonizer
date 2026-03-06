@@ -6,7 +6,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.af76f944-d7e3-4349-9d11-8f1267bf60a3",
+        "ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49",
         checks=ClaimLaborItem.checks(Customer.FCA),
     ),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
