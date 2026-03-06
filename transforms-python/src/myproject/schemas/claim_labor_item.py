@@ -30,7 +30,7 @@ class ClaimLaborItem:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks(expected_customer_id: Optional[str] = None) -> list:
+    def checks(expected_customer_id: Optional[str] = None) -> list[Check]:
         output = [
             Check(E.primary_key(ClaimLaborItem.claim_labor_item_id), "Primary key", on_error="FAIL"),
             Check(E.schema().equals(ClaimLaborItem.SCHEMA), "Schema", on_error="FAIL"),

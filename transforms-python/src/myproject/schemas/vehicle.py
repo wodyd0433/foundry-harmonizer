@@ -38,7 +38,7 @@ class Vehicle:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks(expected_customer_id: Optional[str] = None) -> list:
+    def checks(expected_customer_id: Optional[str] = None) -> list[Check]:
         output = [
             Check(E.primary_key(Vehicle.vin), "Primary key", on_error="FAIL"),
             Check(E.schema().equals(Vehicle.SCHEMA), "Schema", on_error="FAIL"),
