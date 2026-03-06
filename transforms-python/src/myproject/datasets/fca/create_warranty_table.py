@@ -5,7 +5,7 @@ from ...schemas.warranty_claim import WarrantyClaim
 from .utils import generate_claim_id
 
 
-COUNTRY_MAP = {"USA": "UNITED STATES", "undefined": None, "": None}
+COUNTRY_MAP = {"USA": "UNITED STATES", "undefined": None, "null": None, "": None}
 
 
 @transform.using(
@@ -35,12 +35,7 @@ def compute(
         .with_columns(
             pl.col("repair_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
             pl.col("totExpense").cast(pl.Float64, strict=False).alias(WarrantyClaim.total_expense),
-            pl.when(pl.col("dealerCountry").str.strip_chars().is_in(["undefined", "", "null"]))
-            .then(None)
-            .when(pl.col("dealerCountry").str.strip_chars() == "USA")
-            .then(pl.lit("UNITED STATES"))
-            .otherwise(pl.col("dealerCountry").str.strip_chars())
-            .alias(WarrantyClaim.country),
+            pl.col("dealerCountry").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
         )
         .unique(subset=["vin", "claim_id"])
         .select(
