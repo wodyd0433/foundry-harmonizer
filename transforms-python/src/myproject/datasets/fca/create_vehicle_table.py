@@ -31,7 +31,7 @@ def compute(
         .agg(
             pl.col("bodyModelDesc").drop_nulls().first().alias(Vehicle.model),
             pl.col("vinModelYear").drop_nulls().first().alias(Vehicle.model_year),
-            pl.col("dealerCountry").drop_nulls().first().alias(Vehicle.country),
+            pl.col(Vehicle.country).drop_nulls().first(),
             pl.col("in_service_date").drop_nulls().first().alias(Vehicle.in_service_date),
         )
     )
