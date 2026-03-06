@@ -2,8 +2,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.vehicle import Vehicle
 from ...schemas.customer import Customer
-
-COUNTRY_MAP = {"USA": "UNITED STATES", "undefined": None, "": None}
+from .utils import COUNTRY_MAP
 
 
 @transform.using(

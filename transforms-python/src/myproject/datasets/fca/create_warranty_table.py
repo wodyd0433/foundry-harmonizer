@@ -2,10 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from .utils import generate_claim_id
-
-
-COUNTRY_MAP = {"USA": "UNITED STATES", "undefined": None, "null": None, "": None}
+from .utils import generate_claim_id, COUNTRY_MAP
 
 
 @transform.using(
