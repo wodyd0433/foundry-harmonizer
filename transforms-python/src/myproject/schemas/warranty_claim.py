@@ -11,12 +11,13 @@ class WarrantyClaim:
             "claim_id": pl.Utf8,
             "vin": pl.Utf8,
             "customer_id": pl.Utf8,
-            "odometer_km": pl.Int64,
+            "mileage": pl.Int64,
+            "mileage_type": pl.Utf8,
             "repair_date": pl.Date,
-            "total_labor_cost": pl.Float64,
-            "total_part_cost": pl.Float64,
-            "total_expense": pl.Float64,
+            "occurrence_date": pl.Date,
             "country": pl.Utf8,
+            "market": pl.Utf8,
+            "invoice_id": pl.Utf8,
         }
     )
 
@@ -25,12 +26,13 @@ class WarrantyClaim:
         claim_id,
         vin,
         customer_id,
-        odometer_km,
+        mileage,
+        mileage_type,
         repair_date,
-        total_labor_cost,
-        total_part_cost,
-        total_expense,
+        occurrence_date,
         country,
+        market,
+        invoice_id,
     ) = SCHEMA.names()
 
     @staticmethod

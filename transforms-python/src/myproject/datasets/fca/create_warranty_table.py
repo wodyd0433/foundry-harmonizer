@@ -12,17 +12,14 @@ from .utils import generate_claim_pk, COUNTRY_MAP
     ),
     vin_details=Input("ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
-    part_expense=Input("ri.foundry.main.dataset.42169e22-b502-40e3-ac93-472f1f6e8247"),
 )
 def compute(
     output_dataset: LightweightOutput,
     vin_details: LightweightInput,
     lop_expense: LightweightInput,
-    part_expense: LightweightInput,
 ):
     vin_df = vin_details.polars()
     lop_df = lop_expense.polars()
-    part_df = part_expense.polars()
 
     # -----------------------------------------------------------
     # 1. GCS VIN Details → 1 row per (vin, claim_id)
@@ -31,7 +28,7 @@ def compute(
         vin_df.filter(pl.col("error").is_null())
         .with_columns(
             pl.col("repair_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
-            pl.col("totExpense").cast(pl.Float64, strict=False).alias(WarrantyClaim.total_expense),
+            pl.col("receivedDate").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.occurrence_date),
             pl.col("dealerCountry").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
         )
         .unique(subset=["vin", "claim_id"])
@@ -39,45 +36,30 @@ def compute(
             "vin",
             "claim_id",
             WarrantyClaim.repair_date,
-            pl.col("mileage_km").alias(WarrantyClaim.odometer_km),
+            WarrantyClaim.occurrence_date,
+            pl.col("mileage_km").alias(WarrantyClaim.mileage),
+            pl.lit("km").alias(WarrantyClaim.mileage_type),
             WarrantyClaim.country,
-            WarrantyClaim.total_expense,
+            pl.col("market").alias(WarrantyClaim.market),
         )
     )
 
     # -----------------------------------------------------------
-    # 2. SWRS LOP Expense → aggregate labor costs per claim
+    # 2. LOP Expense → extract debit number per (vin, claim_id)
     # -----------------------------------------------------------
-    labor_by_claim = (
-        lop_df.group_by("Vin#", "Claim#")
-        .agg(
-            pl.col("Claim_Labor_Expense__$_").sum().alias(WarrantyClaim.total_labor_cost),
-            pl.col("Total_Adj_LOP_Expense__$_").sum().alias("adj_labor"),
-        )
-        .rename({"Vin#": "vin", "Claim#": "claim_id"})
-    )
+    debit_by_claim = lop_df.select(
+        pl.col("Vin#").alias("vin"),
+        pl.col("Claim#").alias("claim_id"),
+        pl.col("Debit_#").alias(WarrantyClaim.invoice_id),
+    ).unique(subset=["vin", "claim_id"])
 
     # -----------------------------------------------------------
-    # 3. SWRS Part Expense → aggregate part costs per claim
+    # 3. Join GCS claims with debit numbers
     # -----------------------------------------------------------
-    parts_by_claim = (
-        part_df.group_by("Vin#", "Claim#")
-        .agg(
-            pl.col("Claim_Part_Expense_$_").sum().alias(WarrantyClaim.total_part_cost),
-            pl.col("Total_Adj_Part_Expense_$_").sum().alias("adj_parts"),
-        )
-        .rename({"Vin#": "vin", "Claim#": "claim_id"})
-    )
+    joined = claims_gcs.join(debit_by_claim, on=["vin", "claim_id"], how="left")
 
     # -----------------------------------------------------------
-    # 4. Join all three on (vin, claim_id)
-    # -----------------------------------------------------------
-    joined = claims_gcs.join(labor_by_claim, on=["vin", "claim_id"], how="left", suffix="_labor").join(
-        parts_by_claim, on=["vin", "claim_id"], how="left", suffix="_parts"
-    )
-
-    # -----------------------------------------------------------
-    # 5. Final select with derived fields
+    # 4. Final select with derived fields
     # -----------------------------------------------------------
     result = joined.with_columns(
         pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
@@ -86,12 +68,13 @@ def compute(
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
-        pl.col(WarrantyClaim.odometer_km),
+        pl.col(WarrantyClaim.mileage),
+        pl.col(WarrantyClaim.mileage_type),
         pl.col(WarrantyClaim.repair_date),
-        pl.col(WarrantyClaim.total_labor_cost),
-        pl.col(WarrantyClaim.total_part_cost),
-        pl.col(WarrantyClaim.total_expense),
+        pl.col(WarrantyClaim.occurrence_date),
         pl.col(WarrantyClaim.country),
+        pl.col(WarrantyClaim.market),
+        pl.col(WarrantyClaim.invoice_id),
     )
 
     output_dataset.write_dataframe(result)
