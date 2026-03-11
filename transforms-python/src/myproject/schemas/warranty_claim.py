@@ -7,8 +7,8 @@ from transforms import expectations as E
 class WarrantyClaim:
     SCHEMA = pl.Schema(
         {
+            "claim_pk": pl.Utf8,
             "claim_id": pl.Utf8,
-            "claim_number": pl.Utf8,
             "vin": pl.Utf8,
             "customer_id": pl.Utf8,
             "odometer_km": pl.Int64,
@@ -21,8 +21,8 @@ class WarrantyClaim:
     )
 
     (
+        claim_pk,
         claim_id,
-        claim_number,
         vin,
         customer_id,
         odometer_km,
@@ -36,7 +36,7 @@ class WarrantyClaim:
     @staticmethod
     def checks(expected_customer_id: Optional[str] = None) -> list[Check]:
         output = [
-            Check(E.primary_key(WarrantyClaim.claim_id), "Primary key", on_error="FAIL"),
+            Check(E.primary_key(WarrantyClaim.claim_pk), "Primary key", on_error="FAIL"),
             Check(E.schema().equals(WarrantyClaim.SCHEMA), "Schema", on_error="FAIL"),
         ]
         if expected_customer_id:

@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
-from .utils import generate_claim_id
+from .utils import generate_claim_pk
 
 
 @transform.using(
@@ -47,8 +47,8 @@ def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lo
                 + pl.col("LOP")
                 + pl.lit("-")
                 + pl.col("_group_idx").cast(pl.Utf8)
-            ).alias(ClaimLaborItem.claim_labor_item_id),
-            generate_claim_id(ClaimLaborItem.customer_id, "Vin#", "Claim#").alias(ClaimLaborItem.claim_id),
+            ).alias(ClaimLaborItem.claim_labor_item_pk),
+            generate_claim_pk(ClaimLaborItem.customer_id, "Vin#", "Claim#").alias(ClaimLaborItem.claim_pk),
             pl.col("Vin#").alias(ClaimLaborItem.vin),
             pl.col(ClaimLaborItem.customer_id),
             pl.col("LOP").alias(ClaimLaborItem.labor_code),

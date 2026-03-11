@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from .utils import generate_claim_id, COUNTRY_MAP
+from .utils import generate_claim_pk, COUNTRY_MAP
 
 
 @transform.using(
@@ -82,8 +82,8 @@ def compute(
     result = joined.with_columns(
         pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
     ).select(
-        generate_claim_id(WarrantyClaim.customer_id, "vin", "claim_id").alias(WarrantyClaim.claim_id),
-        pl.col("claim_id").alias(WarrantyClaim.claim_number),
+        generate_claim_pk(WarrantyClaim.customer_id, "vin", "claim_id").alias(WarrantyClaim.claim_pk),
+        pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
         pl.col(WarrantyClaim.odometer_km),
