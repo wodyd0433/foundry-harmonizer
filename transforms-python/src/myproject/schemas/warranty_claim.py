@@ -19,6 +19,7 @@ class WarrantyClaim:
             "country": pl.Utf8,
             "market": pl.Utf8,
             "invoice_id": pl.Utf8,
+            "invoice_date": pl.Date,
             "project": pl.Utf8,
         }
     )
@@ -36,6 +37,7 @@ class WarrantyClaim:
         country,
         market,
         invoice_id,
+        invoice_date,
         project,
     ) = SCHEMA.names()
 

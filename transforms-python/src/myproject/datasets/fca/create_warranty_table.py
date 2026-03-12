@@ -53,6 +53,7 @@ def compute(
         pl.col("Vin#").alias("vin"),
         pl.col("Claim#").alias("claim_id"),
         pl.col("Debit_#").alias(WarrantyClaim.invoice_id),
+        pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
     ).unique(subset=["vin", "claim_id"])
 
@@ -79,6 +80,7 @@ def compute(
         pl.col(WarrantyClaim.country),
         pl.col(WarrantyClaim.market),
         pl.col(WarrantyClaim.invoice_id),
+        pl.col(WarrantyClaim.invoice_date),
         pl.col(WarrantyClaim.project),
     )
 
