@@ -12,7 +12,7 @@ class Vehicle:
             "assembly_date": pl.Date,
             "warranty_start_date": pl.Date,
             "sold_date": pl.Date,
-            "ship_date": pl.Date,
+            "customer_delivery_date": pl.Date,
         }
     )
 
@@ -23,7 +23,7 @@ class Vehicle:
         assembly_date,
         warranty_start_date,
         sold_date,
-        ship_date,
+        customer_delivery_date,
     ) = SCHEMA.names()
 
     @staticmethod

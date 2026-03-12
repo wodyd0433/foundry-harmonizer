@@ -28,7 +28,8 @@ def compute(
         vin_df.filter(pl.col("parse_error").is_null())
         .with_columns(
             pl.col("completed_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
-            pl.col("received_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.occurrence_date),
+            pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
+            pl.col("received_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.received_date),
             pl.col("occurrence_country").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
         )
         .unique(subset=["vin", "claim_id"])
@@ -37,6 +38,7 @@ def compute(
             "claim_id",
             WarrantyClaim.repair_date,
             WarrantyClaim.occurrence_date,
+            WarrantyClaim.received_date,
             pl.col("odometer").alias(WarrantyClaim.mileage),
             pl.col("odometerType").alias(WarrantyClaim.mileage_type),
             WarrantyClaim.country,
@@ -73,6 +75,7 @@ def compute(
         pl.col(WarrantyClaim.mileage_type),
         pl.col(WarrantyClaim.repair_date),
         pl.col(WarrantyClaim.occurrence_date),
+        pl.col(WarrantyClaim.received_date),
         pl.col(WarrantyClaim.country),
         pl.col(WarrantyClaim.market),
         pl.col(WarrantyClaim.invoice_id),
