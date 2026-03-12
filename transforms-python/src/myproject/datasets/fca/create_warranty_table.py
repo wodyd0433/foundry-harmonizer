@@ -25,11 +25,11 @@ def compute(
     # 1. GCS VIN Details → 1 row per (vin, claim_id)
     # -----------------------------------------------------------
     claims_gcs = (
-        vin_df.filter(pl.col("error").is_null())
+        vin_df.filter(pl.col("parse_error").is_null())
         .with_columns(
-            pl.col("repair_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
-            pl.col("receivedDate").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.occurrence_date),
-            pl.col("dealerCountry").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
+            pl.col("completed_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
+            pl.col("received_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.occurrence_date),
+            pl.col("occurrence_country").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
         )
         .unique(subset=["vin", "claim_id"])
         .select(
@@ -37,8 +37,8 @@ def compute(
             "claim_id",
             WarrantyClaim.repair_date,
             WarrantyClaim.occurrence_date,
-            pl.col("mileage_km").alias(WarrantyClaim.mileage),
-            pl.lit("km").alias(WarrantyClaim.mileage_type),
+            pl.col("odometer").alias(WarrantyClaim.mileage),
+            pl.col("odometerType").alias(WarrantyClaim.mileage_type),
             WarrantyClaim.country,
             pl.col("market").alias(WarrantyClaim.market),
         )
