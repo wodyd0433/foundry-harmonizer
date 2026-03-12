@@ -30,8 +30,7 @@ def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lo
     #    generate PK with within-group rank for duplicates
     # -----------------------------------------------------------
     result = (
-        lop_df.filter(~pl.col("is_cancelled"))
-        .join(lop_ref_deduped, left_on="LOP", right_on="lop_id", how="left")
+        lop_df.join(lop_ref_deduped, left_on="LOP", right_on="lop_id", how="left")
         .with_columns(
             pl.lit(Customer.FCA).alias(ClaimLaborItem.customer_id),
             pl.cum_count("LOP").over("Vin#", "Claim#", "LOP").alias("_group_idx"),
