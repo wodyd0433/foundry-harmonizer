@@ -16,21 +16,19 @@ def compute(
 
     # -----------------------------------------------------------
     # 1. Deduplicate VIN Details → 1 row per VIN
+    #    Sources: bodyModelDesc (model), vinModelYear (model_year)
     # -----------------------------------------------------------
     vin_deduped = (
-        vin_df.with_columns(
-            pl.col("inSrvDate").str.to_date("%m/%d/%Y", strict=False).alias(Vehicle.in_service_date),
-        )
-        .group_by("vin")
+        vin_df.group_by("vin")
         .agg(
             pl.col("bodyModelDesc").drop_nulls().first().alias(Vehicle.model),
             pl.col("vinModelYear").drop_nulls().first().alias(Vehicle.model_year),
-            pl.col("in_service_date").drop_nulls().first().alias(Vehicle.in_service_date),
         )
     )
 
     # -----------------------------------------------------------
     # 2. Deduplicate Vehicle Details → 1 row per VIN
+    #    Sources: warBuildDate, warrDate, soldToDate, shipToDate
     # -----------------------------------------------------------
     veh_deduped = (
         veh_df.with_columns(
@@ -41,7 +39,6 @@ def compute(
         )
         .group_by("vin")
         .agg(
-            pl.col("vin_model_year").drop_nulls().first().alias(Vehicle.model_year),
             pl.col("assembly_date").drop_nulls().first(),
             pl.col("warranty_start_date").drop_nulls().first(),
             pl.col("sold_date").drop_nulls().first(),
@@ -52,20 +49,19 @@ def compute(
     # -----------------------------------------------------------
     # 3. Join on VIN
     # -----------------------------------------------------------
-    joined = veh_deduped.join(vin_deduped, on="vin", how="full", coalesce=True, suffix="_vin")
+    joined = veh_deduped.join(vin_deduped, on="vin", how="full", coalesce=True)
 
     # -----------------------------------------------------------
     # 4. Final canonical Vehicle schema
     # -----------------------------------------------------------
     result = joined.select(
         Vehicle.vin,
-        pl.coalesce("model_year", "model_year_vin").alias(Vehicle.model_year),
+        Vehicle.model_year,
         Vehicle.model,
         Vehicle.assembly_date,
         Vehicle.warranty_start_date,
-        Vehicle.in_service_date,
         Vehicle.sold_date,
         Vehicle.ship_date,
     )
 
-    output_dataset.write_dataframe(result)
+    output_dataset.write_table(result)

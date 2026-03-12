@@ -11,7 +11,6 @@ class Vehicle:
             "model": pl.Utf8,
             "assembly_date": pl.Date,
             "warranty_start_date": pl.Date,
-            "in_service_date": pl.Date,
             "sold_date": pl.Date,
             "ship_date": pl.Date,
         }
@@ -23,7 +22,6 @@ class Vehicle:
         model,
         assembly_date,
         warranty_start_date,
-        in_service_date,
         sold_date,
         ship_date,
     ) = SCHEMA.names()
