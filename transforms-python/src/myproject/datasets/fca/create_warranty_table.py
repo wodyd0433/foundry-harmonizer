@@ -51,6 +51,7 @@ def compute(
         pl.col("Vin#").alias("vin"),
         pl.col("Claim#").alias("claim_id"),
         pl.col("Debit_#").alias(WarrantyClaim.invoice_id),
+        pl.col("project").alias(WarrantyClaim.project),
     ).unique(subset=["vin", "claim_id"])
 
     # -----------------------------------------------------------
@@ -75,6 +76,7 @@ def compute(
         pl.col(WarrantyClaim.country),
         pl.col(WarrantyClaim.market),
         pl.col(WarrantyClaim.invoice_id),
+        pl.col(WarrantyClaim.project),
     )
 
-    output_dataset.write_dataframe(result)
+    output_dataset.write_table(result)

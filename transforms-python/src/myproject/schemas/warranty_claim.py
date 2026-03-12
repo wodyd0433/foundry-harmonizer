@@ -18,6 +18,7 @@ class WarrantyClaim:
             "country": pl.Utf8,
             "market": pl.Utf8,
             "invoice_id": pl.Utf8,
+            "project": pl.Utf8,
         }
     )
 
@@ -33,6 +34,7 @@ class WarrantyClaim:
         country,
         market,
         invoice_id,
+        project,
     ) = SCHEMA.names()
 
     @staticmethod
