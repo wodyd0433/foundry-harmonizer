@@ -54,6 +54,7 @@ def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lo
             pl.col(ClaimLaborItem.labor_description),
             pl.col("LOP__Hours_").alias(ClaimLaborItem.labor_hours),
             pl.col("Claim_Labor_Expense__$_").alias(ClaimLaborItem.labor_cost),
+            pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimLaborItem.paid_date),
         )
     )
 

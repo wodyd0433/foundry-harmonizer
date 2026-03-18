@@ -178,6 +178,7 @@ ad241afe - linux-64 @ conda @ ri.artifacts.repository.artifactory.external-conda
 [pip-indices]
 ri.artifacts.repository.python-library.foundry-transforms-lib
 ri.stemma.main.repository.17b0b8ee-f1e9-4767-95e7-a0860b07a9c1
+ri.transforms-addons-bundle..artifacts.bundle
 ri.transforms.python.artifacts.runtime
 
 [cran-repos]

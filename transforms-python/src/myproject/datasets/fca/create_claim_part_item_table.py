@@ -37,6 +37,7 @@ def compute(output_dataset: LightweightOutput, part_expense: LightweightInput):
         pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.part_description),
         pl.col("Part_Quantity").alias(ClaimPartItem.quantity),
         pl.col("Total_Adj_Part_Expense_$_").alias(ClaimPartItem.part_cost),
+        pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimPartItem.paid_date),
     )
 
     output_dataset.write_dataframe(result)
