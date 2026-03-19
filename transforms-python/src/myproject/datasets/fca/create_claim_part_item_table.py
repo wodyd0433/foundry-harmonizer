@@ -11,9 +11,21 @@ from .utils import generate_claim_pk
         checks=ClaimPartItem.checks(Customer.FCA),
     ),
     part_expense=Input("ri.foundry.main.dataset.42169e22-b502-40e3-ac93-472f1f6e8247"),
+    gcs_parts=Input("ri.foundry.main.dataset.5785e754-eea8-44ce-bbab-cd8b1b775200"),
 )
-def compute(output_dataset: LightweightOutput, part_expense: LightweightInput):
+def compute(output_dataset: LightweightOutput, part_expense: LightweightInput, gcs_parts: LightweightInput):
     part_df = part_expense.polars()
+
+    # Build a deduplicated part_number -> description lookup from GCS parts
+    parts_lookup = (
+        gcs_parts.polars(lazy=True)
+        .select(
+            pl.col("part_number"),
+            pl.col("description"),
+        )
+        .unique(subset=["part_number"])
+        .collect()
+    )
 
     result = part_df.with_columns(
         pl.lit(Customer.FCA).alias(ClaimPartItem.customer_id),
@@ -34,10 +46,21 @@ def compute(output_dataset: LightweightOutput, part_expense: LightweightInput):
         pl.col("Vin#").alias(ClaimPartItem.vin),
         pl.col(ClaimPartItem.customer_id),
         pl.col("Failed_Part_#").alias(ClaimPartItem.part_number),
-        pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.part_description),
         pl.col("Part_Quantity").alias(ClaimPartItem.quantity),
         pl.col("Total_Adj_Part_Expense_$_").alias(ClaimPartItem.part_cost),
         pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimPartItem.paid_date),
-    )
+    ).join(
+        parts_lookup,
+        left_on=ClaimPartItem.part_number,
+        right_on="part_number",
+        how="left",
+    ).with_columns(
+        # Replace "undefined" descriptions with null for cleanliness
+        pl.when(pl.col("description") == "undefined")
+        .then(None)
+        .otherwise(pl.col("description"))
+        .cast(pl.Utf8)
+        .alias(ClaimPartItem.part_description),
+    ).select(ClaimPartItem.SCHEMA.names())
 
     output_dataset.write_dataframe(result)
