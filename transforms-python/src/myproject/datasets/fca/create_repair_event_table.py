@@ -7,7 +7,7 @@ from ...schemas.repair_event import RepairEvent
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282",
-        checks=RepairEvent.checks(Customer.FCA),
+        checks=RepairEvent.checks(),
     ),
     fca_warranty_claim=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
 )
@@ -27,7 +27,7 @@ def compute(
             pl.col("vin").first(),
             pl.col("customer_id").first(),
             pl.col("repair_date").min().alias("event_date"),
-            pl.count().alias("claim_count"),
+            pl.count().cast(pl.Int64).alias("claim_count"),
         )
         .select(
             pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),

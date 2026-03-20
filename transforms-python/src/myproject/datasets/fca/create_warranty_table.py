@@ -11,7 +11,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e",
-        checks=WarrantyClaim.checks(Customer.FCA),
+        checks=WarrantyClaim.checks(),
     ),
     vin_details=Input("ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),

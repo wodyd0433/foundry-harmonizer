@@ -1,0 +1,14 @@
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...schemas.repair_event import RepairEvent
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c", checks=RepairEvent.checks()
+    ),
+    fca_dataset=Input("ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282"),
+)
+def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
+    result = pl.concat([fca_dataset.polars()])
+    output_dataset.write_table(result)

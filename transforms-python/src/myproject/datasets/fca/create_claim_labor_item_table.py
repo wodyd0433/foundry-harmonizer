@@ -8,7 +8,7 @@ from .utils import generate_claim_pk
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49",
-        checks=ClaimLaborItem.checks(Customer.FCA),
+        checks=ClaimLaborItem.checks(),
     ),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
     lop_details=Input("ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"),

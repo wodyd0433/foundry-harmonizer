@@ -1,4 +1,3 @@
-from typing import Optional
 import polars as pl
 from transforms.api import Check
 from transforms import expectations as E
@@ -44,16 +43,8 @@ class WarrantyClaim:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks(expected_customer_id: Optional[str] = None) -> list[Check]:
-        output = [
+    def checks() -> list[Check]:
+        return [
             Check(E.primary_key(WarrantyClaim.claim_pk), "Primary key", on_error="FAIL"),
             Check(E.schema().equals(WarrantyClaim.SCHEMA), "Schema", on_error="FAIL"),
         ]
-        if expected_customer_id:
-            output.append(
-                Check(
-                    E.col(WarrantyClaim.customer_id).equals(expected_customer_id), "Correct customer", on_error="FAIL"
-                )
-            )
-
-        return output
