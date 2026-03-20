@@ -1,0 +1,41 @@
+from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
+import polars as pl
+from ...schemas.customer import Customer
+from ...schemas.repair_event import RepairEvent
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282",
+        checks=RepairEvent.checks(Customer.FCA),
+    ),
+    fca_warranty_claim=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    fca_warranty_claim: LightweightInput,
+):
+    claims_df = fca_warranty_claim.polars()
+
+    # -----------------------------------------------------------
+    # repair_event_pk is already computed on FCA Warranty Claim.
+    # Just group by it to produce the Repair Event table.
+    # -----------------------------------------------------------
+    repair_events = (
+        claims_df.group_by("repair_event_pk")
+        .agg(
+            pl.col("vin").first(),
+            pl.col("customer_id").first(),
+            pl.col("repair_date").min().alias("event_date"),
+            pl.count().alias("claim_count"),
+        )
+        .select(
+            pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
+            pl.col("vin").alias(RepairEvent.vin),
+            pl.col("customer_id").alias(RepairEvent.customer_id),
+            pl.col("event_date").alias(RepairEvent.event_date),
+            pl.col("claim_count").alias(RepairEvent.claim_count),
+        )
+    )
+
+    output_dataset.write_table(repair_events)

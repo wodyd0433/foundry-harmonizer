@@ -2,7 +2,10 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from .utils import generate_claim_pk, COUNTRY_MAP
+from .utils import generate_claim_pk, assign_repair_event_groups, COUNTRY_MAP
+
+REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
+REPAIR_EVENT_MILEAGE_TOLERANCE = 50
 
 
 @transform.using(
@@ -67,11 +70,22 @@ def compute(
     # -----------------------------------------------------------
     result = joined.with_columns(
         pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
-    ).select(
+    )
+
+    # Assign repair_event_pk via fuzzy grouping
+    result = assign_repair_event_groups(
+        result,
+        customer_id=Customer.FCA,
+        date_tolerance_days=REPAIR_EVENT_DATE_TOLERANCE_DAYS,
+        mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
+    )
+
+    result = result.select(
         generate_claim_pk(WarrantyClaim.customer_id, "vin", "claim_id").alias(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
+        pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),
         pl.col(WarrantyClaim.repair_date),
