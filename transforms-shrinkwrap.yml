@@ -111,6 +111,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"
+- alias: "ri.foundry.main.dataset.f6343fe3-21bd-4cd6-adc2-5542fbd40176"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f6343fe3-21bd-4cd6-adc2-5542fbd40176"
 - alias: "ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49"
   modes:
   - "BUILD"
