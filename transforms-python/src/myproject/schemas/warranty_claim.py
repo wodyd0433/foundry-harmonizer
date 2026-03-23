@@ -21,6 +21,9 @@ class WarrantyClaim:
             "invoice_id": pl.Utf8,
             "invoice_date": pl.Date,
             "project": pl.Utf8,
+            "labor_cost": pl.Float64,
+            "part_cost": pl.Float64,
+            "total_cost": pl.Float64,
         }
     )
 
@@ -40,6 +43,9 @@ class WarrantyClaim:
         invoice_id,
         invoice_date,
         project,
+        labor_cost,
+        part_cost,
+        total_cost,
     ) = SCHEMA.names()
 
     @staticmethod

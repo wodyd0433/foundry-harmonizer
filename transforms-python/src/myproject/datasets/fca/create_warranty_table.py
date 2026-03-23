@@ -15,11 +15,15 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
     ),
     vin_details=Input("ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
+    fca_claim_labor_items=Input("ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49"),
+    fca_claim_part_items=Input("ri.foundry.main.dataset.4899a0c7-5f09-401a-9852-2f0e656eaf26"),
 )
 def compute(
     output_dataset: LightweightOutput,
     vin_details: LightweightInput,
     lop_expense: LightweightInput,
+    fca_claim_labor_items: LightweightInput,
+    fca_claim_part_items: LightweightInput,
 ):
     vin_df = vin_details.polars()
     lop_df = lop_expense.polars()
@@ -80,8 +84,40 @@ def compute(
         mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
     )
 
-    result = result.select(
+    # -----------------------------------------------------------
+    # 5. Aggregate costs from labor and part items per claim
+    # -----------------------------------------------------------
+    result = result.with_columns(
         generate_claim_pk(WarrantyClaim.customer_id, "vin", "claim_id").alias(WarrantyClaim.claim_pk),
+    )
+
+    labor_costs = (
+        fca_claim_labor_items.polars()
+        .group_by("claim_pk")
+        .agg(pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost))
+    )
+
+    part_costs = (
+        fca_claim_part_items.polars()
+        .group_by("claim_pk")
+        .agg(pl.col("part_cost").sum().alias(WarrantyClaim.part_cost))
+    )
+
+    result = (
+        result
+        .join(labor_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
+        .with_columns(
+            pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
+            pl.col(WarrantyClaim.part_cost).fill_null(0.0),
+        )
+        .with_columns(
+            (pl.col(WarrantyClaim.labor_cost) + pl.col(WarrantyClaim.part_cost)).alias(WarrantyClaim.total_cost),
+        )
+    )
+
+    result = result.select(
+        pl.col(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
@@ -96,6 +132,9 @@ def compute(
         pl.col(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),
         pl.col(WarrantyClaim.project),
+        pl.col(WarrantyClaim.labor_cost),
+        pl.col(WarrantyClaim.part_cost),
+        pl.col(WarrantyClaim.total_cost),
     )
 
     output_dataset.write_table(result)

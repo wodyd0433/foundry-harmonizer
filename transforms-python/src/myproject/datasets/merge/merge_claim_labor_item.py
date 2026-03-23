@@ -10,5 +10,5 @@ from ...schemas.claim_labor_item import ClaimLaborItem
     fca_dataset=Input("ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49"),
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars()])
+    result = pl.concat([fca_dataset.polars()]).cast(ClaimLaborItem.SCHEMA)
     output_dataset.write_table(result)

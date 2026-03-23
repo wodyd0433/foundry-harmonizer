@@ -11,6 +11,9 @@ class RepairEvent:
             "customer_id": pl.Utf8,
             "event_date": pl.Date,
             "claim_count": pl.Int64,
+            "labor_cost": pl.Float64,
+            "part_cost": pl.Float64,
+            "total_cost": pl.Float64,
         }
     )
 
@@ -20,6 +23,9 @@ class RepairEvent:
         customer_id,
         event_date,
         claim_count,
+        labor_cost,
+        part_cost,
+        total_cost,
     ) = SCHEMA.names()
 
     @staticmethod

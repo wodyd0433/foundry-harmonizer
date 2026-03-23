@@ -10,5 +10,5 @@ from ...schemas.warranty_claim import WarrantyClaim
     fca_dataset=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars()])
+    result = pl.concat([fca_dataset.polars()]).cast(WarrantyClaim.SCHEMA)
     output_dataset.write_table(result)

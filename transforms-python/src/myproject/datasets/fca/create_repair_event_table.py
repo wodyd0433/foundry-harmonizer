@@ -28,6 +28,9 @@ def compute(
             pl.col("customer_id").first(),
             pl.col("repair_date").min().alias("event_date"),
             pl.count().cast(pl.Int64).alias("claim_count"),
+            pl.col("labor_cost").sum().alias("labor_cost"),
+            pl.col("part_cost").sum().alias("part_cost"),
+            pl.col("total_cost").sum().alias("total_cost"),
         )
         .select(
             pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
@@ -35,6 +38,9 @@ def compute(
             pl.col("customer_id").alias(RepairEvent.customer_id),
             pl.col("event_date").alias(RepairEvent.event_date),
             pl.col("claim_count").alias(RepairEvent.claim_count),
+            pl.col("labor_cost").alias(RepairEvent.labor_cost),
+            pl.col("part_cost").alias(RepairEvent.part_cost),
+            pl.col("total_cost").alias(RepairEvent.total_cost),
         )
     )
 
