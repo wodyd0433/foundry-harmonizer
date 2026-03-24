@@ -51,8 +51,8 @@ def compute(
         .group_by("repair_event_pk")
         .agg(
             pl.count().cast(pl.Int64).alias("flag_count"),
-            pl.count().filter(pl.col("severity") == "warning").cast(pl.Int64).alias("warning_count"),
-            pl.count().filter(pl.col("severity") == "info").cast(pl.Int64).alias("info_count"),
+            pl.col("severity").filter(pl.col("severity") == "warning").count().cast(pl.Int64).alias("warning_count"),
+            pl.col("severity").filter(pl.col("severity") == "info").count().cast(pl.Int64).alias("info_count"),
         )
     )
 
