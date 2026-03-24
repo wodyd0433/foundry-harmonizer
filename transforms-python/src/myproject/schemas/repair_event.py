@@ -15,7 +15,9 @@ class RepairEvent:
             "part_cost": pl.Float64,
             "total_cost": pl.Float64,
             "flag_count": pl.Int64,
-            "validation_status": pl.Utf8,
+            "warning_count": pl.Int64,
+            "info_count": pl.Int64,
+            "warning_status": pl.Utf8,
         }
     )
 
@@ -29,7 +31,9 @@ class RepairEvent:
         part_cost,
         total_cost,
         flag_count,
-        validation_status,
+        warning_count,
+        info_count,
+        warning_status,
     ) = SCHEMA.names()
 
     @staticmethod
