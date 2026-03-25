@@ -1,5 +1,12 @@
 ---
 mappings:
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ford/Harmonized/Ford\
+    \ Repair Event"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"
 - alias: "ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"
   modes:
   - "READ"
@@ -62,6 +69,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.54133739-513e-4f37-9743-c532d5c79a8e"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.54133739-513e-4f37-9743-c532d5c79a8e"
 - alias: "ri.foundry.main.dataset.5785e754-eea8-44ce-bbab-cd8b1b775200"
