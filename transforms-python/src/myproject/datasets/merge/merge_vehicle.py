@@ -6,7 +6,8 @@ from ...schemas.vehicle import Vehicle
 @transform.using(
     output_dataset=Output("ri.foundry.main.dataset.60126a64-6925-4fd5-a9c5-17d8978054d0", checks=Vehicle.checks()),
     fca_dataset=Input("ri.foundry.main.dataset.71a51075-82a3-45e4-a807-c29ad7fec372"),
+    ford_dataset=Input("ri.foundry.main.dataset.54133739-513e-4f37-9743-c532d5c79a8e"),
 )
-def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars()])
+def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, ford_dataset: LightweightInput) -> None:
+    result = pl.concat([fca_dataset.polars(), ford_dataset.polars()])
     output_dataset.write_table(result)
