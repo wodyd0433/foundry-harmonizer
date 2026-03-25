@@ -24,17 +24,16 @@ def compute(
     # -----------------------------------------------------------
     # 1. Group claims by repair_event_pk
     # -----------------------------------------------------------
-    repair_events = (
-        claims_df.group_by("repair_event_pk")
-        .agg(
-            pl.col("vin").first(),
-            pl.col("customer_id").first(),
-            pl.col("repair_date").min().alias("event_date"),
-            pl.count().cast(pl.Int64).alias("claim_count"),
-            pl.col("labor_cost").sum().alias("labor_cost"),
-            pl.col("part_cost").sum().alias("part_cost"),
-            pl.col("total_cost").sum().alias("total_cost"),
-        )
+    repair_events = claims_df.group_by("repair_event_pk").agg(
+        pl.col("vin").first(),
+        pl.col("customer_id").first(),
+        pl.col("repair_date").min().alias("event_date"),
+        pl.col("mileage").min().alias("mileage"),
+        pl.col("mileage_type").first().alias("mileage_type"),
+        pl.count().cast(pl.Int64).alias("claim_count"),
+        pl.col("labor_cost").sum().alias("labor_cost"),
+        pl.col("part_cost").sum().alias("part_cost"),
+        pl.col("total_cost").sum().alias("total_cost"),
     )
 
     # -----------------------------------------------------------
@@ -46,32 +45,24 @@ def compute(
         .join(validation_rules.polars(), on="validation_type", how="left")
     )
 
-    flag_counts = (
-        validation_with_severity
-        .group_by("repair_event_pk")
-        .agg(
-            pl.count().cast(pl.Int64).alias("flag_count"),
-            pl.col("severity").filter(pl.col("severity") == "warning").count().cast(pl.Int64).alias("warning_count"),
-            pl.col("severity").filter(pl.col("severity") == "info").count().cast(pl.Int64).alias("info_count"),
-        )
+    flag_counts = validation_with_severity.group_by("repair_event_pk").agg(
+        pl.count().cast(pl.Int64).alias("flag_count"),
+        pl.col("severity").filter(pl.col("severity") == "warning").count().cast(pl.Int64).alias("warning_count"),
+        pl.col("severity").filter(pl.col("severity") == "info").count().cast(pl.Int64).alias("info_count"),
     )
 
-    repair_events = (
-        repair_events
-        .join(flag_counts, on="repair_event_pk", how="left")
-        .with_columns(
-            pl.col("flag_count").fill_null(0),
-            pl.col("warning_count").fill_null(0),
-            pl.col("info_count").fill_null(0),
-            pl.when(pl.col("warning_count").fill_null(0) == 0)
-            .then(pl.lit("No Warnings"))
-            .when(pl.col("warning_count").fill_null(0) == 1)
-            .then(pl.lit("1 Warning"))
-            .when(pl.col("warning_count").fill_null(0) == 2)
-            .then(pl.lit("2 Warnings"))
-            .otherwise(pl.lit("3+ Warnings"))
-            .alias("warning_status"),
-        )
+    repair_events = repair_events.join(flag_counts, on="repair_event_pk", how="left").with_columns(
+        pl.col("flag_count").fill_null(0),
+        pl.col("warning_count").fill_null(0),
+        pl.col("info_count").fill_null(0),
+        pl.when(pl.col("warning_count").fill_null(0) == 0)
+        .then(pl.lit("No Warnings"))
+        .when(pl.col("warning_count").fill_null(0) == 1)
+        .then(pl.lit("1 Warning"))
+        .when(pl.col("warning_count").fill_null(0) == 2)
+        .then(pl.lit("2 Warnings"))
+        .otherwise(pl.lit("3+ Warnings"))
+        .alias("warning_status"),
     )
 
     # -----------------------------------------------------------
@@ -82,6 +73,8 @@ def compute(
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
         pl.col("event_date").alias(RepairEvent.event_date),
+        pl.col("mileage").alias(RepairEvent.mileage),
+        pl.col("mileage_type").alias(RepairEvent.mileage_type),
         pl.col("claim_count").alias(RepairEvent.claim_count),
         pl.col("labor_cost").alias(RepairEvent.labor_cost),
         pl.col("part_cost").alias(RepairEvent.part_cost),
