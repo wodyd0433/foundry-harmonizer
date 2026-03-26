@@ -16,10 +16,6 @@ class RepairEvent:
             "labor_cost": pl.Float64,
             "part_cost": pl.Float64,
             "total_cost": pl.Float64,
-            "flag_count": pl.Int64,
-            "warning_count": pl.Int64,
-            "info_count": pl.Int64,
-            "warning_status": pl.Utf8,
         }
     )
 
@@ -34,10 +30,6 @@ class RepairEvent:
         labor_cost,
         part_cost,
         total_cost,
-        flag_count,
-        warning_count,
-        info_count,
-        warning_status,
     ) = SCHEMA.names()
 
     @staticmethod
