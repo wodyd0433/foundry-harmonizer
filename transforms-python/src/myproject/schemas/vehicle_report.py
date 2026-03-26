@@ -8,6 +8,7 @@ class VehicleReport:
         {
             "vehicle_report_pk": pl.Utf8,
             "media_item_rid": pl.Utf8,
+            "media_reference": pl.Utf8,
             "vin": pl.Utf8,
             "publication_date": pl.Date,
             "battery_serial_number": pl.Utf8,
@@ -23,6 +24,7 @@ class VehicleReport:
     (
         vehicle_report_pk,
         media_item_rid,
+        media_reference,
         vin,
         publication_date,
         battery_serial_number,
