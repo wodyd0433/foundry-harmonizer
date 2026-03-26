@@ -27,6 +27,7 @@ requirements:
     - transforms-preview
     - transforms-verbs
     - foundry-transforms-lib-python
+    - transforms-media
 
 build:
   script: python setup.py install --single-version-externally-managed --record=record.txt
