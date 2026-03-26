@@ -6,6 +6,7 @@ import logging
 import polars as pl
 from transforms.api import transform, Input, Output
 from transforms.mediasets import MediaSetInput
+from myproject.schemas.claim_attachment import ClaimAttachment
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ def _list_media_items(media_set_input) -> pl.DataFrame:
 @transform.using(
     pdf_media_set=MediaSetInput("ri.mio.main.media-set.f1402d35-566b-482c-b9e3-148c0378a1d7"),
     fca_vehicle_report=Input("ri.foundry.main.dataset.5bb980da-1a49-415d-8225-1a1c5c72546c"),
-    output=Output("ri.foundry.main.dataset.fd4b29a7-a492-4eae-99c0-9977a96ead0a"),
+    output=Output("ri.foundry.main.dataset.fd4b29a7-a492-4eae-99c0-9977a96ead0a", checks=ClaimAttachment.checks()),
 )
 def create_fca_document_table(pdf_media_set, fca_vehicle_report, output):
     pdf_items = _list_media_items(pdf_media_set)
