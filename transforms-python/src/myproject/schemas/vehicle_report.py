@@ -18,6 +18,7 @@ class VehicleReport:
             "mileage": pl.Float64,
             "mileage_type": pl.Utf8,
             "related_claim_pks": pl.List(pl.Utf8),
+            "related_repair_event_pk": pl.Utf8,
         }
     )
 
@@ -34,6 +35,7 @@ class VehicleReport:
         mileage,
         mileage_type,
         related_claim_pks,
+        related_repair_event_pk,
     ) = SCHEMA.names()
 
     @staticmethod
