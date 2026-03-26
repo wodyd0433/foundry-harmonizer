@@ -30,22 +30,29 @@ def create_fca_document_table(pdf_media_set, fca_vehicle_report, output):
 
     vr_df = (
         fca_vehicle_report.polars()
-        .select("media_item_rid", "vehicle_report_pk")
+        .select("media_item_rid", "vehicle_report_pk", "related_repair_event_pk")
         .unique(subset=["media_item_rid"])
     )
 
     docs = pdf_items.join(vr_df, on="media_item_rid", how="inner")
 
-    result = docs.select(
+    # Build linked_pks: vehicle_report_pk + related_repair_event_pk (when present)
+    result = docs.with_columns(
+        pl.concat_list(
+            pl.col("vehicle_report_pk").cast(pl.Utf8).map_elements(
+                lambda v: [v] if v else [], return_dtype=pl.List(pl.Utf8)
+            ),
+            pl.col("related_repair_event_pk").cast(pl.Utf8).map_elements(
+                lambda v: [v] if v else [], return_dtype=pl.List(pl.Utf8)
+            ),
+        ).alias("linked_pks"),
+    ).select(
         pl.col("media_item_rid").alias("claim_attachment_pk"),
         "filename",
         "media_reference",
         "media_item_rid",
         pl.lit("vsr").alias("source"),
-        pl.col("vehicle_report_pk").map_elements(
-            lambda pk: [pk] if pk else None,
-            return_dtype=pl.List(pl.Utf8),
-        ).alias("linked_pks"),
+        "linked_pks",
     )
 
     log.info("Output %d documents", result.height)
