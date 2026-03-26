@@ -29,7 +29,7 @@ def compute(
     claim_vsr = (
         claims_df.select("claim_pk", "vin", "repair_date", "repair_event_pk")
         .join(
-            vsr_df.select("media_item_rid", "media_reference", "vin", "publication_date"),
+            vsr_df.select("media_item_rid", "vin", "publication_date"),
             on="vin",
             how="inner",
         )

@@ -8,7 +8,6 @@ class VehicleReport:
         {
             "vehicle_report_pk": pl.Utf8,
             "media_item_rid": pl.Utf8,
-            "media_reference": pl.Utf8,
             "vin": pl.Utf8,
             "publication_date": pl.Date,
             "battery_serial_number": pl.Utf8,
@@ -22,10 +21,14 @@ class VehicleReport:
         }
     )
 
+    # Schema for the ontology backing dataset (excludes media_item_rid)
+    ONTOLOGY_SCHEMA = pl.Schema(
+        {k: v for k, v in SCHEMA.items() if k != "media_item_rid"}
+    )
+
     (
         vehicle_report_pk,
         media_item_rid,
-        media_reference,
         vin,
         publication_date,
         battery_serial_number,
