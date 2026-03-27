@@ -4,7 +4,6 @@ mappings:
     \ Repair Event"
   modes:
   - "BUILD"
-  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"
 - alias: "ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"
@@ -159,6 +158,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282"
+- alias: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"
 - alias: "ri.foundry.main.dataset.cc97ce1a-a227-4dc0-b9e1-7b4516607bea"
   modes:
   - "BUILD"
