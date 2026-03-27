@@ -29,6 +29,7 @@ def compute(
         pl.count().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost").sum().alias("labor_cost"),
         pl.col("part_cost").sum().alias("part_cost"),
+        pl.col("extra_cost").sum().alias("extra_cost"),
         pl.col("total_cost").sum().alias("total_cost"),
     )
 
@@ -45,6 +46,7 @@ def compute(
         pl.col("claim_count").alias(RepairEvent.claim_count),
         pl.col("labor_cost").alias(RepairEvent.labor_cost),
         pl.col("part_cost").alias(RepairEvent.part_cost),
+        pl.col("extra_cost").alias(RepairEvent.extra_cost),
         pl.col("total_cost").alias(RepairEvent.total_cost),
     )
 
