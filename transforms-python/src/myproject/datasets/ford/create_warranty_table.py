@@ -108,6 +108,7 @@ def compute(
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
             pl.col(WarrantyClaim.part_cost).fill_null(0.0),
+            pl.lit(0.0).alias(WarrantyClaim.extra_cost),
             pl.col(WarrantyClaim.total_cost).fill_null(0.0),
         )
     )
@@ -151,6 +152,7 @@ def compute(
         pl.col(WarrantyClaim.project),
         pl.col(WarrantyClaim.labor_cost),
         pl.col(WarrantyClaim.part_cost),
+        pl.col(WarrantyClaim.extra_cost),
         pl.col(WarrantyClaim.total_cost),
     )
 

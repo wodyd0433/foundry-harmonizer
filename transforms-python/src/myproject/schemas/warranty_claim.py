@@ -23,6 +23,7 @@ class WarrantyClaim:
             "project": pl.Utf8,
             "labor_cost": pl.Float64,
             "part_cost": pl.Float64,
+            "extra_cost": pl.Float64,
             "total_cost": pl.Float64,
         }
     )
@@ -45,6 +46,7 @@ class WarrantyClaim:
         project,
         labor_cost,
         part_cost,
+        extra_cost,
         total_cost,
     ) = SCHEMA.names()
 
