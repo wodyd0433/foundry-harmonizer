@@ -1,0 +1,59 @@
+from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
+import polars as pl
+from ...schemas.claim_extra_item import ClaimExtraItem
+from ...schemas.customer import Customer
+from .utils import generate_claim_pk
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b", checks=ClaimExtraItem.checks()
+    ),
+    lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
+    lop_details=Input("ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"),
+)
+def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lop_details: LightweightInput):
+    lop_df = lop_expense.polars().filter(pl.col("LOP__Hours_") == 0)  # Extra Items have zero lop hours
+    lop_ref = lop_details.polars()
+
+    # -----------------------------------------------------------
+    # 1. Deduplicate LOP reference (some lop_ids have duplicate rows)
+    # -----------------------------------------------------------
+    lop_ref_deduped = lop_ref.unique(subset=["lop_id"]).select(
+        pl.col("lop_id"),
+        pl.col("description").alias(ClaimExtraItem.extra_description),
+    )
+
+    # -----------------------------------------------------------
+    # 2. Filter out cancelled rows, join with LOP descriptions,
+    #    generate PK with within-group rank for duplicates
+    # -----------------------------------------------------------
+    result = (
+        lop_df.join(lop_ref_deduped, left_on="LOP", right_on="lop_id", how="left")
+        .with_columns(
+            pl.lit(Customer.FCA).alias(ClaimExtraItem.customer_id),
+            pl.cum_count("LOP").over("Vin#", "Claim#", "LOP").alias("_group_idx"),
+        )
+        .select(
+            (
+                pl.col(ClaimExtraItem.customer_id)
+                + pl.lit("-")
+                + pl.col("Vin#")
+                + pl.lit("-")
+                + pl.col("Claim#")
+                + pl.lit("-")
+                + pl.col("LOP")
+                + pl.lit("-")
+                + pl.col("_group_idx").cast(pl.Utf8)
+            ).alias(ClaimExtraItem.claim_extra_item_pk),
+            generate_claim_pk(ClaimExtraItem.customer_id, "Vin#", "Claim#").alias(ClaimExtraItem.claim_pk),
+            pl.col("Vin#").alias(ClaimExtraItem.vin),
+            pl.col(ClaimExtraItem.customer_id),
+            pl.col("LOP").alias(ClaimExtraItem.extra_code),
+            pl.col(ClaimExtraItem.extra_description),
+            pl.col("Claim_Labor_Expense__$_").alias(ClaimExtraItem.extra_cost),
+            pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimExtraItem.paid_date),
+        )
+    )
+
+    output_dataset.write_dataframe(result)

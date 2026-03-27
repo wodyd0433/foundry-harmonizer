@@ -1,0 +1,36 @@
+import polars as pl
+from transforms.api import Check
+from transforms import expectations as E
+
+
+class ClaimExtraItem:
+    SCHEMA = pl.Schema(
+        {
+            "claim_extra_item_pk": pl.Utf8,
+            "claim_pk": pl.Utf8,
+            "vin": pl.Utf8,
+            "customer_id": pl.Utf8,
+            "extra_code": pl.Utf8,
+            "extra_description": pl.Utf8,
+            "extra_cost": pl.Float64,
+            "paid_date": pl.Date,
+        }
+    )
+
+    (
+        claim_extra_item_pk,
+        claim_pk,
+        vin,
+        customer_id,
+        extra_code,
+        extra_description,
+        extra_cost,
+        paid_date,
+    ) = SCHEMA.names()
+
+    @staticmethod
+    def checks() -> list[Check]:
+        return [
+            Check(E.primary_key(ClaimExtraItem.claim_extra_item_pk), "Primary key", on_error="FAIL"),
+            Check(E.schema().equals(ClaimExtraItem.SCHEMA), "Schema", on_error="FAIL"),
+        ]

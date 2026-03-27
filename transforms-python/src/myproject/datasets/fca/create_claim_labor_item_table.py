@@ -14,7 +14,7 @@ from .utils import generate_claim_pk
     lop_details=Input("ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"),
 )
 def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lop_details: LightweightInput):
-    lop_df = lop_expense.polars()
+    lop_df = lop_expense.polars().filter(pl.col("LOP__Hours_") > 0)  # Labor Items have non-zero lop hours
     lop_ref = lop_details.polars()
 
     # -----------------------------------------------------------
