@@ -90,6 +90,7 @@ def compute(
         pl.col(ClaimLaborItem.labor_cost),
         pl.col(ClaimLaborItem.cost_per_hour),
         pl.col(ClaimLaborItem.paid_date),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.technical_factor)
     )
 
     output_dataset.write_table(result)

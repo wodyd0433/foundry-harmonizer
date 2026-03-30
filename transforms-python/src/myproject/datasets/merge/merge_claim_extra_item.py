@@ -11,4 +11,3 @@ from ...schemas.claim_extra_item import ClaimExtraItem
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
     result = pl.concat([fca_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)
-    output_dataset.write_table(result)

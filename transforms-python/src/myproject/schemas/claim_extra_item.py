@@ -14,6 +14,7 @@ class ClaimExtraItem:
             "extra_description": pl.Utf8,
             "extra_cost": pl.Float64,
             "paid_date": pl.Date,
+            "technical_factor": pl.Float64,
         }
     )
 
@@ -26,6 +27,7 @@ class ClaimExtraItem:
         extra_description,
         extra_cost,
         paid_date,
+        technical_factor,
     ) = SCHEMA.names()
 
     @staticmethod

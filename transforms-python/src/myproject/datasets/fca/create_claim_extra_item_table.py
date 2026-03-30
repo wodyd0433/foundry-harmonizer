@@ -11,8 +11,14 @@ from .utils import generate_claim_pk
     ),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
     lop_details=Input("ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"),
+    lop_cost_recovery=Input("ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"),
 )
-def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lop_details: LightweightInput):
+def compute(
+    output_dataset: LightweightOutput,
+    lop_expense: LightweightInput,
+    lop_details: LightweightInput,
+    lop_cost_recovery: LightweightInput,
+):
     lop_df = lop_expense.polars().filter(pl.col("LOP__Hours_") == 0)  # Extra Items have zero lop hours
     lop_ref = lop_details.polars()
 
@@ -26,6 +32,7 @@ def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lo
 
     # -----------------------------------------------------------
     # 2. Filter out cancelled rows, join with LOP descriptions,
+    #    join with lop_cost_recovery to get technical_factor,
     #    generate PK with within-group rank for duplicates
     # -----------------------------------------------------------
     result = (
@@ -53,7 +60,21 @@ def compute(output_dataset: LightweightOutput, lop_expense: LightweightInput, lo
             pl.col(ClaimExtraItem.extra_description),
             pl.col("Claim_Labor_Expense__$_").alias(ClaimExtraItem.extra_cost),
             pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimExtraItem.paid_date),
+            pl.col("case_number"),
+            pl.col("invoice_date"),
         )
+        .join(
+            lop_cost_recovery.polars()
+            .select(
+                "case_number",
+                "invoice_date",
+                pl.col("Supplier_Resp__%_").alias(ClaimExtraItem.technical_factor),
+            )
+            .unique(subset=["case_number", "invoice_date"]),
+            on=["case_number", "invoice_date"],
+            how="left",
+        )
+        .select(ClaimExtraItem.SCHEMA.names())
     )
 
-    output_dataset.write_dataframe(result)
+    output_dataset.write_table(result)

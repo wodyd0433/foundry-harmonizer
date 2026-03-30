@@ -15,6 +15,7 @@ class ClaimPartItem:
             "quantity": pl.Int64,
             "part_cost": pl.Float64,
             "paid_date": pl.Date,
+            "technical_factor": pl.Float64,
         }
     )
 
@@ -28,6 +29,7 @@ class ClaimPartItem:
         quantity,
         part_cost,
         paid_date,
+        technical_factor,
     ) = SCHEMA.names()
 
     @staticmethod
