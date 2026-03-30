@@ -1,0 +1,64 @@
+import polars as pl
+from transforms.api import Check
+from transforms import expectations as E
+
+
+class MasterTable:
+    # Master table compatible with QMS system
+    SCHEMA = pl.Schema(
+        {
+            "claim_id": pl.Utf8,
+            "vin": pl.Utf8,
+            "vehicle_name": pl.Utf8,
+            "assembly_date": pl.Date,
+            "warranty_start_date": pl.Date,
+            "vehicle_received_date": pl.Date,
+            "customer_id": pl.Utf8,
+            "mileage": pl.Int64,
+            "mileage_type": pl.Utf8,
+            "repair_date": pl.Date,
+            "occurrence_date": pl.Date,
+            "received_date": pl.Date,
+            "country": pl.Utf8,
+            "market": pl.Utf8,
+            "invoice_id": pl.Utf8,
+            "invoice_date": pl.Date,
+            "project": pl.Utf8,
+            "part_number": pl.Utf8,
+            "serial_number": pl.Utf8,
+            "dtc": pl.List(pl.Utf8),
+            "voc": pl.Utf8,
+            "comment": pl.Utf8,
+        }
+    )
+
+    (
+        claim_id,
+        vin,
+        vehicle_name,
+        assembly_date,
+        warranty_start_date,
+        vehicle_received_date,
+        customer_id,
+        mileage,
+        mileage_type,
+        repair_date,
+        occurrence_date,
+        received_date,
+        country,
+        market,
+        invoice_id,
+        invoice_date,
+        project,
+        part_number,
+        serial_number,
+        dtc,
+        voc,
+        comment,
+    ) = SCHEMA.names()
+
+    @staticmethod
+    def checks() -> list[Check]:
+        return [
+            Check(E.schema().equals(MasterTable.SCHEMA), "Schema", on_error="FAIL"),
+        ]
