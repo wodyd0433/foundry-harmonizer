@@ -1,0 +1,15 @@
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...schemas.master_table import MasterTable
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.cda676e7-9cf1-4665-8a25-3a87cdff7982",
+        checks=MasterTable.checks(),
+    ),
+    fca_dataset=Input("ri.foundry.main.dataset.1d37051a-6765-4d4a-b4d3-4b42d6d613a7"),
+)
+def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
+    result = pl.concat([fca_dataset.polars()]).cast(MasterTable.SCHEMA)
+    output_dataset.write_table(result)
