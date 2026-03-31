@@ -57,6 +57,7 @@ def compute(
             pl.col("Part_Quantity").alias(ClaimPartItem.quantity),
             pl.col("Total_Adj_Part_Expense_$_").alias(ClaimPartItem.part_cost),
             pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimPartItem.paid_date),
+            pl.col("project").alias(ClaimPartItem.project),
             pl.col("case_number"),
             pl.col("invoice_date"),
         )

@@ -60,6 +60,7 @@ def compute(
             pl.col(ClaimExtraItem.extra_description),
             pl.col("Claim_Labor_Expense__$_").alias(ClaimExtraItem.extra_cost),
             pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimExtraItem.paid_date),
+            pl.col("project").alias(ClaimExtraItem.project),
             pl.col("case_number"),
             pl.col("invoice_date"),
         )

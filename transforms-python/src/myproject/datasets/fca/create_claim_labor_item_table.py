@@ -66,6 +66,7 @@ def compute(
             .otherwise(None)
             .alias(ClaimLaborItem.cost_per_hour),
             pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimLaborItem.paid_date),
+            pl.col("project").alias(ClaimLaborItem.project),
             pl.col("case_number"),
             pl.col("invoice_date"),
         )

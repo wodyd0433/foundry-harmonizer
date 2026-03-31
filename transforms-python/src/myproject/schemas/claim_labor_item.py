@@ -17,6 +17,7 @@ class ClaimLaborItem:
             "cost_per_hour": pl.Float64,
             "paid_date": pl.Date,
             "technical_factor": pl.Float64,
+            "project": pl.Utf8,
         }
     )
 
@@ -32,6 +33,7 @@ class ClaimLaborItem:
         cost_per_hour,
         paid_date,
         technical_factor,
+        project,
     ) = SCHEMA.names()
 
     @staticmethod
