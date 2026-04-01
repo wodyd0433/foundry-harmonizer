@@ -25,6 +25,9 @@ class WarrantyClaim:
             "part_cost": pl.Float64,
             "extra_cost": pl.Float64,
             "total_cost": pl.Float64,
+            "serial_number": pl.Utf8,
+            "dtc": pl.List(pl.Utf8),
+            "voc": pl.Utf8,
         }
     )
 
@@ -48,6 +51,9 @@ class WarrantyClaim:
         part_cost,
         extra_cost,
         total_cost,
+        serial_number,
+        dtc,
+        voc,
     ) = SCHEMA.names()
 
     @staticmethod

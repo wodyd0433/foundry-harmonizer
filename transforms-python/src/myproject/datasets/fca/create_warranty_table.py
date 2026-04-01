@@ -18,6 +18,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
     fca_claim_labor_items=Input("ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49"),
     fca_claim_part_items=Input("ri.foundry.main.dataset.4899a0c7-5f09-401a-9852-2f0e656eaf26"),
     fca_claim_extra_items=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
+    vsr_data=Input("ri.foundry.main.dataset.024c0d2c-38e5-40f3-a52a-993a0fea904e"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -26,9 +27,11 @@ def compute(
     fca_claim_labor_items: LightweightInput,
     fca_claim_part_items: LightweightInput,
     fca_claim_extra_items: LightweightInput,
+    vsr_data: LightweightInput,
 ):
     vin_df = vin_details.polars()
     lop_df = lop_expense.polars()
+    vsr_df = vsr_data.polars().filter(pl.col("publication_date").is_not_null())
 
     # -----------------------------------------------------------
     # 1. GCS VIN Details → 1 row per (vin, claim_id)
@@ -125,6 +128,41 @@ def compute(
         )
     )
 
+    # -----------------------------------------------------------
+    # 6. Match each claim to its closest-prior VSR by VIN and repair_date
+    #    For each claim, find the VSR with the most recent publication_date
+    #    that is ON or BEFORE the repair_date.
+    # -----------------------------------------------------------
+    claim_vsr = (
+        result.select("claim_pk", "vin", WarrantyClaim.repair_date)
+        .join(
+            vsr_df.select("media_item_rid", "vin", "publication_date", "battery_serial_number", "dtc_codes"),
+            on="vin",
+            how="inner",
+        )
+        .filter(pl.col("publication_date") <= pl.col(WarrantyClaim.repair_date))
+    )
+
+    # Keep only the closest-prior VSR per claim (max publication_date)
+    best_vsr_per_claim = (
+        claim_vsr.sort("publication_date", descending=True)
+        .group_by("claim_pk")
+        .first()
+        .select(
+            "claim_pk",
+            pl.col("battery_serial_number").alias(WarrantyClaim.serial_number),
+            pl.col("dtc_codes").alias(WarrantyClaim.dtc),
+        )
+    )
+
+    # Join VSR data with result
+    result = result.join(best_vsr_per_claim, on="claim_pk", how="left")
+
+    # Add voc column as null (not available in VSR data)
+    result = result.with_columns(
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
+    )
+
     result = result.select(
         pl.col(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
@@ -145,6 +183,9 @@ def compute(
         pl.col(WarrantyClaim.part_cost),
         pl.col(WarrantyClaim.extra_cost),
         pl.col(WarrantyClaim.total_cost),
+        pl.col(WarrantyClaim.serial_number),
+        pl.col(WarrantyClaim.dtc),
+        pl.col(WarrantyClaim.voc),
     )
 
     output_dataset.write_table(result)

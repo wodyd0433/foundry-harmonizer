@@ -34,7 +34,6 @@ def compute(
         .then(pl.col("Market").str.split(" - ").list.first().str.strip_chars())
         .otherwise(pl.col("Market").str.strip_chars())
         .alias(WarrantyClaim.market),
-
         pl.when(pl.col("Market").str.contains(" - "))
         .then(pl.col("Market").str.split(" - ").list.last().str.strip_chars())
         .otherwise(pl.col("Market").str.strip_chars())
@@ -50,10 +49,15 @@ def compute(
         pl.col("Vechicle_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias(WarrantyClaim.received_date),
         pl.col("Invoice_Date").str.to_date("%Y-%m-%d", strict=False).alias(WarrantyClaim.invoice_date),
         pl.col("Mileage").cast(pl.Int64, strict=False).alias(WarrantyClaim.mileage),
+        # Convert DTC from string to list - handle null/empty strings
+        pl.when(pl.col("DTC").is_not_null() & (pl.col("DTC").str.strip_chars() != ""))
+        .then(pl.col("DTC").str.strip_chars().str.split(",").list.eval(pl.element().str.strip_chars()))
+        .otherwise(pl.lit(None))
+        .alias("dtc_list"),
     )
 
     # -----------------------------------------------------------
-    # 3. Select and rename basic info columns
+    # 3. Select and rename basic info columns (including new fields)
     # -----------------------------------------------------------
     claims = claims.select(
         pl.col("VIN").alias("vin"),
@@ -68,6 +72,9 @@ def compute(
         pl.col("Invoice_Id").alias(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),
         pl.col("Project_Name").alias(WarrantyClaim.project),
+        pl.col("S/N").alias(WarrantyClaim.serial_number),
+        pl.col("dtc_list").alias(WarrantyClaim.dtc),
+        pl.col("VOC").alias(WarrantyClaim.voc),
     ).unique(subset=["vin", "claim_id"])
 
     # -----------------------------------------------------------
@@ -81,12 +88,14 @@ def compute(
         cost_df.filter(pl.col("Data").is_in(["Total Labor Cost", "Total Cost Gross"]))
         .with_columns(pl.col("Value").cast(pl.Float64, strict=False))
         .pivot(on="Data", index=["VIN", "Claim_ID"], values="Value", aggregate_function="first")
-        .rename({
-            "VIN": "vin",
-            "Claim_ID": "claim_id",
-            "Total Labor Cost": WarrantyClaim.labor_cost,
-            "Total Cost Gross": WarrantyClaim.total_cost,
-        })
+        .rename(
+            {
+                "VIN": "vin",
+                "Claim_ID": "claim_id",
+                "Total Labor Cost": WarrantyClaim.labor_cost,
+                "Total Cost Gross": WarrantyClaim.total_cost,
+            }
+        )
     )
 
     # 4b. Part Cost: aggregate per claim (sum of line-level values)
@@ -102,8 +111,7 @@ def compute(
     # 5. Join claims with cost data
     # -----------------------------------------------------------
     result = (
-        claims
-        .join(claim_totals, on=["vin", "claim_id"], how="left")
+        claims.join(claim_totals, on=["vin", "claim_id"], how="left")
         .join(part_costs, on=["vin", "claim_id"], how="left")
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
@@ -154,6 +162,9 @@ def compute(
         pl.col(WarrantyClaim.part_cost),
         pl.col(WarrantyClaim.extra_cost),
         pl.col(WarrantyClaim.total_cost),
+        pl.col(WarrantyClaim.serial_number),
+        pl.col(WarrantyClaim.dtc),
+        pl.col(WarrantyClaim.voc),
     )
 
     output_dataset.write_table(result)
