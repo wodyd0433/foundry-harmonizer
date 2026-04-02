@@ -17,7 +17,7 @@ MODEL_YEAR_MAP = {
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.72056022-043a-4184-8d2d-6db3fdf4cae6",
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Vehicle",
         checks=Vehicle.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),

@@ -7,7 +7,7 @@ from ...schemas.repair_event import RepairEvent
     output_dataset=Output("ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c", checks=RepairEvent.checks()),
     fca_dataset=Input("ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282"),
     ford_dataset=Input("ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"),
-    jlr_dataset=Input("ri.foundry.main.dataset.fc6e3c62-cc88-4ad0-a516-9ee4627551d9"),
+    jlr_dataset=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Repair Event"),
 )
 def compute(
     output_dataset: LightweightOutput,

@@ -9,7 +9,7 @@ from ...schemas.master_table import MasterTable
         checks=MasterTable.checks(),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.1d37051a-6765-4d4a-b4d3-4b42d6d613a7"),
-    jlr_dataset=Input("ri.foundry.main.dataset.cceea681-4631-41e0-9f8a-f801915b3b42"),
+    jlr_dataset=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Master Table"),
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, jlr_dataset: LightweightInput) -> None:
     result = pl.concat([fca_dataset.polars(), jlr_dataset.polars()]).cast(MasterTable.SCHEMA)
