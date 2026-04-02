@@ -8,6 +8,10 @@ from ...schemas.repair_event import RepairEvent
     fca_dataset=Input("ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282"),
     ford_dataset=Input("ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"),
 )
-def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, ford_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars(), ford_dataset.polars()]).cast(RepairEvent.SCHEMA)
+def compute(
+    output_dataset: LightweightOutput,
+    fca_dataset: LightweightInput,
+    ford_dataset: LightweightInput,
+) -> None:
+    result = pl.concat([fca_dataset.polars(), ford_dataset.polars()])
     output_dataset.write_table(result)

@@ -23,6 +23,7 @@ def compute(
     repair_events = claims_df.group_by("repair_event_pk").agg(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
+        pl.col("project").first(),
         pl.col("repair_date").max().alias("repair_date"),
         pl.col("received_date").min().alias("received_date"),
         pl.col("mileage").min().alias("mileage"),
@@ -41,6 +42,7 @@ def compute(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
+        pl.col("project").alias(RepairEvent.project),
         pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("received_date").alias(RepairEvent.received_date),
         pl.col("mileage").alias(RepairEvent.mileage),
