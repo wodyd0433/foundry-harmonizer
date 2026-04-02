@@ -1,0 +1,77 @@
+"""JLR Claim Part Item — Merge Quarterly + Sample Market part cost items."""
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...schemas.customer import Customer
+from ...schemas.claim_part_item import ClaimPartItem
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.ec4f087d-80f1-49fd-82d1-8685609eac21",
+        checks=ClaimPartItem.checks(),
+    ),
+    qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
+    sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    qtr_enriched: LightweightInput,
+    sm_enriched: LightweightInput,
+):
+    # -----------------------------------------------------------
+    # 1. Quarterly: Claim_ID-based part items
+    # -----------------------------------------------------------
+    qtr_df = (
+        qtr_enriched.polars(lazy=True)
+        .with_columns(
+            pl.col("Part_Cost").cast(pl.Float64, strict=False),
+            pl.col("Part_QTY").cast(pl.Int64, strict=False),
+        )
+        .select(
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
+            .alias(ClaimPartItem.claim_part_item_pk),
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
+            .alias(ClaimPartItem.claim_pk),
+            pl.col("VIN").alias(ClaimPartItem.vin),
+            pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
+            pl.col("Part_Code").alias(ClaimPartItem.part_number),
+            pl.col("Part_Description").alias(ClaimPartItem.part_description),
+            pl.col("Part_QTY").alias(ClaimPartItem.quantity),
+            pl.col("Part_Cost").alias(ClaimPartItem.part_cost),
+            pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
+            pl.lit(0.8837).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 2. Sample Market: Wr_Label-based part items
+    # -----------------------------------------------------------
+    sm_df = (
+        sm_enriched.polars(lazy=True)
+        .with_columns(
+            pl.col("Part_Cost").cast(pl.Float64, strict=False),
+            pl.col("Part_QTY").cast(pl.Int64, strict=False),
+        )
+        .select(
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
+            .alias(ClaimPartItem.claim_part_item_pk),
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
+            .alias(ClaimPartItem.claim_pk),
+            pl.col("VIN").alias(ClaimPartItem.vin),
+            pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
+            pl.col("Part_Code").alias(ClaimPartItem.part_number),
+            pl.col("Part_Description").alias(ClaimPartItem.part_description),
+            pl.col("Part_QTY").alias(ClaimPartItem.quantity),
+            pl.col("Part_Cost").alias(ClaimPartItem.part_cost),
+            pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
+            pl.lit(0.8837).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
+            pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 3. Merge QTR + SM
+    # -----------------------------------------------------------
+    result = pl.concat([qtr_df.collect(), sm_df.collect()])
+    output_dataset.write_table(result)

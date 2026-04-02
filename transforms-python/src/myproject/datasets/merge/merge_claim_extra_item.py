@@ -8,6 +8,8 @@ from ...schemas.claim_extra_item import ClaimExtraItem
         "ri.foundry.main.dataset.c1700814-b1ca-4d2e-a151-cf2f64a207b9", checks=ClaimExtraItem.checks()
     ),
     fca_dataset=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
+    jlr_dataset=Input("ri.foundry.main.dataset.149c3a6f-868a-4a1c-8e1c-09dfa7453a53"),
 )
-def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)
+def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, jlr_dataset: LightweightInput) -> None:
+    result = pl.concat([fca_dataset.polars(), jlr_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)
+    output_dataset.write_table(result)

@@ -1,0 +1,186 @@
+"""JLR Warranty Claim — Merge Quarterly + Sample Market claim cost summary."""
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...schemas.customer import Customer
+from ...schemas.warranty_claim import WarrantyClaim
+
+# Quarterly extra cost columns
+_QTR_EXTRA_COLS = [
+    "Logistic", "Landing", "Handling", "Sundry",
+    "Market_Specific_VAT", "Associate", "Mark_up",
+]
+# Sample Market extra cost columns
+_SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.b7f95ef9-1fe0-4043-b3c1-869c160f4516",
+        checks=WarrantyClaim.checks(),
+    ),
+    qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
+    qtr_quarterly=Input("ri.foundry.main.dataset.65f00a5c-d4e5-4146-aeee-520aed82daa1"),
+    sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
+    sm_samplemarket=Input("ri.foundry.main.dataset.929645a0-be26-4532-aa34-f32f146d9f1d"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    qtr_enriched: LightweightInput,
+    qtr_quarterly: LightweightInput,
+    sm_enriched: LightweightInput,
+    sm_samplemarket: LightweightInput,
+):
+    # -----------------------------------------------------------
+    # 1. Quarterly warranty claims
+    # -----------------------------------------------------------
+    qtr_sup = (
+        qtr_quarterly.polars(lazy=True)
+        .select("Claim_ID", "Invoice_ID", "Dealer_Received_Date")
+        .unique(subset=["Claim_ID"])
+    )
+
+    qtr_extra_sum = sum(
+        pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS
+    )
+
+    qtr_df = (
+        qtr_enriched.polars(lazy=True)
+        .with_columns(
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False),
+            pl.col("Part_Cost").cast(pl.Float64, strict=False),
+            pl.col("Total").cast(pl.Float64, strict=False),
+            *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS],
+        )
+        .group_by("Claim_ID")
+        .agg(
+            pl.first("VIN"),
+            pl.first("repair_date"),
+            pl.first("occurrence_date"),
+            pl.first("market"),
+            pl.first("invoice_date"),
+            pl.first("vehicle_name"),
+            pl.first("mileage"),
+            pl.first("mileage_type"),
+            pl.first("Labor_Cost").alias("labor_cost"),
+            pl.col("Part_Cost").sum().alias("part_cost"),
+            (qtr_extra_sum).first().alias("extra_cost"),
+            pl.first("Total").alias("total_cost"),
+            pl.first("serial_number"),
+            pl.first("dtc"),
+            pl.first("voc"),
+        )
+        .join(qtr_sup, on="Claim_ID", how="left")
+        .with_columns(
+            pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
+            pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False),
+            pl.col("Dealer_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias("received_date"),
+            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False),
+            pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
+            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias("country"),
+            pl.when(pl.col("repair_date").is_not_null())
+            .then(pl.concat_str([pl.col("VIN"), pl.lit("_"), pl.col("repair_date").cast(pl.Utf8)]))
+            .otherwise(None)
+            .alias(WarrantyClaim.repair_event_pk),
+            pl.when(pl.col("dtc").is_not_null())
+            .then(pl.col("dtc").str.split(", "))
+            .otherwise(pl.lit(None))
+            .alias("dtc_list"),
+        )
+        .select(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(WarrantyClaim.claim_pk),
+            pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
+            pl.col("VIN").alias(WarrantyClaim.vin),
+            pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
+            pl.col(WarrantyClaim.repair_event_pk),
+            pl.col("mileage").alias(WarrantyClaim.mileage),
+            pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
+            pl.col("repair_date").alias(WarrantyClaim.repair_date),
+            pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
+            pl.col("received_date").alias(WarrantyClaim.received_date),
+            pl.col("country").alias(WarrantyClaim.country),
+            pl.col("market").alias(WarrantyClaim.market),
+            pl.col("Invoice_ID").alias(WarrantyClaim.invoice_id),
+            pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
+            pl.col("part_cost").alias(WarrantyClaim.part_cost),
+            pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
+            pl.col("total_cost").alias(WarrantyClaim.total_cost),
+            pl.col("serial_number").alias(WarrantyClaim.serial_number),
+            pl.col("dtc_list").alias(WarrantyClaim.dtc),
+            pl.col("voc").alias(WarrantyClaim.voc),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 2. Sample Market warranty claims
+    # -----------------------------------------------------------
+    sm_sup = (
+        sm_samplemarket.polars(lazy=True)
+        .select("Wr_Label", "Invoice_ID", "Dealer_Received_Date")
+        .unique(subset=["Wr_Label"])
+    )
+
+    sm_extra_sum = sum(
+        pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS
+    )
+
+    sm_df = (
+        sm_enriched.polars(lazy=True)
+        .with_columns(
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False),
+            pl.col("Part_Cost").cast(pl.Float64, strict=False),
+            pl.col("Total").cast(pl.Float64, strict=False),
+            pl.col("issue_mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
+            *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS],
+        )
+        .with_columns(
+            sm_extra_sum.alias("extra_cost"),
+            pl.col("issue_repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
+            pl.col("issue_occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias("occurrence_date"),
+            pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+            pl.col("issue_market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias("country"),
+            pl.when(pl.col("issue_repair_date").is_not_null())
+            .then(pl.concat_str([pl.col("VIN"), pl.lit("_"), pl.col("issue_repair_date")]))
+            .otherwise(None)
+            .alias(WarrantyClaim.repair_event_pk),
+            pl.when(pl.col("issue_dtc").is_not_null())
+            .then(pl.col("issue_dtc").str.split(", "))
+            .otherwise(pl.lit(None))
+            .alias("dtc_list"),
+        )
+        .join(sm_sup, on="Wr_Label", how="left")
+        .with_columns(
+            pl.col("Dealer_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias("received_date"),
+        )
+        .select(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(WarrantyClaim.claim_pk),
+            pl.col("Wr_Label").alias(WarrantyClaim.claim_id),
+            pl.col("VIN").alias(WarrantyClaim.vin),
+            pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
+            pl.col(WarrantyClaim.repair_event_pk),
+            pl.col("issue_mileage").alias(WarrantyClaim.mileage),
+            pl.col("issue_mileage_type").alias(WarrantyClaim.mileage_type),
+            pl.col("repair_date").alias(WarrantyClaim.repair_date),
+            pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
+            pl.col("received_date").alias(WarrantyClaim.received_date),
+            pl.col("country").alias(WarrantyClaim.country),
+            pl.col("issue_market").alias(WarrantyClaim.market),
+            pl.col("Invoice_ID").alias(WarrantyClaim.invoice_id),
+            pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
+            pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
+            pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
+            pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
+            pl.col("Total").alias(WarrantyClaim.total_cost),
+            pl.col("issue_serial_number").alias(WarrantyClaim.serial_number),
+            pl.col("dtc_list").alias(WarrantyClaim.dtc),
+            pl.col("issue_voc").alias(WarrantyClaim.voc),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 3. Merge QTR + SM
+    # -----------------------------------------------------------
+    result = pl.concat([qtr_df.collect(), sm_df.collect()])
+    output_dataset.write_table(result)
