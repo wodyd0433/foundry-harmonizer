@@ -24,7 +24,7 @@ def compute(
     sm_df = sm_enriched.polars()
 
     # -----------------------------------------------------------
-    # 1. Quarterly repair events
+    # 1. Quarterly claims — normalise columns
     # -----------------------------------------------------------
     qtr_claims = qtr_df.select(
         pl.col("VIN").alias("vin"),
@@ -37,27 +37,10 @@ def compute(
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.lit(None).cast(pl.Utf8).alias("project"),
-    ).with_columns(
-        pl.concat_str([pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)], separator="_").alias("repair_event_pk"),
-    )
-
-    qtr_events = qtr_claims.group_by("repair_event_pk").agg(
-        pl.col("vin").first(),
-        pl.col("customer_id").first(),
-        pl.col("repair_date").max(),
-        pl.col("received_date").first(),
-        pl.col("mileage").min(),
-        pl.col("mileage_type").first(),
-        pl.count().cast(pl.Int64).alias("claim_count"),
-        pl.col("labor_cost").sum(),
-        pl.col("part_cost").sum(),
-        pl.lit(0.0).first().alias("extra_cost"),
-        pl.col("total_cost").sum(),
-        pl.col("project").first(),
     )
 
     # -----------------------------------------------------------
-    # 2. Sample Market repair events
+    # 2. Sample Market claims — normalise columns
     # -----------------------------------------------------------
     sm_claims = sm_df.select(
         pl.col("VIN").alias("vin"),
@@ -70,11 +53,20 @@ def compute(
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.lit(None).cast(pl.Utf8).alias("project"),
-    ).with_columns(
-        pl.concat_str([pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)], separator="_").alias("repair_event_pk"),
     )
 
-    sm_events = sm_claims.group_by("repair_event_pk").agg(
+    # -----------------------------------------------------------
+    # 3. Concat QTR + SM, build repair_event_pk, then aggregate
+    #    Single group_by ensures no duplicate PKs
+    # -----------------------------------------------------------
+    all_claims = pl.concat([qtr_claims, sm_claims]).with_columns(
+        pl.concat_str(
+            [pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
+            separator="_",
+        ).alias("repair_event_pk"),
+    )
+
+    repair_events = all_claims.group_by("repair_event_pk").agg(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
         pl.col("repair_date").max(),
@@ -90,9 +82,9 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Merge QTR + SM and final select
+    # 4. Final select matching schema
     # -----------------------------------------------------------
-    result = pl.concat([qtr_events, sm_events]).select(
+    result = repair_events.select(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
