@@ -56,14 +56,18 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Concat QTR + SM, build repair_event_pk, then aggregate
-    #    Single group_by ensures no duplicate PKs
+    # 3. Concat QTR + SM, filter nulls, build PK, then aggregate
+    #    Filter out rows with null VIN or repair_date to prevent null PKs
     # -----------------------------------------------------------
-    all_claims = pl.concat([qtr_claims, sm_claims]).with_columns(
-        pl.concat_str(
-            [pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
-            separator="_",
-        ).alias("repair_event_pk"),
+    all_claims = (
+        pl.concat([qtr_claims, sm_claims])
+        .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
+        .with_columns(
+            pl.concat_str(
+                [pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
+                separator="_",
+            ).alias("repair_event_pk"),
+        )
     )
 
     repair_events = all_claims.group_by("repair_event_pk").agg(
