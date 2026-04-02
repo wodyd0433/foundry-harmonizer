@@ -15,5 +15,5 @@ def compute(
     ford_dataset: LightweightInput,
     jlr_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars()])
+    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars()], how="align").cast(RepairEvent.SCHEMA)
     output_dataset.write_table(result)
