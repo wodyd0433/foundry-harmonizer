@@ -21,7 +21,6 @@ def compute(output: LightweightOutput, star_ru: LightweightInput, repair_events:
 
     log.info("STAR RU notifications: %d rows, RU Repair Events: %d rows", len(notifications), len(re_df))
 
-    # Cast odometer string to int for exact match on mileage
     notifications = notifications.with_columns(
         pl.col("odometer").cast(pl.Int64, strict=False).alias("mileage_long")
     )
@@ -34,7 +33,6 @@ def compute(output: LightweightOutput, star_ru: LightweightInput, repair_events:
     )
     log.info("Matched %d STAR RU emails to Repair Events", len(matched))
 
-    # Group by email to collect all matched repair event PKs into a single linked_pks array
     attachments = (
         matched.group_by("email_id", "media_reference")
         .agg(pl.col("repair_event_pk").alias("linked_pks"))
