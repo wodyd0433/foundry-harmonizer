@@ -1,11 +1,5 @@
 ---
 mappings:
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/FCA(GSW)/Harmonized/FCA\
-    \ GSW Claim Labor Item"
-  modes:
-  - "BUILD"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
     \ Claim Extra Item"
   modes:
@@ -250,6 +244,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"
+- alias: "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
 - alias: "ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"
   modes:
   - "READ"

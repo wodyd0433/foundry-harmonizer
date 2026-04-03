@@ -32,10 +32,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 
 GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
 
-OUTPUT_PATH = (
-    "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-    "/Datasets/Customers/FCA(GSW)/Harmonized/FCA GSW Claim Labor Item"
-)
+OUTPUT_RID = "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
 
 
 # ---------------------------------------------------------------------------
@@ -44,7 +41,7 @@ OUTPUT_PATH = (
 
 @transform.using(
     output_dataset=Output(
-        OUTPUT_PATH,
+        OUTPUT_RID,
         checks=ClaimLaborItem.checks(),
     ),
     gsw_ready=Input(GSW_HARMONIZER_READY_RID),
