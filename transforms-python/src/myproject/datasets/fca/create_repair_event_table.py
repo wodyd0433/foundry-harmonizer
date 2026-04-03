@@ -33,6 +33,7 @@ def compute(
         pl.col("part_cost").sum().alias("part_cost"),
         pl.col("extra_cost").sum().alias("extra_cost"),
         pl.col("total_cost").sum().alias("total_cost"),
+        pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
 
     # -----------------------------------------------------------
@@ -52,6 +53,7 @@ def compute(
         pl.col("part_cost").alias(RepairEvent.part_cost),
         pl.col("extra_cost").alias(RepairEvent.extra_cost),
         pl.col("total_cost").alias(RepairEvent.total_cost),
+        pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
     )
 
     output_dataset.write_table(repair_events)

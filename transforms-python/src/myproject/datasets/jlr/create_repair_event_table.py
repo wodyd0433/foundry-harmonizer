@@ -37,6 +37,7 @@ def compute(
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.lit(None).cast(pl.Utf8).alias("project"),
+        pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
     # -----------------------------------------------------------
@@ -53,6 +54,7 @@ def compute(
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.lit(None).cast(pl.Utf8).alias("project"),
+        pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
     # -----------------------------------------------------------
@@ -83,6 +85,7 @@ def compute(
         pl.lit(0.0).first().alias("extra_cost"),
         pl.col("total_cost").sum(),
         pl.col("project").first(),
+        pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
 
     # -----------------------------------------------------------
@@ -102,6 +105,7 @@ def compute(
         pl.col("extra_cost").alias(RepairEvent.extra_cost),
         pl.col("total_cost").alias(RepairEvent.total_cost),
         pl.col("project"),
+        pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
     )
 
     output_dataset.write_table(result)
