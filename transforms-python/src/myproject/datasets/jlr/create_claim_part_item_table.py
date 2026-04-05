@@ -39,7 +39,7 @@ def compute(
             pl.col("Part_QTY").alias(ClaimPartItem.quantity),
             pl.col("Part_Cost").alias(ClaimPartItem.part_cost),
             pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
-            pl.lit(0.8837).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
+            pl.lit(88.37).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
         )
     )
@@ -65,7 +65,7 @@ def compute(
             pl.col("Part_QTY").alias(ClaimPartItem.quantity),
             pl.col("Part_Cost").alias(ClaimPartItem.part_cost),
             pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
-            pl.lit(0.8837).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
+            pl.lit(88.37).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
         )
     )
