@@ -15,7 +15,7 @@ _SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Warranty Claim",
+        "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e",
         checks=WarrantyClaim.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),

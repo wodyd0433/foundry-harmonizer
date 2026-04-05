@@ -4,12 +4,9 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 
-_BASE = "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized"
-
-
 @transform.using(
     output_dataset=Output(
-        f"{_BASE}/JLR Repair Event",
+        "ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1",
         checks=RepairEvent.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),

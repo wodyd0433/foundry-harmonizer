@@ -7,7 +7,7 @@ from ...schemas.master_table import MasterTable
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Master Table",
+        "ri.foundry.main.dataset.de73a14b-6359-4d5d-95b7-47252b3e262d",
         checks=MasterTable.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),

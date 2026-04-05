@@ -48,7 +48,7 @@ def _build_extra_items(
                 pl.lit(col_name.replace("_", " ")).alias(ClaimExtraItem.extra_description),
                 pl.col(col_name).alias(ClaimExtraItem.extra_cost),
                 pl.lit(None).cast(pl.Date).alias(ClaimExtraItem.paid_date),
-                pl.lit(0.8837).cast(pl.Float64).alias(ClaimExtraItem.technical_factor),
+                pl.lit(88.37).cast(pl.Float64).alias(ClaimExtraItem.technical_factor),
                 pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
             )
             .filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
@@ -60,7 +60,7 @@ def _build_extra_items(
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Claim Extra Item",
+        "ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148",
         checks=ClaimExtraItem.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),

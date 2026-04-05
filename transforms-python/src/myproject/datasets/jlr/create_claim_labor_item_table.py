@@ -7,7 +7,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Claim Labor Item",
+        "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6",
         checks=ClaimLaborItem.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
