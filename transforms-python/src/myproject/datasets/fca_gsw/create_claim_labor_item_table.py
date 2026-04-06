@@ -3,8 +3,8 @@ FCA GSW Claim Labor Item — Harmonizer Stage 6
 ===============================================
 Creates ClaimLaborItem schema from GSW_Invoice_Harmonizer_Ready.
 
-Input  : GSW_Invoice_Harmonizer_Ready (69 cols, ri.foundry.main.dataset.15a48b44-...)
-Output : FCA GSW Claim Labor Item     (12 cols, ClaimLaborItem.SCHEMA)
+Input  : GSW_Invoice_Harmonizer_Ready (73 cols, ri.foundry.main.dataset.15a48b44-...)
+Output : FCA GSW Claim Labor Item     (15 cols, ClaimLaborItem.SCHEMA)
 
 Mapping (confirmed 2026-04-03):
   claim_labor_item_pk  = harmonizer_claim_pk (same value, GSW is 1:1)
@@ -111,7 +111,25 @@ def compute(
         pl.col("labor_rate_h").alias(ClaimLaborItem.cost_per_hour),
 
         # ──────────────────────────────────────────────────────────────
-        # (10) paid_date: from accounting_date (accounting settlement date)
+        # (10) currency_code: Fixed "EUR"
+        #      GSW invoices are denominated in EUR.
+        # ──────────────────────────────────────────────────────────────
+        pl.lit("EUR").alias(ClaimLaborItem.currency_code),
+
+        # ──────────────────────────────────────────────────────────────
+        # (11) exchange_rate_to_usd: from currency_eur_usd (EUR→USD rate)
+        #      Pre-computed in Stage 5 (GSW Invoice Extraction repo).
+        # ──────────────────────────────────────────────────────────────
+        pl.col("currency_eur_usd").alias(ClaimLaborItem.exchange_rate_to_usd),
+
+        # ──────────────────────────────────────────────────────────────
+        # (12) labor_cost_usd: from labor_costs_usd (EUR×rate)
+        #      Pre-computed in Stage 5: labor_costs × currency_eur_usd
+        # ──────────────────────────────────────────────────────────────
+        pl.col("labor_costs_usd").alias(ClaimLaborItem.labor_cost_usd),
+
+        # ──────────────────────────────────────────────────────────────
+        # (13) paid_date: from accounting_date (accounting settlement date)
         #      - 100% non-null
         #      - Same month or +1 month from issue_date
         #      - Closest to DT/RU Claim_Paid_Date/Chargeback_Date meaning
@@ -119,13 +137,13 @@ def compute(
         pl.col("accounting_date").alias(ClaimLaborItem.paid_date),
 
         # ──────────────────────────────────────────────────────────────
-        # (11) technical_factor: already ×100 in Stage 5 (decimal → %)
+        # (14) technical_factor: already ×100 in Stage 5 (decimal → %)
         #      GSW raw: 0.8846 → Stage 5: 88.46 (DT/RU range: 46.3~100)
         # ──────────────────────────────────────────────────────────────
         pl.col("technical_factor").alias(ClaimLaborItem.technical_factor),
 
         # ──────────────────────────────────────────────────────────────
-        # (12) project: pre-set in Stage 5
+        # (15) project: pre-set in Stage 5
         # ──────────────────────────────────────────────────────────────
         pl.col("project").alias(ClaimLaborItem.project),
     )

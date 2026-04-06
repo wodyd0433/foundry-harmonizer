@@ -3,8 +3,8 @@ FCA GSW Claim Part Item — Harmonizer Stage 6
 ==============================================
 Creates ClaimPartItem schema from GSW_Invoice_Harmonizer_Ready.
 
-Input  : GSW_Invoice_Harmonizer_Ready (69 cols, ri.foundry.main.dataset.15a48b44-...)
-Output : FCA GSW Claim Part Item      (11 cols, ClaimPartItem.SCHEMA)
+Input  : GSW_Invoice_Harmonizer_Ready (73 cols, ri.foundry.main.dataset.15a48b44-...)
+Output : FCA GSW Claim Part Item      (14 cols, ClaimPartItem.SCHEMA)
 
 Mapping (confirmed 2026-04-06):
   claim_part_item_pk = harmonizer_claim_pk (GSW is 1:1, one row = one part item)
@@ -133,13 +133,32 @@ def compute(
         pl.col("spare_part_cost").alias(ClaimPartItem.part_cost),
 
         # ──────────────────────────────────────────────────────────────
-        # (9) paid_date: from accounting_date (accounting settlement date)
-        #     Same logic as Labor Item. 100% non-null.
+        # (9) currency_code: Fixed "EUR"
+        #     GSW invoices are denominated in EUR.
+        # ──────────────────────────────────────────────────────────────
+        pl.lit("EUR").alias(ClaimPartItem.currency_code),
+
+        # ──────────────────────────────────────────────────────────────
+        # (10) exchange_rate_to_usd: from currency_eur_usd (EUR→USD rate)
+        #      Pre-computed in Stage 5 (GSW Invoice Extraction repo).
+        # ──────────────────────────────────────────────────────────────
+        pl.col("currency_eur_usd").alias(ClaimPartItem.exchange_rate_to_usd),
+
+        # ──────────────────────────────────────────────────────────────
+        # (11) part_cost_usd: from spare_part_cost_usd (EUR×rate)
+        #      Pre-computed in Stage 5: spare_part_cost × currency_eur_usd
+        #      - 5 rows have null spare_part_cost_usd (same as null spare_part_cost)
+        # ──────────────────────────────────────────────────────────────
+        pl.col("spare_part_cost_usd").alias(ClaimPartItem.part_cost_usd),
+
+        # ──────────────────────────────────────────────────────────────
+        # (12) paid_date: from accounting_date (accounting settlement date)
+        #      Same logic as Labor Item. 100% non-null.
         # ──────────────────────────────────────────────────────────────
         pl.col("accounting_date").alias(ClaimPartItem.paid_date),
 
         # ──────────────────────────────────────────────────────────────
-        # (10) technical_factor: already ×100 in Stage 5 (decimal → %)
+        # (13) technical_factor: already ×100 in Stage 5 (decimal → %)
         #      GSW raw: 0.8846 → Stage 5: 88.46
         #      No JOIN needed (pre-computed, unlike FCA RU DT which joins
         #      lop_cost_recovery on case_number + invoice_date)
@@ -147,7 +166,7 @@ def compute(
         pl.col("technical_factor").alias(ClaimPartItem.technical_factor),
 
         # ──────────────────────────────────────────────────────────────
-        # (11) project: pre-set in Stage 5 → "GSW"
+        # (14) project: pre-set in Stage 5 → "GSW"
         # ──────────────────────────────────────────────────────────────
         pl.col("project").alias(ClaimPartItem.project),
     )
