@@ -10,14 +10,16 @@ from myproject.schemas.claim_attachment import ClaimAttachment
 @transform.using(
     fca_vsr_attachments=Input("ri.foundry.main.dataset.fd4b29a7-a492-4eae-99c0-9977a96ead0a"),
     fca_swrs_attachments=Input("ri.foundry.main.dataset.992f74e2-f729-4754-b7e7-3ca7a2deea9f"),
+    fca_swrs_notification_attachments=Input("ri.foundry.main.dataset.b4f562a4-265c-40a6-bc40-4b82146621e9"),
     fca_star_ru_attachments=Input("ri.foundry.main.dataset.dbf112d6-ffa9-4498-bb78-00585fc22fc9"),
     fca_star_dt_attachments=Input("ri.foundry.main.dataset.2f0f8767-1b06-480a-bb80-ac567660d172"),
     output=Output("ri.foundry.main.dataset.849a1b5d-f36b-4e29-84c7-1bfdbd553ca5", checks=ClaimAttachment.checks()),
 )
-def merge_claim_attachment_table(fca_vsr_attachments, fca_swrs_attachments, fca_star_ru_attachments, fca_star_dt_attachments, output):
+def merge_claim_attachment_table(fca_vsr_attachments, fca_swrs_attachments, fca_swrs_notification_attachments, fca_star_ru_attachments, fca_star_dt_attachments, output):
     result = pl.concat([
         fca_vsr_attachments.polars(),
         fca_swrs_attachments.polars(),
+        fca_swrs_notification_attachments.polars(),
         fca_star_ru_attachments.polars(),
         fca_star_dt_attachments.polars(),
     ]).select(ClaimAttachment.SCHEMA.names())

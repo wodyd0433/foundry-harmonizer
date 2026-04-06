@@ -65,6 +65,9 @@ def compute(
             .then(pl.col("Claim_Labor_Expense__$_") / pl.col("LOP__Hours_"))
             .otherwise(None)
             .alias(ClaimLaborItem.cost_per_hour),
+            pl.lit("USD").alias(ClaimLaborItem.currency_code),
+            pl.lit(1.0).alias(ClaimLaborItem.exchange_rate_to_usd),
+            pl.col("Claim_Labor_Expense__$_").alias(ClaimLaborItem.labor_cost_usd),
             pl.col("Claim_Paid_Date/Chargeback_Date").alias(ClaimLaborItem.paid_date),
             pl.col("project").alias(ClaimLaborItem.project),
             pl.col("case_number"),
