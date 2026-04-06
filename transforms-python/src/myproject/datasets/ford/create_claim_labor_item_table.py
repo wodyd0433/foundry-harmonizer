@@ -89,6 +89,9 @@ def compute(
         pl.col(ClaimLaborItem.labor_hours),
         pl.col(ClaimLaborItem.labor_cost),
         pl.col(ClaimLaborItem.cost_per_hour),
+        pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.currency_code),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_usd),
         pl.col(ClaimLaborItem.paid_date),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.technical_factor),
         pl.lit("48V").alias(ClaimLaborItem.project)
