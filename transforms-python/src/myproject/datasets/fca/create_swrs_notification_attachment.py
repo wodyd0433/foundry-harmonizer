@@ -1,6 +1,10 @@
 """
-FCA SWRS Notification Attachments — links SWRS debit notification emails to repair events
-via Cost Recovery Summary (case_number → Debit_# → FCA Warranty Claim invoice_id → repair_event_pk).
+FCA SWRS Notification Attachments — links SWRS debit notification emails to repair events.
+
+Join chain:
+  SWRS Notification (case_number + billing_cycle)
+  → Detailed Cost Recovery (case_number + Billing_Cycle → Debit_#)
+  → FCA Warranty Claim (invoice_id = Debit_# → repair_event_pk)
 """
 import logging
 
@@ -13,26 +17,37 @@ log = logging.getLogger(__name__)
 
 @transform.using(
     swrs_notification=Input("ri.foundry.main.dataset.3f7a40fd-b718-429d-8317-5f50de7520b2"),
-    cost_recovery_summary=Input("ri.foundry.main.dataset.41ae29bc-60a7-4fb8-bc09-5a8b45b25494"),
+    detailed_cost_recovery=Input("ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"),
     fca_warranty_claims=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
     output=Output(
         "ri.foundry.main.dataset.b4f562a4-265c-40a6-bc40-4b82146621e9",
         checks=ClaimAttachment.checks(),
     ),
 )
-def create_swrs_notification_attachment(swrs_notification, cost_recovery_summary, fca_warranty_claims, output):
+def create_swrs_notification_attachment(swrs_notification, detailed_cost_recovery, fca_warranty_claims, output):
+    # Only process notifications with a media reference
     notifications = swrs_notification.polars().filter(
         pl.col("media_item_rid").is_not_null() & pl.col("media_reference").is_not_null()
     )
     log.info("Processing %d SWRS notifications with media references", notifications.height)
 
-    debit_by_case = (
-        cost_recovery_summary.polars()
-        .select(pl.col("case_number"), pl.col("Debit_#").alias("debit_number"))
-        .filter(pl.col("case_number").is_not_null() & pl.col("debit_number").is_not_null())
+    # Detailed Cost Recovery: unique (case_number, Billing_Cycle) → Debit_#
+    dcr = (
+        detailed_cost_recovery.polars()
+        .select(
+            pl.col("case_number"),
+            pl.col("Billing_Cycle").alias("billing_cycle"),
+            pl.col("Debit_#").alias("debit_number"),
+        )
+        .filter(
+            pl.col("case_number").is_not_null()
+            & pl.col("billing_cycle").is_not_null()
+            & pl.col("debit_number").is_not_null()
+        )
         .unique()
     )
 
+    # FCA Warranty Claims: unique invoice_id → repair_event_pk
     wc_df = (
         fca_warranty_claims.polars()
         .select("invoice_id", "repair_event_pk")
@@ -40,12 +55,22 @@ def create_swrs_notification_attachment(swrs_notification, cost_recovery_summary
         .unique()
     )
 
-    notification_claims = (
-        notifications
-        .join(debit_by_case, on="case_number", how="left")
-        .join(wc_df, left_on="debit_number", right_on="invoice_id", how="left")
+    # Join: notification → DCR on case_number + billing_cycle → Debit_#
+    notification_debits = notifications.join(
+        dcr,
+        on=["case_number", "billing_cycle"],
+        how="left",
     )
 
+    # Join: Debit_# → warranty claim invoice_id → repair_event_pk
+    notification_claims = notification_debits.join(
+        wc_df,
+        left_on="debit_number",
+        right_on="invoice_id",
+        how="left",
+    )
+
+    # Collect unique repair_event_pks per notification email
     linked_pks = (
         notification_claims
         .group_by("email_id")
