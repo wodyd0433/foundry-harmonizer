@@ -19,6 +19,12 @@ class RepairEvent:
             "part_cost": pl.Float64,
             "extra_cost": pl.Float64,
             "total_cost": pl.Float64,
+            "currency_code": pl.Utf8,
+            "exchange_rate_to_usd": pl.Float64,
+            "labor_cost_usd": pl.Float64,
+            "part_cost_usd": pl.Float64,
+            "extra_cost_usd": pl.Float64,
+            "total_cost_usd": pl.Float64,
             "latest_invoice_date": pl.Date,
         }
     )
@@ -37,6 +43,12 @@ class RepairEvent:
         part_cost,
         extra_cost,
         total_cost,
+        currency_code,
+        exchange_rate_to_usd,
+        labor_cost_usd,
+        part_cost_usd,
+        extra_cost_usd,
+        total_cost_usd,
         latest_invoice_date,
     ) = SCHEMA.names()
 

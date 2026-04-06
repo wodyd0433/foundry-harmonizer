@@ -96,35 +96,66 @@ def compute(
         generate_claim_pk(WarrantyClaim.customer_id, "vin", "claim_id").alias(WarrantyClaim.claim_pk),
     )
 
+    labor_items_df = fca_claim_labor_items.polars()
+    part_items_df = fca_claim_part_items.polars()
+    extra_items_df = fca_claim_extra_items.polars()
+
     labor_costs = (
-        fca_claim_labor_items.polars()
-        .group_by("claim_pk")
-        .agg(pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost))
+        labor_items_df.group_by("claim_pk")
+        .agg(
+            pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),
+            pl.col("labor_cost_usd").sum().alias(WarrantyClaim.labor_cost_usd),
+        )
     )
 
     part_costs = (
-        fca_claim_part_items.polars().group_by("claim_pk").agg(pl.col("part_cost").sum().alias(WarrantyClaim.part_cost))
+        part_items_df.group_by("claim_pk")
+        .agg(
+            pl.col("part_cost").sum().alias(WarrantyClaim.part_cost),
+            pl.col("part_cost_usd").sum().alias(WarrantyClaim.part_cost_usd),
+        )
     )
 
     extra_costs = (
-        fca_claim_extra_items.polars()
+        extra_items_df.group_by("claim_pk")
+        .agg(
+            pl.col("extra_cost").sum().alias(WarrantyClaim.extra_cost),
+            pl.col("extra_cost_usd").sum().alias(WarrantyClaim.extra_cost_usd),
+        )
+    )
+
+    # Currency metadata: mode of currency_code and mean of exchange_rate_to_usd
+    # across all item types for each claim (most frequent currency wins)
+    currency_by_claim = (
+        pl.concat([
+            labor_items_df.select("claim_pk", "currency_code", "exchange_rate_to_usd"),
+            part_items_df.select("claim_pk", "currency_code", "exchange_rate_to_usd"),
+            extra_items_df.select("claim_pk", "currency_code", "exchange_rate_to_usd"),
+        ])
+        .filter(pl.col("currency_code").is_not_null())
         .group_by("claim_pk")
-        .agg(pl.col("extra_cost").sum().alias(WarrantyClaim.extra_cost))
+        .agg(
+            pl.col("currency_code").mode().first().alias(WarrantyClaim.currency_code),
+            pl.col("exchange_rate_to_usd").mean().alias(WarrantyClaim.exchange_rate_to_usd),
+        )
     )
 
     result = (
         result.join(labor_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(extra_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(currency_by_claim, on=WarrantyClaim.claim_pk, how="left")
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
             pl.col(WarrantyClaim.part_cost).fill_null(0.0),
             pl.col(WarrantyClaim.extra_cost).fill_null(0.0),
+            pl.col(WarrantyClaim.labor_cost_usd).fill_null(0.0),
+            pl.col(WarrantyClaim.part_cost_usd).fill_null(0.0),
+            pl.col(WarrantyClaim.extra_cost_usd).fill_null(0.0),
         )
         .with_columns(
-            (
-                pl.col(WarrantyClaim.labor_cost) + pl.col(WarrantyClaim.part_cost) + pl.col(WarrantyClaim.extra_cost)
-            ).alias(WarrantyClaim.total_cost),
+            (pl.col(WarrantyClaim.labor_cost) + pl.col(WarrantyClaim.part_cost) + pl.col(WarrantyClaim.extra_cost)).alias(WarrantyClaim.total_cost),
+            (pl.col(WarrantyClaim.labor_cost_usd) + pl.col(WarrantyClaim.part_cost_usd) + pl.col(WarrantyClaim.extra_cost_usd)).alias(WarrantyClaim.total_cost_usd),
         )
     )
 
@@ -183,6 +214,12 @@ def compute(
         pl.col(WarrantyClaim.part_cost),
         pl.col(WarrantyClaim.extra_cost),
         pl.col(WarrantyClaim.total_cost),
+        pl.col(WarrantyClaim.currency_code),
+        pl.col(WarrantyClaim.exchange_rate_to_usd),
+        pl.col(WarrantyClaim.labor_cost_usd),
+        pl.col(WarrantyClaim.part_cost_usd),
+        pl.col(WarrantyClaim.extra_cost_usd),
+        pl.col(WarrantyClaim.total_cost_usd),
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
         pl.col(WarrantyClaim.voc),

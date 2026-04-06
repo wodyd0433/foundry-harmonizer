@@ -28,11 +28,17 @@ def compute(
         pl.col("received_date").min().alias("received_date"),
         pl.col("mileage").min().alias("mileage"),
         pl.col("mileage_type").first().alias("mileage_type"),
-        pl.count().cast(pl.Int64).alias("claim_count"),
+        pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost").sum().alias("labor_cost"),
         pl.col("part_cost").sum().alias("part_cost"),
         pl.col("extra_cost").sum().alias("extra_cost"),
         pl.col("total_cost").sum().alias("total_cost"),
+        pl.col("currency_code").drop_nulls().mode().first().alias("currency_code"),
+        pl.col("exchange_rate_to_usd").mean().alias("exchange_rate_to_usd"),
+        pl.col("labor_cost_usd").sum().alias("labor_cost_usd"),
+        pl.col("part_cost_usd").sum().alias("part_cost_usd"),
+        pl.col("extra_cost_usd").sum().alias("extra_cost_usd"),
+        pl.col("total_cost_usd").sum().alias("total_cost_usd"),
         pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
 
@@ -53,6 +59,12 @@ def compute(
         pl.col("part_cost").alias(RepairEvent.part_cost),
         pl.col("extra_cost").alias(RepairEvent.extra_cost),
         pl.col("total_cost").alias(RepairEvent.total_cost),
+        pl.col("currency_code").alias(RepairEvent.currency_code),
+        pl.col("exchange_rate_to_usd").alias(RepairEvent.exchange_rate_to_usd),
+        pl.col("labor_cost_usd").alias(RepairEvent.labor_cost_usd),
+        pl.col("part_cost_usd").alias(RepairEvent.part_cost_usd),
+        pl.col("extra_cost_usd").alias(RepairEvent.extra_cost_usd),
+        pl.col("total_cost_usd").alias(RepairEvent.total_cost_usd),
         pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
     )
 
