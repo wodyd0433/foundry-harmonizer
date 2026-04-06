@@ -1,24 +1,6 @@
 ---
 mappings:
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
-    \ Claim Extra Item"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
-    \ Claim Labor Item"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
-    \ Claim Part Item"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.8ea1bf16-ff8e-4e0e-b023-e3d6419e43b6"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
     \ Master Table"
   modes:
   - "READ"
@@ -51,6 +33,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"
 - alias: "ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"
@@ -115,6 +98,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148"
 - alias: "ri.foundry.main.dataset.3d30a1eb-beac-4c08-aa91-846b5d8e23c4"
@@ -228,6 +212,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.8ea1bf16-ff8e-4e0e-b023-e3d6419e43b6"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.8ea1bf16-ff8e-4e0e-b023-e3d6419e43b6"
 - alias: "ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c"

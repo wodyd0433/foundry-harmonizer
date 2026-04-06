@@ -8,7 +8,7 @@ from ...schemas.claim_extra_item import ClaimExtraItem
         "ri.foundry.main.dataset.c1700814-b1ca-4d2e-a151-cf2f64a207b9", checks=ClaimExtraItem.checks()
     ),
     fca_dataset=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
-    jlr_dataset=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Claim Extra Item"),
+    jlr_dataset=Input("ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148"),
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, jlr_dataset: LightweightInput) -> None:
     result = pl.concat([fca_dataset.polars(), jlr_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)

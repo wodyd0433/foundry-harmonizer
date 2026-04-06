@@ -9,7 +9,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
     ),
     fca_dataset=Input("ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49"),
     ford_dataset=Input("ri.foundry.main.dataset.814a0852-e1b0-478f-89b4-580ca1673dbb"),
-    jlr_dataset=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Claim Labor Item"),
+    jlr_dataset=Input("ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"),
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, ford_dataset: LightweightInput, jlr_dataset: LightweightInput) -> None:
     result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars()]).select(ClaimLaborItem.SCHEMA.names())
