@@ -33,7 +33,7 @@ def compute(
         pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.lit("Empty").cast(pl.Utf8).alias("project"),
+        pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).fill_null("Empty").alias("project"),
         pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
@@ -50,7 +50,7 @@ def compute(
         pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.lit("Empty").cast(pl.Utf8).alias("project"),
+        pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).fill_null("Empty").alias("project"),
         pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
