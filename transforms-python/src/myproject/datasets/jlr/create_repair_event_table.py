@@ -26,14 +26,14 @@ def compute(
     qtr_claims = qtr_df.select(
         pl.col("VIN").alias("vin"),
         pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
-        pl.col("mileage").cast(pl.Int64, strict=False).alias("mileage"),
+        pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
         pl.col("mileage_type"),
         pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
         pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
         pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.lit(None).cast(pl.Utf8).alias("project"),
+        pl.lit("Empty").cast(pl.Utf8).alias("project"),
         pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
@@ -43,14 +43,14 @@ def compute(
     sm_claims = sm_df.select(
         pl.col("VIN").alias("vin"),
         pl.col("issue_repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
-        pl.col("issue_mileage").cast(pl.Int64, strict=False).alias("mileage"),
+        pl.col("issue_mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
         pl.col("issue_mileage_type").alias("mileage_type"),
         pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
         pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
         pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.lit(None).cast(pl.Utf8).alias("project"),
+        pl.lit("Empty").cast(pl.Utf8).alias("project"),
         pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 

@@ -63,7 +63,7 @@ def compute(
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
             pl.col("customer_delivery_date").alias(Vehicle.customer_delivery_date),
-            pl.lit(None).cast(pl.Utf8).alias(Vehicle.state),
+            pl.lit("Empty").cast(pl.Utf8).alias(Vehicle.state),
         )
     )
 
@@ -98,7 +98,7 @@ def compute(
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
             pl.col("customer_delivery_date").alias(Vehicle.customer_delivery_date),
-            pl.lit(None).cast(pl.Utf8).alias(Vehicle.state),
+            pl.lit("Empty").cast(pl.Utf8).alias(Vehicle.state),
         )
     )
 
