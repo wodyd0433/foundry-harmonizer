@@ -1,5 +1,32 @@
 ---
 mappings:
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/GSAR/GSAR\
+    \ Claim Info JSON"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.670a642f-a61c-47f9-ae02-40521227fb23"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/TFT_1/TFT_1\
+    \ Ford Basic Info"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/TFT_1/TFT_1\
+    \ Ford Cost Table"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/TFT_3/TFT_3\
+    \ Data Mart"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.01946f65-3cc1-4daa-b9de-2aa245bdfc89"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
     \ Master Table"
   modes:
@@ -358,6 +385,11 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.de73a14b-6359-4d5d-95b7-47252b3e262d"
+- alias: "ri.foundry.main.dataset.e58e0718-20cf-4b86-b239-20f156864958"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.e58e0718-20cf-4b86-b239-20f156864958"
 - alias: "ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"
   modes:
   - "READ"
@@ -368,6 +400,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.eace898a-5260-481c-ba9a-4a178b0b3265"
+- alias: "ri.foundry.main.dataset.ec68698d-dd07-4d53-a92f-159176d64dd3"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.ec68698d-dd07-4d53-a92f-159176d64dd3"
 - alias: "ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"
   modes:
   - "READ"

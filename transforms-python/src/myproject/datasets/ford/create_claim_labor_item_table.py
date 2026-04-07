@@ -9,25 +9,23 @@ from ...schemas.claim_labor_item import ClaimLaborItem
         "ri.foundry.main.dataset.814a0852-e1b0-478f-89b4-580ca1673dbb",
         checks=ClaimLaborItem.checks(),
     ),
-    # 48V inputs
-    basic_info=Input("ri.foundry.main.dataset.eace898a-5260-481c-ba9a-4a178b0b3265"),
-    cost_table=Input("ri.foundry.main.dataset.1574d1fe-d0bb-499f-adc2-d429ba51778a"),
-    # C727 inputs
-    basic_info_c727=Input("ri.foundry.main.dataset.be51093d-cbb6-4ed2-ae17-3fdc6be089c6"),
-    cost_table_c727=Input("ri.foundry.main.dataset.f9322af6-d801-4b35-9ee4-a519f5d2fc6e"),
+    # Unified TFT_1 inputs (48V + C727 already merged)
+    basic_info=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
+        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Basic Info",
+    ),
+    cost_table=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
+        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Cost Table",
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
     basic_info: LightweightInput,
     cost_table: LightweightInput,
-    basic_info_c727: LightweightInput,
-    cost_table_c727: LightweightInput,
 ):
-    # -----------------------------------------------------------
-    # 0. Concat 48V + C727 inputs
-    # -----------------------------------------------------------
-    cost_df = pl.concat([cost_table.polars(), cost_table_c727.polars()], how="diagonal_relaxed")
-    basic_df = pl.concat([basic_info.polars(), basic_info_c727.polars()], how="diagonal_relaxed")
+    cost_df = cost_table.polars()
+    basic_df = basic_info.polars()
 
     # Build project lookup from basic_info (VIN+Claim_ID → Project_Name)
     project_lookup = (
