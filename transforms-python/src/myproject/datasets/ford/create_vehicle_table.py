@@ -8,16 +8,25 @@ from ...schemas.vehicle import Vehicle
         "ri.foundry.main.dataset.54133739-513e-4f37-9743-c532d5c79a8e",
         checks=Vehicle.checks(),
     ),
+    # 48V inputs
     basic_info=Input("ri.foundry.main.dataset.eace898a-5260-481c-ba9a-4a178b0b3265"),
     claim_info_json=Input("ri.foundry.main.dataset.678b5fe5-c733-4643-ace9-302fd2e6cc22"),
+    # C727 inputs
+    basic_info_c727=Input("ri.foundry.main.dataset.be51093d-cbb6-4ed2-ae17-3fdc6be089c6"),
+    claim_info_json_c727=Input("ri.foundry.main.dataset.26e5519e-187e-4782-a5f4-1bf80a342ff6"),
 )
 def compute(
     output_dataset: LightweightOutput,
     basic_info: LightweightInput,
     claim_info_json: LightweightInput,
+    basic_info_c727: LightweightInput,
+    claim_info_json_c727: LightweightInput,
 ):
-    basic_df = basic_info.polars()
-    json_df = claim_info_json.polars()
+    # -----------------------------------------------------------
+    # 0. Concat 48V + C727 inputs
+    # -----------------------------------------------------------
+    basic_df = pl.concat([basic_info.polars(), basic_info_c727.polars()], how="diagonal_relaxed")
+    json_df = pl.concat([claim_info_json.polars(), claim_info_json_c727.polars()], how="diagonal_relaxed")
 
     # -----------------------------------------------------------
     # 1. Extract model_year from GSAR Claim Info JSON

@@ -13,16 +13,30 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair eve
         "ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4",
         checks=WarrantyClaim.checks(),
     ),
+    # 48V inputs
     basic_info=Input("ri.foundry.main.dataset.eace898a-5260-481c-ba9a-4a178b0b3265"),
     cost_table=Input("ri.foundry.main.dataset.1574d1fe-d0bb-499f-adc2-d429ba51778a"),
+    # C727 inputs
+    basic_info_c727=Input("ri.foundry.main.dataset.be51093d-cbb6-4ed2-ae17-3fdc6be089c6"),
+    cost_table_c727=Input("ri.foundry.main.dataset.f9322af6-d801-4b35-9ee4-a519f5d2fc6e"),
 )
 def compute(
     output_dataset: LightweightOutput,
     basic_info: LightweightInput,
     cost_table: LightweightInput,
+    basic_info_c727: LightweightInput,
+    cost_table_c727: LightweightInput,
 ):
-    basic_df = basic_info.polars()
-    cost_df = cost_table.polars()
+    # -----------------------------------------------------------
+    # 0. Concat 48V + C727 inputs (handle type differences)
+    # -----------------------------------------------------------
+    bi_48v = basic_info.polars()
+    bi_c727 = basic_info_c727.polars().with_columns(
+        pl.col("Invoice_Date").cast(pl.Utf8),
+        pl.col("Invoice_Id").cast(pl.Utf8),
+    )
+    basic_df = pl.concat([bi_48v, bi_c727], how="diagonal_relaxed")
+    cost_df = pl.concat([cost_table.polars(), cost_table_c727.polars()], how="diagonal_relaxed")
 
     # -----------------------------------------------------------
     # 1. Parse country and market from Market column
