@@ -106,8 +106,11 @@ def compute(
         # (1) claim_pk: Stage 5에서 사전 생성된 PK
         pl.col("harmonizer_claim_pk").alias(WarrantyClaim.claim_pk),
 
-        # (2) claim_id: incident_number (non-unique 허용)
-        pl.col("incident_number").alias(WarrantyClaim.claim_id),
+        # (2) claim_id: harmonizer_claim_id (incident_number zero-padded to 6 digits)
+        #     - incident_number is mixed format in source Excel (number vs text)
+        #     - harmonizer_claim_id = lpad(incident_number, 6, "0") from Stage 5
+        #     - "30475" → "030475", "1893" → "001893" (non-unique 허용)
+        pl.col("harmonizer_claim_id").alias(WarrantyClaim.claim_id),
 
         # (3) vin: COALESCE(vin, chassis) — Stage 5 처리 완료
         pl.col("harmonizer_vin").alias(WarrantyClaim.vin),
