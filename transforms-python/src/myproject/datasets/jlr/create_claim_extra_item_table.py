@@ -37,7 +37,7 @@ def _build_extra_items(
             .select(
                 pl.concat_str([
                     pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"),
-                    pl.col(claim_id_col), pl.lit(f"-{col_name}"),
+                    pl.col(claim_id_col), pl.lit(f"-extra-{col_name}"),
                 ]).alias(ClaimExtraItem.claim_extra_item_pk),
                 pl.concat_str([
                     pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col(claim_id_col),

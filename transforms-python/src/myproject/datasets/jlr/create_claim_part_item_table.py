@@ -28,7 +28,7 @@ def compute(
             pl.col("Part_QTY").cast(pl.Int64, strict=False),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-part")])
             .alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
             .alias(ClaimPartItem.claim_pk),
@@ -57,7 +57,7 @@ def compute(
             pl.col("Part_QTY").cast(pl.Int64, strict=False),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-part")])
             .alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
             .alias(ClaimPartItem.claim_pk),

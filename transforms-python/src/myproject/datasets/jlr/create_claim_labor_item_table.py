@@ -56,7 +56,7 @@ def compute(
             .alias("cost_per_hour"),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-labor")])
             .alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
             .alias(ClaimLaborItem.claim_pk),
@@ -103,7 +103,7 @@ def compute(
             .alias("cost_per_hour"),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-labor")])
             .alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
             .alias(ClaimLaborItem.claim_pk),
