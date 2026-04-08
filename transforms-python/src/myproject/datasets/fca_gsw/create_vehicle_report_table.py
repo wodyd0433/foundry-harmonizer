@@ -39,9 +39,9 @@ def compute(
         )
 
     # -----------------------------------------------------------
-    # 1. Match each vehicle_info row to its closest-prior VSR by VIN
-    #    Find the VSR with the most recent publication_date
-    #    that is ON or BEFORE the occurrence_date.
+    # 1. Match each vehicle_info row to the closest VSR by VIN
+    #    Pick the VSR whose publication_date is nearest (by absolute
+    #    day-difference) to the occurrence_date.
     # -----------------------------------------------------------
     claim_vsr = (
         vi_df.select("primary_key", "vin", "occurrence_date")
@@ -50,16 +50,13 @@ def compute(
             on="vin",
             how="inner",
         )
-        .filter(pl.col("publication_date") <= pl.col("occurrence_date"))
+        .with_columns(
+            (pl.col("publication_date") - pl.col("occurrence_date")).abs().alias("_date_diff"),
+        )
     )
 
-    # Keep only the closest-prior VSR per claim (max publication_date)
-    best_match = (
-        claim_vsr.sort("publication_date", descending=True)
-        .group_by("primary_key")
-        .first()
-        .select("primary_key", "media_item_rid")
-    )
+    # Keep only the closest VSR per claim (min absolute date difference)
+    best_match = claim_vsr.sort("_date_diff").group_by("primary_key").first().select("primary_key", "media_item_rid")
 
     # -----------------------------------------------------------
     # 2. Build vehicle_report rows from vehicle_info (base)
