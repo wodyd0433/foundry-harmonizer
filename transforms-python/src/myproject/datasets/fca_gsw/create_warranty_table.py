@@ -66,7 +66,7 @@ from ..fca.utils import assign_repair_event_groups
 # ---------------------------------------------------------------------------
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
-REPAIR_EVENT_MILEAGE_TOLERANCE   = 50
+REPAIR_EVENT_MILEAGE_TOLERANCE   = 80   # km 단위 (DT/RU 50 miles ≈ 80 km)
 
 
 @transform.using(
