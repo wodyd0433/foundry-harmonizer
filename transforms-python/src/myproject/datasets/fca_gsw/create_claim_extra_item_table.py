@@ -10,7 +10,7 @@ Mapping (confirmed 2026-04-06):
   claim_extra_item_pk = harmonizer_claim_pk (GSW is 1:1, one row = one extra item)
   claim_pk            = harmonizer_claim_pk (FK to Warranty Claim)
   vin                 = harmonizer_vin (COALESCE vin/chassis, pre-computed Stage 5)
-  customer_id         = customer_id (pre-set in Stage 5 → "FCA_GSW")
+  customer_id         = customer_id (pre-set in Stage 5 → "FCA")
   extra_code          = "95082701" (fixed: PPU 48V Battery Handling Fee code)
   extra_description   = "Battery Pack Replace; Handling Fee" (fixed)
   extra_cost          = handling_cost (EUR, pre-TF)
@@ -45,21 +45,12 @@ from ...schemas.claim_extra_item import ClaimExtraItem
 # I/O
 # ---------------------------------------------------------------------------
 
-GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
-
-OUTPUT_RID = "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"
-
-
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
     output_dataset=Output(
-        OUTPUT_RID,
+        "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b",
         checks=ClaimExtraItem.checks(),
     ),
-    gsw_ready=Input(GSW_HARMONIZER_READY_RID),
+    gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -89,7 +80,7 @@ def compute(
         pl.col("harmonizer_vin").alias(ClaimExtraItem.vin),
 
         # ──────────────────────────────────────────────────────────────
-        # (4) customer_id: pre-set in Stage 5 → "FCA_GSW"
+        # (4) customer_id: pre-set in Stage 5 → "FCA"
         # ──────────────────────────────────────────────────────────────
         pl.col("customer_id").alias(ClaimExtraItem.customer_id),
 

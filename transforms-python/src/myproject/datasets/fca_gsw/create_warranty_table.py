@@ -23,8 +23,8 @@ Confirmed mapping (2026-04-07):
   (1)  claim_pk             = harmonizer_claim_pk  (Stage 5 생성, PK)
   (2)  claim_id             = incident_number      (non-unique 허용)
   (3)  vin                  = harmonizer_vin       (COALESCE vin/chassis)
-  (4)  customer_id          = customer_id          ("FCA_GSW")
-  (5)  repair_event_pk      = assign_repair_event_groups(customer_id="FCA_GSW", 7일, 50km)
+  (4)  customer_id          = customer_id          ("FCA")
+  (5)  repair_event_pk      = assign_repair_event_groups(customer_id=Customer.FCA, 7일, 50km)
   (6)  mileage              = km                   (Int64, 인보이스 기준)
   (7)  mileage_type         = harmonizer_mileage_type ("km")
   (8)  repair_date          = repair_date
@@ -52,6 +52,7 @@ Confirmed mapping (2026-04-07):
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
+from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..fca.utils import assign_repair_event_groups
 
@@ -60,31 +61,23 @@ from ..fca.utils import assign_repair_event_groups
 # I/O (RID only — path 사용 금지)
 # ---------------------------------------------------------------------------
 
-GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
-GSW_CLAIM_LABOR_ITEM_RID = "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
-GSW_CLAIM_PART_ITEM_RID  = "ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f"
-GSW_CLAIM_EXTRA_ITEM_RID = "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"
-OUTPUT_RID               = "ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"
-
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
-CUSTOMER_ID                      = "FCA_GSW"
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
 REPAIR_EVENT_MILEAGE_TOLERANCE   = 50
 
 
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
-    output_dataset=Output(OUTPUT_RID, checks=WarrantyClaim.checks()),
-    gsw_ready=Input(GSW_HARMONIZER_READY_RID),
-    labor_items=Input(GSW_CLAIM_LABOR_ITEM_RID),
-    part_items=Input(GSW_CLAIM_PART_ITEM_RID),
-    extra_items=Input(GSW_CLAIM_EXTRA_ITEM_RID),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04",
+        checks=WarrantyClaim.checks(),
+    ),
+    gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
+    labor_items=Input("ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"),
+    part_items=Input("ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f"),
+    extra_items=Input("ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -115,7 +108,7 @@ def compute(
         # (3) vin: COALESCE(vin, chassis) — Stage 5 처리 완료
         pl.col("harmonizer_vin").alias(WarrantyClaim.vin),
 
-        # (4) customer_id: "FCA_GSW" — Stage 5 설정
+        # (4) customer_id: "FCA" — Stage 5 설정
         pl.col("customer_id").alias(WarrantyClaim.customer_id),
 
         # (6) mileage: km (인보이스 기준, Int64)
@@ -139,8 +132,8 @@ def compute(
         # (12) market: 숫자형 시장 코드
         pl.col("market_code").alias(WarrantyClaim.market),
 
-        # (13) invoice_id: "Empty" 고정 — pre-invoice 단계
-        pl.lit("Empty").alias(WarrantyClaim.invoice_id),
+        # (13) invoice_id: null 고정 — pre-invoice 단계
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
 
         # (14) invoice_date: Debit Note 발행일 (null 허용 326건)
         pl.col("debit_not_date").alias(WarrantyClaim.invoice_date),
@@ -165,7 +158,7 @@ def compute(
     # -----------------------------------------------------------
     result = assign_repair_event_groups(
         result,
-        customer_id=CUSTOMER_ID,
+        customer_id=Customer.FCA,
         date_tolerance_days=REPAIR_EVENT_DATE_TOLERANCE_DAYS,
         mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
     )

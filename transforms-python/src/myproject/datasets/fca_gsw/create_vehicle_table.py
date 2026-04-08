@@ -23,7 +23,7 @@ Mapping (confirmed 2026-04-07):
   warranty_start_date    = COALESCE(warranty_start_date, claim_warranty_start_date)
   sold_date              = NULL (not available in GSW invoices)
   customer_delivery_date = NULL (not available in GSW invoices)
-  state                  = market_description_en (European country name, e.g. "Italy")
+  state                  = city_pamir (PAMIR-sourced city, e.g. "Slough")
 """
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
@@ -35,21 +35,12 @@ from ...schemas.vehicle import Vehicle
 # I/O (RID only — path 사용 금지)
 # ---------------------------------------------------------------------------
 
-GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
-
-OUTPUT_RID = "ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb"
-
-
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
     output_dataset=Output(
-        OUTPUT_RID,
+        "ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb",
         checks=Vehicle.checks(),
     ),
-    gsw_ready=Input(GSW_HARMONIZER_READY_RID),
+    gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -90,20 +81,11 @@ def compute(
         pl.col("claim_warranty_start_date"),
 
         # ──────────────────────────────────────────────────────────
-        # (e) market_description_en → state
-        #     DT/RU: US state (FL, ND, ...)
-        #     GSW:   European country (Italy, France, Spain, ...)
-        #     Semantically both represent "region/location".
-        #
-        #     IMPORTANT: Do NOT normalize "GD" or "Importer" variants:
-        #       - "Switzerland (GD)" ≠ "Switzerland" (different labor rates)
-        #       - "Greece (GD)"      ≠ "Greece"      (different labor rates)
-        #       - "Malta (Importer)" and "Brunei (Importer)" = distinct markets
-        #     Only fix known source typos where labor rate is identical:
-        #       - "Finland (typo)" → "Finland" (same rate 82.00€)
+        # (e) city_pamir → state
+        #     PAMIR-sourced city information (e.g. "Slough", "Orvieto")
+        #     ~1% fill rate; null for most rows.
         # ──────────────────────────────────────────────────────────
-        pl.col("market_description_en")
-          .str.replace("Finland (typo)", "Finland", literal=True),
+        pl.col("city_pamir"),
     )
 
     # -----------------------------------------------------------
@@ -118,7 +100,7 @@ def compute(
             pl.col("warranty_start_date_raw").drop_nulls().first(),
             pl.col("claim_warranty_start_date").drop_nulls().first(),
         ).alias(Vehicle.warranty_start_date),
-        pl.col("market_description_en").drop_nulls().first().alias(Vehicle.state),
+        pl.col("city_pamir").drop_nulls().first().alias(Vehicle.state),
     )
 
     # -----------------------------------------------------------

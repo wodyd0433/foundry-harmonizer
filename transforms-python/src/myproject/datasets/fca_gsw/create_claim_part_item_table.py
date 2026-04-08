@@ -10,7 +10,7 @@ Mapping (confirmed 2026-04-06):
   claim_part_item_pk = harmonizer_claim_pk (GSW is 1:1, one row = one part item)
   claim_pk           = harmonizer_claim_pk (FK to Warranty Claim)
   vin                = harmonizer_vin (COALESCE vin/chassis, pre-computed Stage 5)
-  customer_id        = customer_id (pre-set in Stage 5 → "FCA_GSW")
+  customer_id        = customer_id (pre-set in Stage 5 → "FCA")
   part_number        = spare_part_number (20-digit GSW part number)
   part_description   = spare_part_description (Italian → English static mapping)
   quantity           = n_of_replacements (always 1 in current data)
@@ -38,10 +38,6 @@ from ...schemas.claim_part_item import ClaimPartItem
 # I/O
 # ---------------------------------------------------------------------------
 
-GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
-
-OUTPUT_RID = "ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f"
-
 # ---------------------------------------------------------------------------
 # Static mapping: Italian → English part descriptions
 # GSW invoices are provided in Italian. gcs_parts JOIN is not applicable
@@ -53,16 +49,12 @@ PART_DESCRIPTION_MAP = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
     output_dataset=Output(
-        OUTPUT_RID,
+        "ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f",
         checks=ClaimPartItem.checks(),
     ),
-    gsw_ready=Input(GSW_HARMONIZER_READY_RID),
+    gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -92,7 +84,7 @@ def compute(
         pl.col("harmonizer_vin").alias(ClaimPartItem.vin),
 
         # ──────────────────────────────────────────────────────────────
-        # (4) customer_id: pre-set in Stage 5 → "FCA_GSW"
+        # (4) customer_id: pre-set in Stage 5 → "FCA"
         # ──────────────────────────────────────────────────────────────
         pl.col("customer_id").alias(ClaimPartItem.customer_id),
 

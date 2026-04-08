@@ -10,7 +10,7 @@ Mapping (confirmed 2026-04-03):
   claim_labor_item_pk  = harmonizer_claim_pk (same value, GSW is 1:1)
   claim_pk             = harmonizer_claim_pk (FK to Warranty Claim)
   vin                  = harmonizer_vin (COALESCE vin/chassis)
-  customer_id          = "FCA_GWS" (pre-set in Stage 5)
+  customer_id          = "FCA" (pre-set in Stage 5)
   labor_code           = "08080701" (fixed: LOP Battery 500V Replace, Time Alw=2.60h)
   labor_description    = "Battery Pack Replace" (fixed)
   labor_hours          = labor_time_h
@@ -30,21 +30,12 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 # I/O
 # ---------------------------------------------------------------------------
 
-GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
-
-OUTPUT_RID = "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
-
-
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
     output_dataset=Output(
-        OUTPUT_RID,
+        "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118",
         checks=ClaimLaborItem.checks(),
     ),
-    gsw_ready=Input(GSW_HARMONIZER_READY_RID),
+    gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
 )
 def compute(
     output_dataset: LightweightOutput,
