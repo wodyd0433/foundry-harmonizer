@@ -14,7 +14,7 @@ Key differences from FCA DT/RU Repair Event:
 Aggregation logic (identical to FCA DT/RU):
   repair_event_pk      = group key (PK, unique)
   vin                  = first()
-  customer_id          = first()   → "FCA_GSW"
+  customer_id          = first()   → "FCA"
   project              = first()   → "GSW"
   received_date        = min()     (null for GSW — not available in invoices)
   repair_date          = max()
@@ -48,17 +48,12 @@ from ...schemas.repair_event import RepairEvent
 # I/O (RID only — path 사용 금지)
 # ---------------------------------------------------------------------------
 
-GSW_WARRANTY_CLAIM_RID = "ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"
-OUTPUT_RID             = "ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"
-
-
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
-    output_dataset=Output(OUTPUT_RID, checks=RepairEvent.checks()),
-    gsw_warranty_claim=Input(GSW_WARRANTY_CLAIM_RID),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4",
+        checks=RepairEvent.checks(),
+    ),
+    gsw_warranty_claim=Input("ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"),
 )
 def compute(
     output_dataset: LightweightOutput,

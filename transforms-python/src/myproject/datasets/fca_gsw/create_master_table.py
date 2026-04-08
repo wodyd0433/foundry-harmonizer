@@ -31,7 +31,7 @@ Confirmed mapping (2026-04-07):
   (4)  assembly_date          = Vehicle.assembly_date         (car_production_date)
   (5)  warranty_start_date    = Vehicle.warranty_start_date   (harmonizer_warranty_start_date)
   (6)  vehicle_received_date  = null                          (GSW/DT/RU 모두 없음)
-  (7)  customer_id            = WarrantyClaim.customer_id     ("FCA_GSW")
+  (7)  customer_id            = WarrantyClaim.customer_id     ("FCA")
   (8)  mileage                = WarrantyClaim.mileage         (km)
   (9)  mileage_type           = WarrantyClaim.mileage_type    ("km" 고정, harmonizer_mileage_type)
   (10) repair_date            = WarrantyClaim.repair_date
@@ -39,7 +39,7 @@ Confirmed mapping (2026-04-07):
   (12) received_date          = null                          (GSW에 없음)
   (13) country                = WarrantyClaim.country         (harmonizer_market)
   (14) market                 = WarrantyClaim.market          (market_code)
-  (15) invoice_id             = "Empty"                       (pre-invoice, 확인 불가)
+  (15) invoice_id             = null                           (pre-invoice, 확인 불가)
   (16) invoice_date           = WarrantyClaim.invoice_date    (debit_not_date, 진정한 invoice date)
   (17) project                = WarrantyClaim.project         ("GSW")
   (18) part_number            = GSW Ready spare_part_number   (invoice 파트번호)
@@ -58,21 +58,14 @@ from ...schemas.master_table import MasterTable
 # I/O (RID only — path 사용 금지)
 # ---------------------------------------------------------------------------
 
-GSW_HARMONIZER_READY_RID = "ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"
-GSW_WARRANTY_CLAIM_RID   = "ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"
-GSW_VEHICLE_RID          = "ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb"
-OUTPUT_RID               = "ri.foundry.main.dataset.13af73e3-fbc2-4511-ae70-ad988d3fe824"
-
-
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
 @transform.using(
-    output_dataset=Output(OUTPUT_RID, checks=MasterTable.checks()),
-    warranty_dataset=Input(GSW_WARRANTY_CLAIM_RID),
-    vehicle_dataset=Input(GSW_VEHICLE_RID),
-    gsw_ready=Input(GSW_HARMONIZER_READY_RID),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.13af73e3-fbc2-4511-ae70-ad988d3fe824",
+        checks=MasterTable.checks(),
+    ),
+    warranty_dataset=Input("ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"),
+    vehicle_dataset=Input("ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb"),
+    gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -157,7 +150,7 @@ def compute(
         pl.col(MasterTable.market),
 
         # ── (15) invoice_id ──────────────────────────────────────
-        pl.lit("Empty").alias(MasterTable.invoice_id),
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.invoice_id),
 
         # ── (16) invoice_date ────────────────────────────────────
         pl.col(MasterTable.invoice_date),
