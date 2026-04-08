@@ -80,12 +80,13 @@ def compute(
 
     # -----------------------------------------------------------
     # 4. Generate PKs
-    #    claim_labor_item_pk: FORD-{VIN}-{Claim_ID}-{Line_No}
+    #    claim_labor_item_pk: FORD-{VIN}-{Claim_ID}-{Labor_Code}-{Line_No}
     #    claim_pk:            FORD-{VIN}-{Claim_ID}
     # -----------------------------------------------------------
     labor_items = labor_items.with_columns(
         pl.concat_str(
-            [pl.col(ClaimLaborItem.customer_id), pl.col("VIN"), pl.col("Claim_ID"), pl.col("Line_No")],
+            [pl.col(ClaimLaborItem.customer_id), pl.col("VIN"), pl.col("Claim_ID"),
+             pl.col(ClaimLaborItem.labor_code), pl.col("Line_No")],
             separator="-",
         ).alias(ClaimLaborItem.claim_labor_item_pk),
         pl.concat_str(

@@ -80,7 +80,8 @@ def compute(
     result = result.with_columns(
         pl.lit(Customer.FORD).alias(ClaimPartItem.customer_id),
         pl.concat_str(
-            [pl.lit(Customer.FORD), pl.col("vin"), pl.col("claim_id"), pl.col("line_no")],
+            [pl.lit(Customer.FORD), pl.col("vin"), pl.col("claim_id"),
+             pl.col(ClaimPartItem.part_number), pl.col("line_no")],
             separator="-",
         ).alias(ClaimPartItem.claim_part_item_pk),
         pl.concat_str(
