@@ -26,6 +26,7 @@ class RepairEvent:
             "extra_cost_usd": pl.Float64,
             "total_cost_usd": pl.Float64,
             "latest_invoice_date": pl.Date,
+            "title": pl.Utf8,
         }
     )
 
@@ -50,6 +51,7 @@ class RepairEvent:
         extra_cost_usd,
         total_cost_usd,
         latest_invoice_date,
+        title,
     ) = SCHEMA.names()
 
     @staticmethod

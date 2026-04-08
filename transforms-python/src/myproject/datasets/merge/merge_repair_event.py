@@ -15,5 +15,9 @@ def compute(
     ford_dataset: LightweightInput,
     jlr_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars()], how="align").cast(RepairEvent.SCHEMA)
+    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars()], how="align")
+    result = result.with_columns(
+        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title")
+    )
+    result = result.cast(RepairEvent.SCHEMA)
     output_dataset.write_table(result)
