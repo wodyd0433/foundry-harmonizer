@@ -111,4 +111,8 @@ def compute(
         pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
     )
 
+    result = result.with_columns(
+        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title")
+    )
+
     output_dataset.write_table(result)

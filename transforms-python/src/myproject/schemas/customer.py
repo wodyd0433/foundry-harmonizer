@@ -23,5 +23,4 @@ class Customer:
     VW = "VW"
     AUDI = "AUDI"
     BMW = "BMW"
-    FCA_GWS = "FCA_GWS"
     JLR = "JLR"
