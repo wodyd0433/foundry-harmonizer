@@ -7,7 +7,8 @@ Input  : GSW_Invoice_Harmonizer_Ready (73 cols, ri.foundry.main.dataset.15a48b44
 Output : FCA GSW Claim Labor Item     (15 cols, ClaimLaborItem.SCHEMA)
 
 Mapping (confirmed 2026-04-03):
-  claim_labor_item_pk  = harmonizer_claim_pk (same value, GSW is 1:1)
+  claim_labor_item_pk  = harmonizer_claim_pk + "-" + labor_code + "-" + serial_no
+                         (DT/RU 패턴: claim_pk + LOP + group_idx)
   claim_pk             = harmonizer_claim_pk (FK to Warranty Claim)
   vin                  = harmonizer_vin (COALESCE vin/chassis)
   customer_id          = "FCA" (pre-set in Stage 5)
@@ -19,6 +20,12 @@ Mapping (confirmed 2026-04-03):
   paid_date            = accounting_date (accounting settlement date)
   technical_factor     = technical_factor (already ×100 in Stage 5, % scale)
   project              = "GSW" (pre-set in Stage 5)
+
+PK 설계 (2026-04-08 수정):
+  - 기존: claim_labor_item_pk = harmonizer_claim_pk (claim_pk와 동일 → Part/Extra와 충돌)
+  - 수정: claim_labor_item_pk = harmonizer_claim_pk + "-" + labor_code + "-" + serial_no
+  - DT/RU 패턴: (Vin#, Claim#, LOP) 그룹 내 cum_count → 동일 LOP serial 증가, 다른 LOP serial 리셋
+  - GSW 적용: (harmonizer_claim_pk, labor_code) 그룹 내 cum_count → 동일 원리
 """
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
@@ -43,16 +50,48 @@ def compute(
 ):
     df = gsw_ready.polars()
 
+    # ──────────────────────────────────────────────────────────────
+    # Step 1: labor_code 컬럼 추가 + 그룹 내 serial_no 계산
+    #
+    # DT/RU 패턴:
+    #   pl.cum_count("LOP").over("Vin#", "Claim#", "LOP")
+    #   → 동일 (VIN, Claim#, LOP) 그룹 내에서 1, 2, 3... 누적 카운트
+    #
+    # GSW 적용:
+    #   pl.cum_count(labor_code).over(harmonizer_claim_pk, labor_code)
+    #   → 동일 (claim_pk, labor_code) 그룹 내에서 1, 2, 3... 누적 카운트
+    #   - 같은 LOP → serial 증가 (1, 2, 3...)
+    #   - 다른 LOP → serial 리셋 (1부터 다시)
+    #   - 현재 GSW는 1:1이므로 항상 1이지만, 1:N 변경 시 자동 대응
+    # ──────────────────────────────────────────────────────────────
+    df = df.with_columns(
+        pl.lit("08080701").alias(ClaimLaborItem.labor_code),
+    ).with_columns(
+        pl.cum_count(ClaimLaborItem.labor_code)
+          .over("harmonizer_claim_pk", ClaimLaborItem.labor_code)
+          .alias("_group_idx"),
+    )
+
     result = df.select(
         # ──────────────────────────────────────────────────────────────
-        # (1) claim_labor_item_pk: Same as claim_pk (GSW 1:1 relationship)
-        #     - DT/RU: 1 claim → multiple LOPs → needs LOP+seq suffix
-        #     - GSW:   1 invoice row = 1 labor item → PK = claim_pk
+        # (1) claim_labor_item_pk: claim_pk + labor_code + serial_no
+        #     DT/RU 패턴: {customer_id}-{VIN}-{Claim#}-{LOP}-{idx}
+        #     GSW  패턴: {harmonizer_claim_pk}-{labor_code}-{idx}
+        #
+        #     기존 문제: claim_pk와 동일 → Part/Extra 테이블과 PK 충돌
+        #     수정 후:  labor_code + serial_no로 고유화
+        #     예: FCA_GSW-LP001334_2020-08-28_1811_1-08080701-1
         # ──────────────────────────────────────────────────────────────
-        pl.col("harmonizer_claim_pk").alias(ClaimLaborItem.claim_labor_item_pk),
+        (
+            pl.col("harmonizer_claim_pk")
+            + pl.lit("-")
+            + pl.col(ClaimLaborItem.labor_code)
+            + pl.lit("-")
+            + pl.col("_group_idx").cast(pl.Utf8)
+        ).alias(ClaimLaborItem.claim_labor_item_pk),
 
         # ──────────────────────────────────────────────────────────────
-        # (2) claim_pk: FK to Warranty Claim (same value as PK for GSW)
+        # (2) claim_pk: FK to Warranty Claim (변경 없음)
         # ──────────────────────────────────────────────────────────────
         pl.col("harmonizer_claim_pk").alias(ClaimLaborItem.claim_pk),
 
@@ -76,7 +115,7 @@ def compute(
         #     - Time Alw = 2.60h matches GSW labor_time_h = 2.60h
         #     - Determined by FDE guidance + GCS LOP Inquiry cross-validation
         # ──────────────────────────────────────────────────────────────
-        pl.lit("08080701").alias(ClaimLaborItem.labor_code),
+        pl.col(ClaimLaborItem.labor_code),
 
         # ──────────────────────────────────────────────────────────────
         # (6) labor_description: Fixed value
