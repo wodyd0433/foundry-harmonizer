@@ -60,6 +60,8 @@ def compute(
             pl.col(MasterTable.dtc),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
+            pl.col("city").alias(MasterTable.city),
+            pl.col("state").alias(MasterTable.state),
         )
     )
     master_dataset.write_table(master_df)

@@ -91,6 +91,8 @@ def compute(
             pl.col("dtc_list").alias(MasterTable.dtc),
             pl.col("voc").alias(MasterTable.voc),
             pl.col("technician_comments").alias(MasterTable.comment),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),
         )
     )
 
@@ -145,6 +147,8 @@ def compute(
             pl.col("dtc_list").alias(MasterTable.dtc),
             pl.col("issue_voc").alias(MasterTable.voc),
             pl.col("issue_technician_comments").alias(MasterTable.comment),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),
         )
     )
 

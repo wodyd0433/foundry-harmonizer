@@ -29,6 +29,8 @@ class MasterTable:
             "dtc": pl.List(pl.Utf8),
             "voc": pl.Utf8,
             "comment": pl.Utf8,
+            "city": pl.Utf8,
+            "state": pl.Utf8,
         }
     )
 
@@ -55,6 +57,8 @@ class MasterTable:
         dtc,
         voc,
         comment,
+        city,
+        state,
     ) = SCHEMA.names()
 
     @staticmethod
