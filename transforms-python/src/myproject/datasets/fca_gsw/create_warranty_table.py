@@ -142,13 +142,21 @@ def compute(
         pl.col("project").alias(WarrantyClaim.project),
 
         # (26) serial_number: pack_id (LG 내부 Pack ID)
-        pl.col("pack_id").alias(WarrantyClaim.serial_number),
+        #       WarrantyClaim.SCHEMA expects List[String] — wrap single pack_id in list
+        #       (DT/RU pattern: str.split(",") with strip_chars)
+        pl.when(pl.col("pack_id").is_not_null())
+          .then(pl.col("pack_id").str.split(",").list.eval(pl.element().str.strip_chars()))
+          .otherwise(pl.lit(None).cast(pl.List(pl.Utf8)))
+          .alias(WarrantyClaim.serial_number),
 
         # (27) dtc: List[String] — Stage 5 VSR 매칭 완료
         pl.col("dtc").alias(WarrantyClaim.dtc),
 
         # (28) voc: Stage 5 VSR 매칭 완료
         pl.col("voc").alias(WarrantyClaim.voc),
+
+        # city_pamir: PAMIR-sourced city (carry through for final select)
+        pl.col("city_pamir"),
     )
 
     # -----------------------------------------------------------
@@ -276,7 +284,7 @@ def compute(
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
         pl.col(WarrantyClaim.voc),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+        pl.col("city_pamir").alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
 

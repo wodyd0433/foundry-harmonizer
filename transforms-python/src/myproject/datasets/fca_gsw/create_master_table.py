@@ -162,7 +162,12 @@ def compute(
         pl.col(MasterTable.part_number),
 
         # ── (19) serial_number ───────────────────────────────────
-        pl.col(MasterTable.serial_number),
+        # WarrantyClaim has List[String], MasterTable expects String
+        # Join list elements with "," to convert back to single string
+        pl.when(pl.col("serial_number").is_not_null())
+          .then(pl.col("serial_number").list.join(","))
+          .otherwise(pl.lit(None).cast(pl.Utf8))
+          .alias(MasterTable.serial_number),
 
         # ── (20) dtc ─────────────────────────────────────────────
         pl.col(MasterTable.dtc),
@@ -176,6 +181,14 @@ def compute(
           .then(pl.col("dtc_description").list.join(" | "))
           .otherwise(pl.lit(None))
           .alias(MasterTable.comment),
+
+        # ── (23) city ────────────────────────────────────────────
+        # PAMIR-sourced city (city_pamir → Warranty Claim city)
+        pl.col(MasterTable.city),
+
+        # ── (24) state ───────────────────────────────────────────
+        # GSW에 state 정보 없음 — null 고정
+        pl.col(MasterTable.state),
     )
 
     output_dataset.write_table(master_df)
