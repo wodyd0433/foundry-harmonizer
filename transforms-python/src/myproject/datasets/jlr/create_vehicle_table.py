@@ -21,29 +21,17 @@ MODEL_YEAR_MAP = {
         checks=Vehicle.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
-    qtr_quarterly=Input("ri.foundry.main.dataset.65f00a5c-d4e5-4146-aeee-520aed82daa1"),
     sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
-    sm_samplemarket=Input("ri.foundry.main.dataset.929645a0-be26-4532-aa34-f32f146d9f1d"),
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
-    qtr_quarterly: LightweightInput,
     sm_enriched: LightweightInput,
-    sm_samplemarket: LightweightInput,
 ):
     # -----------------------------------------------------------
     # 1. Quarterly: extract vehicle info
+    # Customer_Delivery_Date is not available in the JLR invoice (always NULL)
     # -----------------------------------------------------------
-    qtr_cdd = (
-        qtr_quarterly.polars(lazy=True)
-        .select(
-            pl.col("VIN"),
-            pl.col("Customer_Delivery_Date").str.to_date("%Y-%m-%d", strict=False).alias("customer_delivery_date"),
-        )
-        .unique(subset=["VIN"])
-    )
-
     qtr_vehicles = (
         qtr_enriched.polars(lazy=True)
         .select("VIN", "vehicle_name", "vehicle_assembly_date", "warranty_start_date", "vehicle_sold_date")
@@ -54,7 +42,6 @@ def compute(
             pl.col("warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.warranty_start_date),
             pl.col("vehicle_sold_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.sold_date),
         )
-        .join(qtr_cdd, on="VIN", how="left")
         .select(
             pl.col("VIN").alias(Vehicle.vin),
             pl.col(Vehicle.model_year),
@@ -62,23 +49,14 @@ def compute(
             pl.col(Vehicle.assembly_date),
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
-            pl.col("customer_delivery_date").alias(Vehicle.customer_delivery_date),
-            pl.lit("Empty").cast(pl.Utf8).alias(Vehicle.state),
+            pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.lit(None).cast(pl.Utf8).alias(Vehicle.state),
         )
     )
 
     # -----------------------------------------------------------
     # 2. Sample Market: extract vehicle info
     # -----------------------------------------------------------
-    sm_cdd = (
-        sm_samplemarket.polars(lazy=True)
-        .select(
-            pl.col("VIN"),
-            pl.col("Customer_Delivery_Date").str.to_date("%Y-%m-%d", strict=False).alias("customer_delivery_date"),
-        )
-        .unique(subset=["VIN"])
-    )
-
     sm_vehicles = (
         sm_enriched.polars(lazy=True)
         .select("VIN", "issue_vehicle_name", "issue_vehicle_assembly_date", "issue_warranty_start_date", "issue_vehicle_sold_date")
@@ -89,7 +67,6 @@ def compute(
             pl.col("issue_warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.warranty_start_date),
             pl.col("issue_vehicle_sold_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.sold_date),
         )
-        .join(sm_cdd, on="VIN", how="left")
         .select(
             pl.col("VIN").alias(Vehicle.vin),
             pl.col(Vehicle.model_year),
@@ -97,8 +74,8 @@ def compute(
             pl.col(Vehicle.assembly_date),
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
-            pl.col("customer_delivery_date").alias(Vehicle.customer_delivery_date),
-            pl.lit("Empty").cast(pl.Utf8).alias(Vehicle.state),
+            pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.lit(None).cast(pl.Utf8).alias(Vehicle.state),
         )
     )
 

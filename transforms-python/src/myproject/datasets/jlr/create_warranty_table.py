@@ -19,26 +19,16 @@ _SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
         checks=WarrantyClaim.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
-    qtr_quarterly=Input("ri.foundry.main.dataset.65f00a5c-d4e5-4146-aeee-520aed82daa1"),
     sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
-    sm_samplemarket=Input("ri.foundry.main.dataset.929645a0-be26-4532-aa34-f32f146d9f1d"),
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
-    qtr_quarterly: LightweightInput,
     sm_enriched: LightweightInput,
-    sm_samplemarket: LightweightInput,
 ):
     # -----------------------------------------------------------
     # 1. Quarterly warranty claims
     # -----------------------------------------------------------
-    qtr_sup = (
-        qtr_quarterly.polars(lazy=True)
-        .select("Claim_ID", "Invoice_ID", "Dealer_Received_Date")
-        .unique(subset=["Claim_ID"])
-    )
-
     qtr_extra_sum = sum(
         pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS
     )
@@ -69,11 +59,9 @@ def compute(
             pl.first("dtc"),
             pl.first("voc"),
         )
-        .join(qtr_sup, on="Claim_ID", how="left")
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False),
-            pl.col("Dealer_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias("received_date"),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False),
             pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
             pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
@@ -81,7 +69,7 @@ def compute(
             .then(pl.concat_str([pl.col("VIN"), pl.lit("_"), pl.col("repair_date").cast(pl.Utf8)]))
             .otherwise(None)
             .alias(WarrantyClaim.repair_event_pk),
-            pl.when(pl.col("dtc").is_not_null())
+            pl.when(pl.col("dtc").is_not_null() & (pl.col("dtc") != ""))
             .then(pl.col("dtc").str.split(", "))
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
@@ -96,22 +84,22 @@ def compute(
             pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
             pl.col("repair_date").alias(WarrantyClaim.repair_date),
             pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
-            pl.col("received_date").alias(WarrantyClaim.received_date),
+            pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
             pl.col("country").alias(WarrantyClaim.country),
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
-            pl.col("Invoice_ID").alias(WarrantyClaim.invoice_id),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
             pl.col("total_cost").alias(WarrantyClaim.total_cost),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.currency_code),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.labor_cost_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.part_cost_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.extra_cost_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.total_cost_usd),
+            pl.lit("GBP").cast(pl.Utf8).alias(WarrantyClaim.currency_code),
+            pl.lit(1.30).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
+            (pl.col("labor_cost") * 1.30).alias(WarrantyClaim.labor_cost_usd),
+            (pl.col("part_cost") * 1.30).alias(WarrantyClaim.part_cost_usd),
+            (pl.col("extra_cost") * 1.30).alias(WarrantyClaim.extra_cost_usd),
+            (pl.col("total_cost") * 1.30).alias(WarrantyClaim.total_cost_usd),
             pl.col("serial_number").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("voc").alias(WarrantyClaim.voc),
@@ -121,12 +109,6 @@ def compute(
     # -----------------------------------------------------------
     # 2. Sample Market warranty claims
     # -----------------------------------------------------------
-    sm_sup = (
-        sm_samplemarket.polars(lazy=True)
-        .select("Wr_Label", "Invoice_ID", "Dealer_Received_Date")
-        .unique(subset=["Wr_Label"])
-    )
-
     sm_extra_sum = sum(
         pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS
     )
@@ -150,14 +132,10 @@ def compute(
             .then(pl.concat_str([pl.col("VIN"), pl.lit("_"), pl.col("issue_repair_date")]))
             .otherwise(None)
             .alias(WarrantyClaim.repair_event_pk),
-            pl.when(pl.col("issue_dtc").is_not_null())
+            pl.when(pl.col("issue_dtc").is_not_null() & (pl.col("issue_dtc") != ""))
             .then(pl.col("issue_dtc").str.split(", "))
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
-        )
-        .join(sm_sup, on="Wr_Label", how="left")
-        .with_columns(
-            pl.col("Dealer_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias("received_date"),
         )
         .select(
             pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(WarrantyClaim.claim_pk),
@@ -169,22 +147,22 @@ def compute(
             pl.col("issue_mileage_type").alias(WarrantyClaim.mileage_type),
             pl.col("repair_date").alias(WarrantyClaim.repair_date),
             pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
-            pl.col("received_date").alias(WarrantyClaim.received_date),
+            pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
             pl.col("country").alias(WarrantyClaim.country),
             pl.col("issue_market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
-            pl.col("Invoice_ID").alias(WarrantyClaim.invoice_id),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
             pl.col("Total").alias(WarrantyClaim.total_cost),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.currency_code),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.labor_cost_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.part_cost_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.extra_cost_usd),
-            pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.total_cost_usd),
+            pl.lit("GBP").cast(pl.Utf8).alias(WarrantyClaim.currency_code),
+            pl.lit(1.30).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
+            (pl.col("Labor_Cost") * 1.30).alias(WarrantyClaim.labor_cost_usd),
+            (pl.col("Part_Cost") * 1.30).alias(WarrantyClaim.part_cost_usd),
+            (pl.col("extra_cost") * 1.30).alias(WarrantyClaim.extra_cost_usd),
+            (pl.col("Total") * 1.30).alias(WarrantyClaim.total_cost_usd),
             pl.col("issue_serial_number").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("issue_voc").alias(WarrantyClaim.voc),

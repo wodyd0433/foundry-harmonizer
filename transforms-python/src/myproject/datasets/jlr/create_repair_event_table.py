@@ -33,7 +33,7 @@ def compute(
         pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).fill_null("Empty").alias("project"),
+        pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
         pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
@@ -50,13 +50,12 @@ def compute(
         pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
         pl.lit(Customer.JLR).alias("customer_id"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).fill_null("Empty").alias("project"),
+        pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
         pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
     )
 
     # -----------------------------------------------------------
     # 3. Concat QTR + SM, filter nulls, build PK, then aggregate
-    #    Filter out rows with null VIN or repair_date to prevent null PKs
     # -----------------------------------------------------------
     all_claims = (
         pl.concat([qtr_claims, sm_claims])
@@ -86,14 +85,15 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 4. Final select matching schema
+    # 4. Final select — column order matches RepairEvent.SCHEMA
     # -----------------------------------------------------------
     result = repair_events.select(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
-        pl.col("repair_date").alias(RepairEvent.repair_date),
+        pl.col("project").alias(RepairEvent.project),
         pl.col("received_date").alias(RepairEvent.received_date),
+        pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("mileage").alias(RepairEvent.mileage),
         pl.col("mileage_type").alias(RepairEvent.mileage_type),
         pl.col("claim_count").alias(RepairEvent.claim_count),
@@ -101,18 +101,14 @@ def compute(
         pl.col("part_cost").alias(RepairEvent.part_cost),
         pl.col("extra_cost").alias(RepairEvent.extra_cost),
         pl.col("total_cost").alias(RepairEvent.total_cost),
-        pl.lit(None).cast(pl.Utf8).alias(RepairEvent.currency_code),
-        pl.lit(None).cast(pl.Float64).alias(RepairEvent.exchange_rate_to_usd),
-        pl.lit(None).cast(pl.Float64).alias(RepairEvent.labor_cost_usd),
-        pl.lit(None).cast(pl.Float64).alias(RepairEvent.part_cost_usd),
-        pl.lit(None).cast(pl.Float64).alias(RepairEvent.extra_cost_usd),
-        pl.lit(None).cast(pl.Float64).alias(RepairEvent.total_cost_usd),
-        pl.col("project"),
+        pl.lit("GBP").cast(pl.Utf8).alias(RepairEvent.currency_code),
+        pl.lit(1.30).cast(pl.Float64).alias(RepairEvent.exchange_rate_to_usd),
+        (pl.col("labor_cost") * 1.30).alias(RepairEvent.labor_cost_usd),
+        (pl.col("part_cost") * 1.30).alias(RepairEvent.part_cost_usd),
+        (pl.col("extra_cost") * 1.30).alias(RepairEvent.extra_cost_usd),
+        (pl.col("total_cost") * 1.30).alias(RepairEvent.total_cost_usd),
         pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
-    )
-
-    result = result.with_columns(
-        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title")
+        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias(RepairEvent.title),
     )
 
     output_dataset.write_table(result)
