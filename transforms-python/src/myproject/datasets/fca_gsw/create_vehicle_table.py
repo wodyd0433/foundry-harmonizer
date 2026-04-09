@@ -85,7 +85,6 @@ def compute(
         #     PAMIR-sourced city information (e.g. "Slough", "Orvieto")
         #     ~1% fill rate; null for most rows.
         # ──────────────────────────────────────────────────────────
-        pl.col("city_pamir"),
     )
 
     # -----------------------------------------------------------
@@ -100,7 +99,6 @@ def compute(
             pl.col("warranty_start_date_raw").drop_nulls().first(),
             pl.col("claim_warranty_start_date").drop_nulls().first(),
         ).alias(Vehicle.warranty_start_date),
-        pl.col("city_pamir").drop_nulls().first().alias(Vehicle.state),
     )
 
     # -----------------------------------------------------------
@@ -127,7 +125,6 @@ def compute(
         pl.col(Vehicle.warranty_start_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.sold_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
-        pl.col(Vehicle.state),
     )
 
     output_dataset.write_table(result)

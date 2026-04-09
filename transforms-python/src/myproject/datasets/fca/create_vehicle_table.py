@@ -36,10 +36,6 @@ def compute(
             pl.col("warrDate").str.to_date("%m/%d/%Y", strict=False).alias(Vehicle.warranty_start_date),
             pl.col("soldToDate").str.to_date("%m/%d/%Y", strict=False).alias(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
-            pl.col("ship_to_dealer_location")
-              .str.split("\n").list.first().str.strip_chars()
-              .replace("", None).replace(",,", None)
-              .alias(Vehicle.state),
         )
         .group_by("vin")
         .agg(
@@ -47,7 +43,6 @@ def compute(
             pl.col("warranty_start_date").drop_nulls().first(),
             pl.col("sold_date").drop_nulls().first(),
             pl.col("customer_delivery_date").drop_nulls().first(),
-            pl.col("state").drop_nulls().first(),
         )
     )
 
@@ -67,7 +62,6 @@ def compute(
         Vehicle.warranty_start_date,
         Vehicle.sold_date,
         Vehicle.customer_delivery_date,
-        Vehicle.state,
     )
 
     output_dataset.write_table(result)

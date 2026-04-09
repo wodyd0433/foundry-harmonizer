@@ -103,6 +103,8 @@ def compute(
             pl.col("serial_number").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("voc").alias(WarrantyClaim.voc),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         )
     )
 
@@ -166,6 +168,8 @@ def compute(
             pl.col("issue_serial_number").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("issue_voc").alias(WarrantyClaim.voc),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         )
     )
 

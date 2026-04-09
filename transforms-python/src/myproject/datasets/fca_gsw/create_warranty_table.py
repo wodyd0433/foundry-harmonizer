@@ -276,6 +276,8 @@ def compute(
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
         pl.col(WarrantyClaim.voc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
 
     output_dataset.write_table(result)

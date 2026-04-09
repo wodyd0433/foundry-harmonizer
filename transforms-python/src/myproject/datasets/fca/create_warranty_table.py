@@ -19,6 +19,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
     fca_claim_part_items=Input("ri.foundry.main.dataset.4899a0c7-5f09-401a-9852-2f0e656eaf26"),
     fca_claim_extra_items=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
     vsr_data=Input("ri.foundry.main.dataset.024c0d2c-38e5-40f3-a52a-993a0fea904e"),
+    dealer_info=Input("ri.foundry.main.dataset.8ab81743-fa02-4c8b-a199-6cdcee0be78f"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -28,6 +29,7 @@ def compute(
     fca_claim_part_items: LightweightInput,
     fca_claim_extra_items: LightweightInput,
     vsr_data: LightweightInput,
+    dealer_info: LightweightInput,
 ):
     vin_df = vin_details.polars()
     lop_df = lop_expense.polars()
@@ -73,6 +75,22 @@ def compute(
     # 3. Join GCS claims with debit numbers
     # -----------------------------------------------------------
     joined = claims_gcs.join(debit_by_claim, on=["vin", "claim_id"], how="left")
+
+    # -----------------------------------------------------------
+    # 3b. Join dealer location (city, state) from GCS Dealer Parsed
+    # -----------------------------------------------------------
+    dealer_df = (
+        dealer_info.polars()
+        .filter(pl.col("parse_error").is_null())
+        .select(
+            "vin",
+            "claim_id",
+            pl.col("dealerCity").str.strip_chars().alias(WarrantyClaim.city),
+            pl.col("dealerState").str.strip_chars().alias(WarrantyClaim.state),
+        )
+        .unique(subset=["vin", "claim_id"])
+    )
+    joined = joined.join(dealer_df, on=["vin", "claim_id"], how="left")
 
     # -----------------------------------------------------------
     # 4. Final select with derived fields
@@ -223,6 +241,8 @@ def compute(
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
         pl.col(WarrantyClaim.voc),
+        pl.col(WarrantyClaim.city),
+        pl.col(WarrantyClaim.state),
     )
 
     output_dataset.write_table(result)

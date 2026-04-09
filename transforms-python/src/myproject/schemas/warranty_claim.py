@@ -34,6 +34,8 @@ class WarrantyClaim:
             "serial_number": pl.Utf8,
             "dtc": pl.List(pl.Utf8),
             "voc": pl.Utf8,
+            "city": pl.Utf8,
+            "state": pl.Utf8,
         }
     )
 
@@ -66,6 +68,8 @@ class WarrantyClaim:
         serial_number,
         dtc,
         voc,
+        city,
+        state,
     ) = SCHEMA.names()
 
     @staticmethod

@@ -52,7 +52,6 @@ def compute(
             pl.col("Warranty_Start_Date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.warranty_start_date),
             pl.col("Vehicle_Sold_Date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.sold_date),
             pl.col("Vechicle_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.customer_delivery_date),
-            pl.col("City").alias(Vehicle.state),
         )
         .unique(subset=["vin"], keep="first")
     )
@@ -71,7 +70,6 @@ def compute(
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
             pl.col(Vehicle.customer_delivery_date),
-            pl.col(Vehicle.state),
         )
     )
 
