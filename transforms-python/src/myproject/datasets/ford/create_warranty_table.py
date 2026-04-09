@@ -92,7 +92,7 @@ def compute(
     # -----------------------------------------------------------
     # 4a. Claim-level totals from EAV
     claim_totals = (
-        cost_df.filter(pl.col("Data").is_in(["Total Labor Cost", "Total Cost Gross"]))
+        cost_df.filter(pl.col("Data").is_in(["Total Labor Cost", "Total Cost Gross", "Misc Expense", "VAT"]))
         .with_columns(pl.col("Value").cast(pl.Float64, strict=False))
         .pivot(on="Data", index=["VIN", "Claim_ID"], values="Value", aggregate_function="first")
         .rename(
@@ -103,6 +103,11 @@ def compute(
                 "Total Cost Gross": WarrantyClaim.total_cost,
             }
         )
+        .with_columns(
+            (pl.col("Misc Expense").fill_null(0.0) - pl.col("VAT").fill_null(0.0))
+            .alias(WarrantyClaim.extra_cost),
+        )
+        .drop(["Misc Expense", "VAT"])
     )
 
     # 4b. Part Cost: aggregate per claim (sum of line-level values)
@@ -123,7 +128,7 @@ def compute(
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
             pl.col(WarrantyClaim.part_cost).fill_null(0.0),
-            pl.lit(0.0).alias(WarrantyClaim.extra_cost),
+            pl.col(WarrantyClaim.extra_cost).fill_null(0.0),
             pl.col(WarrantyClaim.total_cost).fill_null(0.0),
         )
     )
