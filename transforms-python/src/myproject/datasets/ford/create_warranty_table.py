@@ -65,6 +65,7 @@ def compute(
 
     # -----------------------------------------------------------
     # 3. Select and rename basic info columns (including new fields)
+    #    Convert serial_number to List(String)
     # -----------------------------------------------------------
     claims = claims.select(
         pl.col("VIN").alias("vin"),
@@ -79,7 +80,11 @@ def compute(
         pl.col("Invoice_Id").alias(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),
         pl.col("Project_Name").alias(WarrantyClaim.project),
-        pl.col("S/N").alias(WarrantyClaim.serial_number),
+        # Convert serial_number to List(String)
+        pl.when(pl.col("S/N").is_not_null() & (pl.col("S/N").str.strip_chars() != ""))
+        .then(pl.col("S/N").str.strip_chars().str.split(",").list.eval(pl.element().str.strip_chars()))
+        .otherwise(pl.lit(None))
+        .alias(WarrantyClaim.serial_number),
         pl.col("dtc_list").alias(WarrantyClaim.dtc),
         pl.col("VOC").alias(WarrantyClaim.voc),
     ).unique(subset=["vin", "claim_id"])

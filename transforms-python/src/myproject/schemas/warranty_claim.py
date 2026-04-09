@@ -31,7 +31,7 @@ class WarrantyClaim:
             "part_cost_usd": pl.Float64,
             "extra_cost_usd": pl.Float64,
             "total_cost_usd": pl.Float64,
-            "serial_number": pl.Utf8,
+            "serial_number": pl.List(pl.Utf8),
             "dtc": pl.List(pl.Utf8),
             "voc": pl.Utf8,
             "city": pl.Utf8,

@@ -207,6 +207,14 @@ def compute(
     # Join VSR data with result
     result = result.join(best_vsr_per_claim, on="claim_pk", how="left")
 
+    # Convert serial_number to List(String)
+    result = result.with_columns(
+        pl.when(pl.col(WarrantyClaim.serial_number).is_not_null())
+        .then(pl.col(WarrantyClaim.serial_number).str.split(",").list.eval(pl.element().str.strip_chars()))
+        .otherwise(pl.lit(None))
+        .alias(WarrantyClaim.serial_number)
+    )
+
     # Add voc column as null (not available in VSR data)
     result = result.with_columns(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),

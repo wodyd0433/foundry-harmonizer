@@ -39,12 +39,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.40d15429-5985-4fe4-8c56-37b3825b8bb6"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
-    \ Warranty Claim"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ford/Harmonized/Ford\
     \ Repair Event"
   modes:
@@ -330,6 +324,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"
 - alias: "ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1"

@@ -1,4 +1,5 @@
 """JLR Warranty Claim — Merge Quarterly + Sample Market claim cost summary."""
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
@@ -6,8 +7,13 @@ from ...schemas.warranty_claim import WarrantyClaim
 
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
-    "Logistic", "Landing", "Handling", "Sundry",
-    "Market_Specific_VAT", "Associate", "Mark_up",
+    "Logistic",
+    "Landing",
+    "Handling",
+    "Sundry",
+    "Market_Specific_VAT",
+    "Associate",
+    "Mark_up",
 ]
 # Sample Market extra cost columns
 _SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
@@ -29,9 +35,7 @@ def compute(
     # -----------------------------------------------------------
     # 1. Quarterly warranty claims
     # -----------------------------------------------------------
-    qtr_extra_sum = sum(
-        pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS
-    )
+    qtr_extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS)
 
     qtr_df = (
         qtr_enriched.polars(lazy=True)
@@ -73,9 +77,16 @@ def compute(
             .then(pl.col("dtc").str.split(", "))
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
+            # Convert serial_number to List(String)
+            pl.when(pl.col("serial_number").is_not_null() & (pl.col("serial_number") != ""))
+            .then(pl.col("serial_number").str.split(",").list.eval(pl.element().str.strip_chars()))
+            .otherwise(pl.lit(None))
+            .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(WarrantyClaim.claim_pk),
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+                WarrantyClaim.claim_pk
+            ),
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -100,7 +111,7 @@ def compute(
             (pl.col("part_cost") * 1.30).alias(WarrantyClaim.part_cost_usd),
             (pl.col("extra_cost") * 1.30).alias(WarrantyClaim.extra_cost_usd),
             (pl.col("total_cost") * 1.30).alias(WarrantyClaim.total_cost_usd),
-            pl.col("serial_number").alias(WarrantyClaim.serial_number),
+            pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("voc").alias(WarrantyClaim.voc),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
@@ -111,9 +122,7 @@ def compute(
     # -----------------------------------------------------------
     # 2. Sample Market warranty claims
     # -----------------------------------------------------------
-    sm_extra_sum = sum(
-        pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS
-    )
+    sm_extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS)
 
     sm_df = (
         sm_enriched.polars(lazy=True)
@@ -138,9 +147,16 @@ def compute(
             .then(pl.col("issue_dtc").str.split(", "))
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
+            # Convert serial_number to List(String)
+            pl.when(pl.col("issue_serial_number").is_not_null() & (pl.col("issue_serial_number") != ""))
+            .then(pl.col("issue_serial_number").str.split(",").list.eval(pl.element().str.strip_chars()))
+            .otherwise(pl.lit(None))
+            .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(WarrantyClaim.claim_pk),
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
+                WarrantyClaim.claim_pk
+            ),
             pl.col("Wr_Label").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -165,7 +181,7 @@ def compute(
             (pl.col("Part_Cost") * 1.30).alias(WarrantyClaim.part_cost_usd),
             (pl.col("extra_cost") * 1.30).alias(WarrantyClaim.extra_cost_usd),
             (pl.col("Total") * 1.30).alias(WarrantyClaim.total_cost_usd),
-            pl.col("issue_serial_number").alias(WarrantyClaim.serial_number),
+            pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("issue_voc").alias(WarrantyClaim.voc),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
