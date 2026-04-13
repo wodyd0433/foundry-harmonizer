@@ -9,7 +9,13 @@ from ...schemas.claim_extra_item import ClaimExtraItem
     ),
     fca_dataset=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
     jlr_dataset=Input("ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148"),
+    fca_gsw_dataset=Input("ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"),
 )
-def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, jlr_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars(), jlr_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)
+def compute(
+    output_dataset: LightweightOutput,
+    fca_dataset: LightweightInput,
+    jlr_dataset: LightweightInput,
+    fca_gsw_dataset: LightweightInput,
+) -> None:
+    result = pl.concat([fca_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)
     output_dataset.write_table(result)
