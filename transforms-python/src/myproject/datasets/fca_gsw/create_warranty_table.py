@@ -48,6 +48,8 @@ Confirmed mapping (2026-04-07):
   (26) serial_number        = pack_id              (LG 내부 Pack ID)
   (27) dtc                  = dtc                  (List[String], Stage 5 VSR)
   (28) voc                  = voc                  (Stage 5 VSR)
+  (29) city                 = city_pamir           (PAMIR 시스템 도시 정보)
+  (30) state                = null 고정            (GSW는 유럽 인보이스, 미국 주 코드 없음)
 """
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
@@ -155,8 +157,11 @@ def compute(
         # (28) voc: Stage 5 VSR 매칭 완료
         pl.col("voc").alias(WarrantyClaim.voc),
 
-        # city_pamir: PAMIR-sourced city (carry through for final select)
-        pl.col("city_pamir"),
+        # (29) city: PAMIR 시스템 도시 정보
+        pl.col("city_pamir").alias(WarrantyClaim.city),
+
+        # (30) state: null 고정 — GSW는 유럽 인보이스, 미국 주 코드 없음
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
 
     # -----------------------------------------------------------
@@ -284,8 +289,8 @@ def compute(
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
         pl.col(WarrantyClaim.voc),
-        pl.col("city_pamir").alias(WarrantyClaim.city),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        pl.col(WarrantyClaim.city),
+        pl.col(WarrantyClaim.state),
     )
 
     output_dataset.write_table(result)
