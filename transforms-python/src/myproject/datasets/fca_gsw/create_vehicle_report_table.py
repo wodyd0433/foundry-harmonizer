@@ -19,16 +19,17 @@ def compute(
     # -----------------------------------------------------------
     # 0. Prepare sources
     # -----------------------------------------------------------
-    # VSR data: publication_date is epoch millis → cast to Date
+    # VSR data: publication_date is stored as epoch *seconds* (not millis).
+    # e.g. 1774874077 → 2026-03-30.  Multiply by 1000 to convert to millis
+    # before casting to Datetime("ms"), then truncate to Date.
     vsr_df = (
         vsr_data.polars()
         .with_columns(
-            pl.col("publication_date").cast(pl.Int64).cast(pl.Datetime("ms")).alias("publication_timestamp"),
+            (pl.col("publication_date").cast(pl.Int64) * 1000).cast(pl.Datetime("ms")).alias("publication_timestamp"),
         )
         .with_columns(
             pl.col("publication_timestamp").cast(pl.Date).alias("publication_date"),
         )
-        .filter(pl.col("publication_date").is_not_null())
     )
 
     # Vehicle info: occurrence_date may come as Date or epoch millis
@@ -60,7 +61,12 @@ def compute(
 
     # -----------------------------------------------------------
     # 2. Build vehicle_report rows from vehicle_info (base)
-    #    Left-join VSR data to enrich with media_item_rid & VSR fields
+    #    Left-join VSR data to enrich with media_item_rid & VSR fields.
+    #
+    #    publication_date resolution order:
+    #      1) VSR publication_date  – preferred, from the matched VSR record
+    #      2) occurrence_date       – fallback when no VSR is matched
+    #      3) ticket_number / "unknown" – last resort, used only in PK string
     # -----------------------------------------------------------
     vi_with_vsr = vi_df.join(best_match, on="primary_key", how="left").join(
         vsr_df.select(
@@ -80,10 +86,12 @@ def compute(
     # Build PK: vin + publication_date + seq (same pattern as FCA)
     vi_rows = (
         vi_with_vsr.with_columns(
-            # Resolve the publication_date: VSR pub_date → occurrence_date → ticket_number fallback for PK
+            # Resolve publication_date:
+            #   VSR publication_date → occurrence_date (fallback when VSR not matched)
             pl.coalesce("vsr_publication_date", "occurrence_date").alias("_resolved_pub_date"),
         )
         .with_columns(
+            # For PK string: date string → ticket_number → "unknown"
             pl.coalesce(
                 pl.col("_resolved_pub_date").cast(pl.Utf8),
                 pl.col("ticket_number"),
