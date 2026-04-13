@@ -79,7 +79,10 @@ def compute(
         pl.col("Invoice_Id").cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),
         pl.col("Project_Name").alias(WarrantyClaim.project),
-        pl.col("S/N").alias(WarrantyClaim.serial_number),
+        pl.when(pl.col("S/N").is_not_null() & (pl.col("S/N").str.strip_chars() != ""))
+        .then(pl.concat_list(pl.col("S/N")))
+        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+        .alias(WarrantyClaim.serial_number),
         pl.col("dtc_list").alias(WarrantyClaim.dtc),
         pl.col("VOC").alias(WarrantyClaim.voc),
     ).unique(subset=["vin", "claim_id"])
