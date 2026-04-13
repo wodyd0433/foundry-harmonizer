@@ -1,4 +1,5 @@
 """JLR Claim Part Item — Merge Quarterly + Sample Market part cost items."""
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
@@ -28,10 +29,12 @@ def compute(
             pl.col("Part_QTY").cast(pl.Int64, strict=False),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-part")])
-            .alias(ClaimPartItem.claim_part_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
-            .alias(ClaimPartItem.claim_pk),
+            pl.concat_str(
+                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-part")]
+            ).alias(ClaimPartItem.claim_part_item_pk),
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+                ClaimPartItem.claim_pk
+            ),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),
@@ -42,7 +45,7 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimPartItem.exchange_rate_to_usd),
             (pl.col("Part_Cost") * pl.lit(1.30)).alias(ClaimPartItem.part_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
-            pl.col("technical_factor").alias(ClaimPartItem.technical_factor),
+            (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
         )
     )
@@ -57,10 +60,12 @@ def compute(
             pl.col("Part_QTY").cast(pl.Int64, strict=False),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-part")])
-            .alias(ClaimPartItem.claim_part_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
-            .alias(ClaimPartItem.claim_pk),
+            pl.concat_str(
+                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-part")]
+            ).alias(ClaimPartItem.claim_part_item_pk),
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
+                ClaimPartItem.claim_pk
+            ),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),
@@ -71,7 +76,7 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimPartItem.exchange_rate_to_usd),
             (pl.col("Part_Cost") * pl.lit(1.30)).alias(ClaimPartItem.part_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
-            pl.col("technical_factor").alias(ClaimPartItem.technical_factor),
+            (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
         )
     )

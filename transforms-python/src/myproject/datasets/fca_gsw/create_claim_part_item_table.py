@@ -86,8 +86,8 @@ def compute(
         # ──────────────────────────────────────────────────────────────
         .with_columns(
             pl.cum_count(ClaimPartItem.part_number)
-              .over("harmonizer_claim_pk", ClaimPartItem.part_number)
-              .alias("_group_idx"),
+            .over("harmonizer_claim_pk", ClaimPartItem.part_number)
+            .alias("_group_idx"),
         )
         .select(
             # ──────────────────────────────────────────────────────────
@@ -102,69 +102,55 @@ def compute(
                 + pl.lit("-")
                 + pl.col("_group_idx").cast(pl.Utf8)
             ).alias(ClaimPartItem.claim_part_item_pk),
-
             # ──────────────────────────────────────────────────────────
             # (2) claim_pk: FK to Warranty Claim (변경 없음)
             # ──────────────────────────────────────────────────────────
             pl.col("harmonizer_claim_pk").alias(ClaimPartItem.claim_pk),
-
             # ──────────────────────────────────────────────────────────
             # (3) vin: COALESCE(vin, chassis) — pre-computed in Stage 5
             # ──────────────────────────────────────────────────────────
             pl.col("harmonizer_vin").alias(ClaimPartItem.vin),
-
             # ──────────────────────────────────────────────────────────
             # (4) customer_id: pre-set in Stage 5 → "FCA"
             # ──────────────────────────────────────────────────────────
             pl.col("customer_id").alias(ClaimPartItem.customer_id),
-
             # ──────────────────────────────────────────────────────────
             # (5) part_number: from spare_part_number (20-digit GSW format)
             # ──────────────────────────────────────────────────────────
             pl.col(ClaimPartItem.part_number),
-
             # ──────────────────────────────────────────────────────────
             # (6) part_description: Italian → English static mapping
             # ──────────────────────────────────────────────────────────
-            pl.col("spare_part_description")
-                .replace(PART_DESCRIPTION_MAP)
-                .alias(ClaimPartItem.part_description),
-
+            pl.col("spare_part_description").replace(PART_DESCRIPTION_MAP).alias(ClaimPartItem.part_description),
             # ──────────────────────────────────────────────────────────
             # (7) quantity: from n_of_replacements
             # ──────────────────────────────────────────────────────────
             pl.col("n_of_replacements").alias(ClaimPartItem.quantity),
-
             # ──────────────────────────────────────────────────────────
             # (8) part_cost: from spare_part_cost (EUR, pre-TF)
             # ──────────────────────────────────────────────────────────
             pl.col("spare_part_cost").alias(ClaimPartItem.part_cost),
-
             # ──────────────────────────────────────────────────────────
             # (9) currency_code: Fixed "EUR"
             # ──────────────────────────────────────────────────────────
             pl.lit("EUR").alias(ClaimPartItem.currency_code),
-
             # ──────────────────────────────────────────────────────────
             # (10) exchange_rate_to_usd: from currency_eur_usd (EUR→USD rate)
             # ──────────────────────────────────────────────────────────
             pl.col("currency_eur_usd").alias(ClaimPartItem.exchange_rate_to_usd),
-
             # ──────────────────────────────────────────────────────────
             # (11) part_cost_usd: from spare_part_cost_usd (EUR×rate)
             # ──────────────────────────────────────────────────────────
             pl.col("spare_part_cost_usd").alias(ClaimPartItem.part_cost_usd),
-
             # ──────────────────────────────────────────────────────────
             # (12) paid_date: from accounting_date
             # ──────────────────────────────────────────────────────────
             pl.col("accounting_date").alias(ClaimPartItem.paid_date),
-
             # ──────────────────────────────────────────────────────────
-            # (13) technical_factor: already ×100 in Stage 5
+            # (13) technical_factor: Convert from % to decimal (88.46 → 0.8846)
+            #      GSW Stage 5: 88.46 (%) → Harmonizer: 0.8846 (decimal)
             # ──────────────────────────────────────────────────────────
-            pl.col("technical_factor").alias(ClaimPartItem.technical_factor),
-
+            (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
             # ──────────────────────────────────────────────────────────
             # (14) project: pre-set in Stage 5 → "GSW"
             # ──────────────────────────────────────────────────────────

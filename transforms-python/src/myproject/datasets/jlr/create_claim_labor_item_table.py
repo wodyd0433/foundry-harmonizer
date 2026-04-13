@@ -1,4 +1,5 @@
 """JLR Claim Labor Item — Merge Quarterly + Sample Market labor cost items."""
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
@@ -38,19 +39,19 @@ def compute(
         )
         .with_columns(
             pl.when(
-                pl.col("Labor_Hour").is_not_null()
-                & pl.col("Labor_Cost").is_not_null()
-                & (pl.col("Labor_Hour") != 0)
+                pl.col("Labor_Hour").is_not_null() & pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Hour") != 0)
             )
             .then(pl.col("Labor_Cost") / pl.col("Labor_Hour"))
             .otherwise(None)
             .alias("cost_per_hour"),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-labor")])
-            .alias(ClaimLaborItem.claim_labor_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")])
-            .alias(ClaimLaborItem.claim_pk),
+            pl.concat_str(
+                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-labor")]
+            ).alias(ClaimLaborItem.claim_labor_item_pk),
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+                ClaimLaborItem.claim_pk
+            ),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_code),
@@ -62,7 +63,7 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * pl.lit(1.30)).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
-            pl.col("technical_factor").alias(ClaimLaborItem.technical_factor),
+            (pl.col("technical_factor") / 100.0).alias(ClaimLaborItem.technical_factor),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimLaborItem.project),
         )
     )
@@ -78,19 +79,19 @@ def compute(
         )
         .with_columns(
             pl.when(
-                pl.col("Labor_Hour").is_not_null()
-                & pl.col("Labor_Cost").is_not_null()
-                & (pl.col("Labor_Hour") != 0)
+                pl.col("Labor_Hour").is_not_null() & pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Hour") != 0)
             )
             .then(pl.col("Labor_Cost") / pl.col("Labor_Hour"))
             .otherwise(None)
             .alias("cost_per_hour"),
         )
         .select(
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-labor")])
-            .alias(ClaimLaborItem.claim_labor_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")])
-            .alias(ClaimLaborItem.claim_pk),
+            pl.concat_str(
+                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-labor")]
+            ).alias(ClaimLaborItem.claim_labor_item_pk),
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
+                ClaimLaborItem.claim_pk
+            ),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_code),
@@ -102,7 +103,7 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * pl.lit(1.30)).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
-            pl.col("technical_factor").alias(ClaimLaborItem.technical_factor),
+            (pl.col("technical_factor") / 100.0).alias(ClaimLaborItem.technical_factor),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimLaborItem.project),
         )
     )

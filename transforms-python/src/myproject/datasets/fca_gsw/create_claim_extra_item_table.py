@@ -38,6 +38,7 @@ from ...schemas.claim_extra_item import ClaimExtraItem
 # I/O
 # ---------------------------------------------------------------------------
 
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b",
@@ -67,8 +68,8 @@ def compute(
         # ──────────────────────────────────────────────────────────────
         .with_columns(
             pl.cum_count(ClaimExtraItem.extra_code)
-              .over("harmonizer_claim_pk", ClaimExtraItem.extra_code)
-              .alias("_group_idx"),
+            .over("harmonizer_claim_pk", ClaimExtraItem.extra_code)
+            .alias("_group_idx"),
         )
         .select(
             # ──────────────────────────────────────────────────────────
@@ -83,62 +84,51 @@ def compute(
                 + pl.lit("-")
                 + pl.col("_group_idx").cast(pl.Utf8)
             ).alias(ClaimExtraItem.claim_extra_item_pk),
-
             # ──────────────────────────────────────────────────────────
             # (2) claim_pk: FK to Warranty Claim (변경 없음)
             # ──────────────────────────────────────────────────────────
             pl.col("harmonizer_claim_pk").alias(ClaimExtraItem.claim_pk),
-
             # ──────────────────────────────────────────────────────────
             # (3) vin
             # ──────────────────────────────────────────────────────────
             pl.col("harmonizer_vin").alias(ClaimExtraItem.vin),
-
             # ──────────────────────────────────────────────────────────
             # (4) customer_id
             # ──────────────────────────────────────────────────────────
             pl.col("customer_id").alias(ClaimExtraItem.customer_id),
-
             # ──────────────────────────────────────────────────────────
             # (5) extra_code: already created in Step 1
             # ──────────────────────────────────────────────────────────
             pl.col(ClaimExtraItem.extra_code),
-
             # ──────────────────────────────────────────────────────────
             # (6) extra_description
             # ──────────────────────────────────────────────────────────
             pl.lit("Battery Pack Replace; Handling Fee").alias(ClaimExtraItem.extra_description),
-
             # ──────────────────────────────────────────────────────────
             # (7) extra_cost: from handling_cost (EUR, pre-TF)
             # ──────────────────────────────────────────────────────────
             pl.col("handling_cost").alias(ClaimExtraItem.extra_cost),
-
             # ──────────────────────────────────────────────────────────
             # (8) currency_code
             # ──────────────────────────────────────────────────────────
             pl.lit("EUR").alias(ClaimExtraItem.currency_code),
-
             # ──────────────────────────────────────────────────────────
             # (9) exchange_rate_to_usd
             # ──────────────────────────────────────────────────────────
             pl.col("currency_eur_usd").alias(ClaimExtraItem.exchange_rate_to_usd),
-
             # ──────────────────────────────────────────────────────────
             # (10) extra_cost_usd
             # ──────────────────────────────────────────────────────────
             pl.col("handling_cost_usd").alias(ClaimExtraItem.extra_cost_usd),
-
             # ──────────────────────────────────────────────────────────
             # (11) paid_date
             # ──────────────────────────────────────────────────────────
             pl.col("accounting_date").alias(ClaimExtraItem.paid_date),
-
             # ──────────────────────────────────────────────────────────
-            # (12) technical_factor
+            # (12) technical_factor: Convert from % to decimal (88.46 → 0.8846)
+            #      GSW Stage 5: 88.46 (%) → Harmonizer: 0.8846 (decimal)
             # ──────────────────────────────────────────────────────────
-            pl.col("technical_factor").alias(ClaimExtraItem.technical_factor),
-
+            (pl.col("technical_factor") / 100.0).alias(ClaimExtraItem.technical_factor),
             # ──────────────────────────────────────────────────────────
             # (13) project
             # ──────────────────────────────────────────────────────────

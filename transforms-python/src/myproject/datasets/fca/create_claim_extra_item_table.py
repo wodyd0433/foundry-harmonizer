@@ -72,7 +72,7 @@ def compute(
             .select(
                 "case_number",
                 "invoice_date",
-                pl.col("Supplier_Resp__%_").alias(ClaimExtraItem.technical_factor),
+                (pl.col("Supplier_Resp__%_") / 100.0).alias(ClaimExtraItem.technical_factor),
             )
             .unique(subset=["case_number", "invoice_date"]),
             on=["case_number", "invoice_date"],
