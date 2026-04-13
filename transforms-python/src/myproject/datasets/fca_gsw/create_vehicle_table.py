@@ -1,29 +1,33 @@
 """
 FCA GSW Vehicle — Harmonizer Stage 6
 ======================================
-Creates Vehicle schema from GSW_Invoice_Harmonizer_Ready.
+Creates Vehicle schema from two sources:
+  1) GSW Vehicle Info Integrated  (primary — eSupplyConnect ticket-level data)
+  2) GSW_Invoice_Harmonizer_Ready (supplement — invoice data for VINs not in source 1)
 
-Input  : GSW_Invoice_Harmonizer_Ready (73 cols, ri.foundry.main.dataset.15a48b44-...)
-Output : FCA GSW Vehicle              (8 cols, Vehicle.SCHEMA)
+Input  : GSW Vehicle Info Integrated       (ri.foundry.main.dataset.6eeafd82-...)
+         GSW_Invoice_Harmonizer_Ready      (ri.foundry.main.dataset.15a48b44-...)
+Output : FCA GSW Vehicle                   (7 cols, Vehicle.SCHEMA)
+
+Data priority:
+  - Vehicle Info Integrated is used first (richer eSupplyConnect data).
+  - Invoice rows are appended only for VINs NOT present in Vehicle Info Integrated.
 
 Key differences from FCA DT/RU Vehicle:
   - DT/RU: 2 separate sources (VIN Details + Vehicle DB) → dedup → full JOIN
-  - GSW:   Single source (Invoice data) → group_by(vin) → dedup
-  - GSW Vehicle only contains VINs that have been invoiced (949 unique VINs)
-  - ~16% of VINs are short chassis (LP######) due to NO_VIN match status
-  - model_year is derived from car_production_date (not available directly)
-  - state maps to European country (vs US states in DT/RU)
+  - GSW:   Two sources merged → group_by(vin) → dedup
+  - ~16% of Invoice VINs are short chassis (LP######) due to NO_VIN match status
+  - model_year is derived from assembly_date (not available directly)
   - sold_date and customer_delivery_date are not available in GSW
 
-Mapping (confirmed 2026-04-07):
-  vin                    = harmonizer_vin (COALESCE vin/chassis from Stage 5)
-  model_year             = YEAR(car_production_date) as string
-  model                  = car_description (e.g. "Renegade PHEV")
-  assembly_date          = car_production_date
-  warranty_start_date    = COALESCE(warranty_start_date, claim_warranty_start_date)
-  sold_date              = NULL (not available in GSW invoices)
-  customer_delivery_date = NULL (not available in GSW invoices)
-  state                  = city_pamir (PAMIR-sourced city, e.g. "Slough")
+Mapping:
+  vin                    = vin (Vehicle Info) / harmonizer_vin (Invoice)
+  model_year             = YEAR(assembly_date) as string
+  model                  = vehicle_name (Vehicle Info) / car_description (Invoice)
+  assembly_date          = Production_date (Vehicle Info) / car_production_date (Invoice)
+  warranty_start_date    = warranty_start_date (Vehicle Info) / COALESCE(warranty_start_date, claim_warranty_start_date) (Invoice)
+  sold_date              = NULL (not available)
+  customer_delivery_date = NULL (not available)
 """
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
@@ -35,42 +39,74 @@ from ...schemas.vehicle import Vehicle
 # I/O (RID only — path 사용 금지)
 # ---------------------------------------------------------------------------
 
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb",
         checks=Vehicle.checks(),
     ),
+    vehicle_info=Input("ri.foundry.main.dataset.6eeafd82-b800-4512-99cf-3060411274c2"),
     gsw_ready=Input("ri.foundry.main.dataset.15a48b44-7b01-4f2e-82c4-ba93b7bbdff7"),
 )
 def compute(
     output_dataset: LightweightOutput,
+    vehicle_info: LightweightInput,
     gsw_ready: LightweightInput,
 ):
-    df = gsw_ready.polars()
+    # ===================================================================
+    # Source 1: GSW Vehicle Info Integrated (primary)
+    # ===================================================================
+    vi_df = vehicle_info.polars()
+
+    # Production_date / warranty_start_date may arrive as Date or epoch millis
+    # depending on runtime. Normalise to Date.
+    for col_name in ("Production_date", "warranty_start_date"):
+        src_dtype = vi_df.schema[col_name]
+        if src_dtype != pl.Date:
+            if isinstance(src_dtype, pl.Datetime):
+                vi_df = vi_df.with_columns(pl.col(col_name).cast(pl.Date))
+            else:
+                vi_df = vi_df.with_columns(
+                    pl.col(col_name).cast(pl.Int64).cast(pl.Datetime("ms")).cast(pl.Date).alias(col_name)
+                )
 
     # -----------------------------------------------------------
-    # 1. Prepare vehicle-level columns from invoice data
-    #    Each invoice row may have the same VIN repeated,
-    #    so we need to deduplicate to 1 row per VIN.
+    # Deduplicate to 1 row per VIN
+    #    Multiple tickets per VIN possible in Vehicle Info Integrated.
+    #    Take the first non-null value for each field via group_by aggregation.
     # -----------------------------------------------------------
-    vehicle_cols = df.select(
+    vi_vehicles = vi_df.group_by("vin").agg(
+        pl.col("Production_date").drop_nulls().first().alias(Vehicle.assembly_date),
+        pl.col("vehicle_name").drop_nulls().first().alias(Vehicle.model),
+        pl.col("warranty_start_date").drop_nulls().first().alias(Vehicle.warranty_start_date),
+    )
+
+    # ===================================================================
+    # Source 2: GSW_Invoice_Harmonizer_Ready (supplement)
+    #   Only VINs NOT already in Vehicle Info Integrated are used.
+    # ===================================================================
+    inv_df = gsw_ready.polars()
+
+    vi_vins = vi_vehicles.select("vin").unique()
+
+    # -----------------------------------------------------------
+    # Filter invoice data to exclude VINs already in Vehicle Info
+    # -----------------------------------------------------------
+    inv_only = inv_df.select(
         # ──────────────────────────────────────────────────────────
         # (a) harmonizer_vin: COALESCE(vin, chassis) from Stage 5
         #     WARNING: ~16% are short chassis (LP######) — NO_VIN
         # ──────────────────────────────────────────────────────────
         pl.col("harmonizer_vin").alias("vin"),
-
         # ──────────────────────────────────────────────────────────
         # (b) car_production_date → assembly_date + model_year
         # ──────────────────────────────────────────────────────────
         pl.col("car_production_date"),
-
         # ──────────────────────────────────────────────────────────
         # (c) car_description → model (e.g. "Renegade PHEV")
         #     DT/RU uses bodyModelDesc (e.g. "RAM 1500 LARAMIE CREW CAB 4X4")
         # ──────────────────────────────────────────────────────────
         pl.col("car_description"),
-
         # ──────────────────────────────────────────────────────────
         # (d) warranty_start_date — two candidates:
         #     - warranty_start_date: vehicle-level (from invoice header)
@@ -79,20 +115,14 @@ def compute(
         # ──────────────────────────────────────────────────────────
         pl.col("warranty_start_date").alias("warranty_start_date_raw"),
         pl.col("claim_warranty_start_date"),
-
-        # ──────────────────────────────────────────────────────────
-        # (e) city_pamir → state
-        #     PAMIR-sourced city information (e.g. "Slough", "Orvieto")
-        #     ~1% fill rate; null for most rows.
-        # ──────────────────────────────────────────────────────────
-    )
+    ).join(vi_vins, on="vin", how="anti")
 
     # -----------------------------------------------------------
-    # 2. Deduplicate to 1 row per VIN
+    # Deduplicate invoice data to 1 row per VIN
     #    Multiple invoice rows exist per VIN. Take the first
     #    non-null value for each field via group_by aggregation.
     # -----------------------------------------------------------
-    deduped = vehicle_cols.group_by("vin").agg(
+    inv_vehicles = inv_only.group_by("vin").agg(
         pl.col("car_production_date").drop_nulls().first().alias(Vehicle.assembly_date),
         pl.col("car_description").drop_nulls().first().alias(Vehicle.model),
         pl.coalesce(
@@ -101,23 +131,28 @@ def compute(
         ).alias(Vehicle.warranty_start_date),
     )
 
+    # ===================================================================
+    # Combine: Vehicle Info first, then Invoice-only supplement
+    # ===================================================================
+    combined = pl.concat([vi_vehicles, inv_vehicles], how="vertical")
+
     # -----------------------------------------------------------
-    # 3. Derive model_year from assembly_date
-    #    car_production_date (Date) → extract year → cast to string
+    # Derive model_year from assembly_date
+    #    assembly_date (Date) → extract year → cast to string
     #    e.g. 2020-05-25 → "2020"
     #    DT/RU gets this from vinModelYear (separate VIN decode field)
     # -----------------------------------------------------------
-    deduped = deduped.with_columns(
+    combined = combined.with_columns(
         pl.col(Vehicle.assembly_date).dt.year().cast(pl.Utf8).alias(Vehicle.model_year),
     )
 
     # -----------------------------------------------------------
-    # 4. Final canonical Vehicle schema
+    # Final canonical Vehicle schema
     #    sold_date and customer_delivery_date: NULL
     #    (GSW invoices do not contain this information;
     #     DT/RU's customer_delivery_date is also always null)
     # -----------------------------------------------------------
-    result = deduped.select(
+    result = combined.select(
         pl.col("vin").alias(Vehicle.vin),
         pl.col(Vehicle.model_year),
         pl.col(Vehicle.model),
