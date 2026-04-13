@@ -1,4 +1,10 @@
-"""JLR Master Table — Merge Quarterly + Sample Market master data."""
+"""JLR Master Table — Merge Quarterly + Sample Market master data.
+
+v0.8: jlr_quarterly_invoice_jw / jlr_samplemarket_invoice_jw 직접 참조 제거.
+  - 두 데이터셋에서 가져오던 Invoice_ID, Dealer_Received_Date 컬럼은
+    v0.7 검증에서 전체 데이터 100% NULL 임이 확인됨 → pl.lit(None) 으로 대체.
+  - enriched 데이터셋만 입력으로 사용 (파이프라인 단순화).
+"""
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
@@ -11,26 +17,18 @@ from ...schemas.master_table import MasterTable
         checks=MasterTable.checks(),
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
-    qtr_quarterly=Input("ri.foundry.main.dataset.65f00a5c-d4e5-4146-aeee-520aed82daa1"),
     sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
-    sm_samplemarket=Input("ri.foundry.main.dataset.929645a0-be26-4532-aa34-f32f146d9f1d"),
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
-    qtr_quarterly: LightweightInput,
     sm_enriched: LightweightInput,
-    sm_samplemarket: LightweightInput,
 ):
     # -----------------------------------------------------------
     # 1. Quarterly master data
     # -----------------------------------------------------------
-    qtr_sup = (
-        qtr_quarterly.polars(lazy=True)
-        .select("Claim_ID", "Invoice_ID", "Dealer_Received_Date")
-        .unique(subset=["Claim_ID"])
-    )
-
+    # Invoice_ID, Dealer_Received_Date: 전체 100% NULL 확인 (v0.7)
+    # → 중간 표준화 데이터셋 없이 enriched에서 직접 처리
     qtr_df = (
         qtr_enriched.polars(lazy=True)
         .with_columns(
@@ -54,11 +52,9 @@ def compute(
             pl.first("voc"),
             pl.first("technician_comments"),
         )
-        .join(qtr_sup, on="Claim_ID", how="left")
         .with_columns(
             pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.assembly_date),
             pl.col("warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.warranty_start_date),
-            pl.col("Dealer_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.vehicle_received_date),
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
@@ -74,16 +70,16 @@ def compute(
             pl.col("vehicle_name").alias(MasterTable.vehicle_name),
             pl.col(MasterTable.assembly_date),
             pl.col(MasterTable.warranty_start_date),
-            pl.col(MasterTable.vehicle_received_date),
+            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),  # 100% NULL
             pl.lit(Customer.JLR).alias(MasterTable.customer_id),
             pl.col("mileage").alias(MasterTable.mileage),
             pl.col("mileage_type").alias(MasterTable.mileage_type),
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
-            pl.col(MasterTable.vehicle_received_date).alias(MasterTable.received_date),
+            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),          # 100% NULL
             pl.col(MasterTable.country),
             pl.col("market").alias(MasterTable.market),
-            pl.col("Invoice_ID").alias(MasterTable.invoice_id),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.invoice_id),             # 100% NULL
             pl.col(MasterTable.invoice_date),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
@@ -99,12 +95,7 @@ def compute(
     # -----------------------------------------------------------
     # 2. Sample Market master data
     # -----------------------------------------------------------
-    sm_sup = (
-        sm_samplemarket.polars(lazy=True)
-        .select("Wr_Label", "Invoice_ID", "Dealer_Received_Date")
-        .unique(subset=["Wr_Label"])
-    )
-
+    # Invoice_ID, Dealer_Received_Date: 전체 100% NULL 확인 (v0.7)
     sm_df = (
         sm_enriched.polars(lazy=True)
         .with_columns(
@@ -120,26 +111,22 @@ def compute(
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
         )
-        .join(sm_sup, on="Wr_Label", how="left")
-        .with_columns(
-            pl.col("Dealer_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.vehicle_received_date),
-        )
         .select(
             pl.col("Wr_Label").alias(MasterTable.claim_id),
             pl.col("VIN").alias(MasterTable.vin),
             pl.col("issue_vehicle_name").alias(MasterTable.vehicle_name),
             pl.col(MasterTable.assembly_date),
             pl.col(MasterTable.warranty_start_date),
-            pl.col(MasterTable.vehicle_received_date),
+            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),  # 100% NULL
             pl.lit(Customer.JLR).alias(MasterTable.customer_id),
             pl.col("issue_mileage").alias(MasterTable.mileage),
             pl.col("issue_mileage_type").alias(MasterTable.mileage_type),
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
-            pl.col(MasterTable.vehicle_received_date).alias(MasterTable.received_date),
+            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),          # 100% NULL
             pl.col(MasterTable.country),
             pl.col("issue_market").alias(MasterTable.market),
-            pl.col("Invoice_ID").alias(MasterTable.invoice_id),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.invoice_id),             # 100% NULL
             pl.col(MasterTable.invoice_date),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),

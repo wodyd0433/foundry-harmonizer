@@ -27,6 +27,7 @@ def _build_extra_items(
     claim_extra = df.group_by(claim_id_col).agg(
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
+        pl.first("technical_factor"),
         *agg_exprs,
     )
 
@@ -51,7 +52,7 @@ def _build_extra_items(
                 pl.lit(1.30).cast(pl.Float64).alias(ClaimExtraItem.exchange_rate_to_usd),
                 (pl.col(col_name) * pl.lit(1.30)).alias(ClaimExtraItem.extra_cost_usd),
                 pl.lit(None).cast(pl.Date).alias(ClaimExtraItem.paid_date),
-                pl.lit(88.37).cast(pl.Float64).alias(ClaimExtraItem.technical_factor),
+                pl.col("technical_factor").alias(ClaimExtraItem.technical_factor),
                 pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
             )
             .filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)

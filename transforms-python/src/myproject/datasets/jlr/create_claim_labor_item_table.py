@@ -34,6 +34,7 @@ def compute(
             pl.first("vehicle_name"),
             pl.first("Labor_Hour"),
             pl.first("Labor_Cost"),
+            pl.first("technical_factor"),
         )
         .with_columns(
             pl.when(
@@ -61,7 +62,7 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * pl.lit(1.30)).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
-            pl.lit(88.37).cast(pl.Float64).alias(ClaimLaborItem.technical_factor),
+            pl.col("technical_factor").alias(ClaimLaborItem.technical_factor),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimLaborItem.project),
         )
     )
@@ -101,7 +102,7 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * pl.lit(1.30)).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
-            pl.lit(88.37).cast(pl.Float64).alias(ClaimLaborItem.technical_factor),
+            pl.col("technical_factor").alias(ClaimLaborItem.technical_factor),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimLaborItem.project),
         )
     )
