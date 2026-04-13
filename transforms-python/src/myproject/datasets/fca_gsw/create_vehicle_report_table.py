@@ -19,18 +19,37 @@ def compute(
     # -----------------------------------------------------------
     # 0. Prepare sources
     # -----------------------------------------------------------
-    # VSR data: publication_date is stored as epoch *seconds* (not millis).
-    # e.g. 1774874077 → 2026-03-30.  Multiply by 1000 to convert to millis
-    # before casting to Datetime("ms"), then truncate to Date.
-    vsr_df = (
-        vsr_data.polars()
-        .with_columns(
-            (pl.col("publication_date").cast(pl.Int64) * 1000).cast(pl.Datetime("ms")).alias("publication_timestamp"),
+    # VSR data: publication_date is originally epoch seconds
+    # (e.g. 1774874077 → 2026-03-30).
+    # Depending on runtime the Polars dtype differs:
+    #   - Datetime (build runtime reads the Spark TIMESTAMP as Datetime)
+    #     → already a proper timestamp, just cast to Date.
+    #   - Int64 / Utf8 (lightweight/preview reads raw numeric)
+    #     → epoch seconds, multiply by 1_000_000 to get μs then Datetime → Date.
+    vsr_raw = vsr_data.polars()
+    src_dtype = vsr_raw.schema["publication_date"]
+
+    if src_dtype == pl.Date:
+        # Already Date – nothing to do
+        vsr_df = vsr_raw.with_columns(
+            pl.col("publication_date").cast(pl.Datetime("us")).alias("publication_timestamp"),
         )
-        .with_columns(
+    elif src_dtype.is_(pl.Datetime) or (isinstance(src_dtype, pl.Datetime)):
+        # Datetime – cast straight to Date
+        vsr_df = vsr_raw.with_columns(
+            pl.col("publication_date").alias("publication_timestamp"),
+        ).with_columns(
             pl.col("publication_timestamp").cast(pl.Date).alias("publication_date"),
         )
-    )
+    else:
+        # Numeric (epoch seconds) – convert seconds → μs → Datetime → Date
+        vsr_df = vsr_raw.with_columns(
+            (pl.col("publication_date").cast(pl.Int64) * 1_000_000)
+            .cast(pl.Datetime("us"))
+            .alias("publication_timestamp"),
+        ).with_columns(
+            pl.col("publication_timestamp").cast(pl.Date).alias("publication_date"),
+        )
 
     # Vehicle info: occurrence_date may come as Date or epoch millis
     vi_df = vehicle_info.polars()
