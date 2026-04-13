@@ -172,4 +172,6 @@ def compute(
         )
     )
 
+    result = result.select(ClaimPartItem.SCHEMA.names())
+
     output_dataset.write_table(result)
