@@ -39,10 +39,10 @@ def create_fca_document_table(pdf_media_set, fca_vehicle_report, output):
     # Build linked_pks: vehicle_report_pk + related_repair_event_pk (when present)
     result = docs.with_columns(
         pl.concat_list(
-            pl.col("vehicle_report_pk").cast(pl.Utf8).map_elements(
+            pl.col("vehicle_report_pk").cast(pl.Utf8).fill_null("").map_elements(
                 lambda v: [v] if v else [], return_dtype=pl.List(pl.Utf8)
             ),
-            pl.col("related_repair_event_pk").cast(pl.Utf8).map_elements(
+            pl.col("related_repair_event_pk").cast(pl.Utf8).fill_null("").map_elements(
                 lambda v: [v] if v else [], return_dtype=pl.List(pl.Utf8)
             ),
         ).alias("linked_pks"),
