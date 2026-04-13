@@ -178,4 +178,6 @@ def compute(
         pl.col("project").alias(ClaimLaborItem.project),
     )
 
+    result = result.select(ClaimLaborItem.SCHEMA.names())
+
     output_dataset.write_table(result)
