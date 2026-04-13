@@ -1,10 +1,19 @@
 """
 Unified GSAR Claim Info JSON
-Combines 48V and C727 GSAR Claim Info JSON datasets into a single dataset.
-Both sources share the same schema (all String columns).
+
+The 48V GSAR downloader now fetches claim info for ALL Ford projects
+(48V + C727) in a single pass, so the 48V dataset already contains
+the complete data.  No separate C727 concat is needed anymore.
+
+Previously this transform combined two inputs:
+  - claim_info_48v  (48V only)
+  - claim_info_c727 (C727 only — DEPRECATED dataset)
+
+After the Ford pipeline architecture cleanup the C727-specific GSAR
+dataset is deprecated and all data flows through the unified 48V
+downloader.  This transform now simply passes through the 48V dataset.
 """
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
-import polars as pl
 
 
 @transform.using(
@@ -13,15 +22,9 @@ import polars as pl
         "/Datasets/Customers/Ford/Unified/GSAR/GSAR Claim Info JSON",
     ),
     claim_info_48v=Input("ri.foundry.main.dataset.678b5fe5-c733-4643-ace9-302fd2e6cc22"),
-    claim_info_c727=Input("ri.foundry.main.dataset.26e5519e-187e-4782-a5f4-1bf80a342ff6"),
 )
 def compute(
     output_dataset: LightweightOutput,
     claim_info_48v: LightweightInput,
-    claim_info_c727: LightweightInput,
 ):
-    result = pl.concat(
-        [claim_info_48v.polars(), claim_info_c727.polars()],
-        how="diagonal_relaxed",
-    )
-    output_dataset.write_table(result)
+    output_dataset.write_table(claim_info_48v.polars())
