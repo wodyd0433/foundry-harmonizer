@@ -146,4 +146,6 @@ def compute(
         )
     )
 
+    result = result.select(ClaimExtraItem.SCHEMA.names())
+
     output_dataset.write_table(result)
