@@ -7,7 +7,7 @@ Creates Master Table (QMS-compatible) from GSW Warranty Claim + GSW Vehicle
 Input  : FCA GSW Warranty Claim  (WarrantyClaim.SCHEMA)
          FCA GSW Vehicle         (Vehicle.SCHEMA)
          GSW_Invoice_Harmonizer_Ready (for part_number, serial_number, comment)
-Output : FCA GSW Master Table    (22 cols, MasterTable.SCHEMA)
+Output : FCA GSW Master Table    (24 cols, MasterTable.SCHEMA)
 
 Key differences from FCA DT/RU Master Table:
   - DT/RU: 3-way JOIN (Warranty Claim + Vehicle + Vehicle Report)
@@ -19,7 +19,7 @@ Key differences from FCA DT/RU Master Table:
   - occurrence_date: DT/RU = null; GSW = 접수 등록일 (repair_date 이후 가능, 정상)
   - voc: DT/RU = null; GSW has values
   - comment: DT/RU = null; GSW = dtc_description (Technician Comments)
-  - invoice_id: GSW = "Empty" (pre-invoice 단계, invoice_id 확인 불가)
+  - invoice_id: GSW = null (pre-invoice 단계, invoice_id 확인 불가)
   - invoice_date: GSW = debit_not_date (진정한 청구 확정일)
   - mileage_type: GSW = "km" (DT/RU = "M")
   - market: GSW = market_code (DT/RU = "U")
@@ -47,6 +47,8 @@ Confirmed mapping (2026-04-07):
   (20) dtc                    = WarrantyClaim.dtc
   (21) voc                    = WarrantyClaim.voc
   (22) comment                = GSW Ready dtc_description     (List[String], Technician Comments)
+  (23) city                   = WarrantyClaim.city            (PAMIR 시스템 도시 정보)
+  (24) state                  = WarrantyClaim.state           (null 고정, GSW는 유럽 인보이스)
 """
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
@@ -103,7 +105,7 @@ def compute(
     master_df = master_df.join(ready_extra, on="claim_pk", how="left")
 
     # -----------------------------------------------------------
-    # 4. Final select — 22열 확정 매핑 (2026-04-07)
+    # 4. Final select — 24열 확정 매핑 (2026-04-07)
     # -----------------------------------------------------------
     master_df = master_df.select(
 
@@ -150,7 +152,7 @@ def compute(
         pl.col(MasterTable.market),
 
         # ── (15) invoice_id ──────────────────────────────────────
-        pl.lit(None).cast(pl.Utf8).alias(MasterTable.invoice_id),
+        pl.col(MasterTable.invoice_id),
 
         # ── (16) invoice_date ────────────────────────────────────
         pl.col(MasterTable.invoice_date),
