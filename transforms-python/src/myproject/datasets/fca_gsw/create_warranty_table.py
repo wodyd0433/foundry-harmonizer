@@ -32,7 +32,7 @@ Confirmed mapping (2026-04-07):
   (10) received_date        = null 고정            (GSW에 없음)
   (11) country              = harmonizer_market    (Finland typo 수정 포함)
   (12) market               = market_code
-  (13) invoice_id           = "Empty" 고정         (pre-invoice 단계)
+  (13) invoice_id           = null 고정            (pre-invoice 단계, GSW에 없음)
   (14) invoice_date         = debit_not_date       (null 허용 326건)
   (15) project              = project              ("GSW")
   (16) labor_cost           = SUM(labor_cost)      from FCA GSW Claim Labor Item
