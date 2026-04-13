@@ -25,7 +25,7 @@ class MasterTable:
             "invoice_date": pl.Date,
             "project": pl.Utf8,
             "part_number": pl.Utf8,
-            "serial_number": pl.Utf8,
+            "serial_number": pl.List(pl.Utf8),
             "dtc": pl.List(pl.Utf8),
             "voc": pl.Utf8,
             "comment": pl.Utf8,

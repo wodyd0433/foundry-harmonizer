@@ -28,7 +28,10 @@ def compute(
         .select(
             "claim_pk",
             pl.col("part_number"),
-            pl.col("battery_serial_number").alias(MasterTable.serial_number),
+            pl.when(pl.col("battery_serial_number").is_not_null())
+            .then(pl.concat_list(pl.col("battery_serial_number")))
+            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+            .alias(MasterTable.serial_number),
             pl.col("dtc_codes").alias(MasterTable.dtc),
         )
     )

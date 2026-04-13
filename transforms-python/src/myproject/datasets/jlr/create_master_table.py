@@ -83,7 +83,10 @@ def compute(
             pl.col(MasterTable.invoice_date),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
-            pl.col("serial_number").alias(MasterTable.serial_number),
+            pl.when(pl.col("serial_number").is_not_null())
+            .then(pl.concat_list(pl.col("serial_number")))
+            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+            .alias(MasterTable.serial_number),
             pl.col("dtc_list").alias(MasterTable.dtc),
             pl.col("voc").alias(MasterTable.voc),
             pl.col("technician_comments").alias(MasterTable.comment),
@@ -130,7 +133,10 @@ def compute(
             pl.col(MasterTable.invoice_date),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
-            pl.col("issue_serial_number").alias(MasterTable.serial_number),
+            pl.when(pl.col("issue_serial_number").is_not_null())
+            .then(pl.concat_list(pl.col("issue_serial_number")))
+            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+            .alias(MasterTable.serial_number),
             pl.col("dtc_list").alias(MasterTable.dtc),
             pl.col("issue_voc").alias(MasterTable.voc),
             pl.col("issue_technician_comments").alias(MasterTable.comment),

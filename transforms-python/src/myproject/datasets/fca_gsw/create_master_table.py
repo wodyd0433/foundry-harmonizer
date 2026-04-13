@@ -162,12 +162,8 @@ def compute(
         pl.col(MasterTable.part_number),
 
         # ── (19) serial_number ───────────────────────────────────
-        # WarrantyClaim has List[String], MasterTable expects String
-        # Join list elements with "," to convert back to single string
-        pl.when(pl.col("serial_number").is_not_null())
-          .then(pl.col("serial_number").list.join(","))
-          .otherwise(pl.lit(None).cast(pl.Utf8))
-          .alias(MasterTable.serial_number),
+        # WarrantyClaim already has List[String]; MasterTable now expects List[String]
+        pl.col("serial_number").alias(MasterTable.serial_number),
 
         # ── (20) dtc ─────────────────────────────────────────────
         pl.col(MasterTable.dtc),
