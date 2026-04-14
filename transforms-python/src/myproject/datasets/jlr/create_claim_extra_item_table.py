@@ -65,6 +65,10 @@ def _build_extra_items(
             (pl.col(col_name) * pl.lit(1.30)).alias(ClaimExtraItem.extra_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimExtraItem.paid_date),
             (pl.col("technical_factor") / 100.0).alias(ClaimExtraItem.technical_factor),
+            (pl.col(col_name) * (pl.col("technical_factor") / 100.0)).alias(ClaimExtraItem.extra_cost_tf),
+            (pl.col(col_name) * pl.lit(1.30) * (pl.col("technical_factor") / 100.0)).alias(
+                ClaimExtraItem.extra_cost_usd_tf
+            ),
             pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)

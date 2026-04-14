@@ -185,6 +185,8 @@ def compute(
         .agg(
             pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),
             pl.col("labor_cost_usd").sum().alias(WarrantyClaim.labor_cost_usd),
+            pl.col("labor_cost_tf").sum().alias(WarrantyClaim.labor_cost_tf),
+            pl.col("labor_cost_usd_tf").sum().alias(WarrantyClaim.labor_cost_usd_tf),
         )
     )
 
@@ -193,6 +195,8 @@ def compute(
         .agg(
             pl.col("part_cost").sum().alias(WarrantyClaim.part_cost),
             pl.col("part_cost_usd").sum().alias(WarrantyClaim.part_cost_usd),
+            pl.col("part_cost_tf").sum().alias(WarrantyClaim.part_cost_tf),
+            pl.col("part_cost_usd_tf").sum().alias(WarrantyClaim.part_cost_usd_tf),
         )
     )
 
@@ -201,6 +205,8 @@ def compute(
         .agg(
             pl.col("extra_cost").sum().alias(WarrantyClaim.extra_cost),
             pl.col("extra_cost_usd").sum().alias(WarrantyClaim.extra_cost_usd),
+            pl.col("extra_cost_tf").sum().alias(WarrantyClaim.extra_cost_tf),
+            pl.col("extra_cost_usd_tf").sum().alias(WarrantyClaim.extra_cost_usd_tf),
         )
     )
 
@@ -244,6 +250,12 @@ def compute(
         pl.col(WarrantyClaim.labor_cost_usd).fill_null(0.0),
         pl.col(WarrantyClaim.part_cost_usd).fill_null(0.0),
         pl.col(WarrantyClaim.extra_cost_usd).fill_null(0.0),
+        pl.col(WarrantyClaim.labor_cost_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.extra_cost_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.labor_cost_usd_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost_usd_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.extra_cost_usd_tf).fill_null(0.0),
     ).with_columns(
         (
             pl.col(WarrantyClaim.labor_cost)
@@ -255,6 +267,16 @@ def compute(
             + pl.col(WarrantyClaim.part_cost_usd)
             + pl.col(WarrantyClaim.extra_cost_usd)
         ).alias(WarrantyClaim.total_cost_usd),
+        (
+            pl.col(WarrantyClaim.labor_cost_tf)
+            + pl.col(WarrantyClaim.part_cost_tf)
+            + pl.col(WarrantyClaim.extra_cost_tf)
+        ).alias(WarrantyClaim.total_cost_tf),
+        (
+            pl.col(WarrantyClaim.labor_cost_usd_tf)
+            + pl.col(WarrantyClaim.part_cost_usd_tf)
+            + pl.col(WarrantyClaim.extra_cost_usd_tf)
+        ).alias(WarrantyClaim.total_cost_usd_tf),
     )
 
     # -----------------------------------------------------------
@@ -286,6 +308,14 @@ def compute(
         pl.col(WarrantyClaim.part_cost_usd),
         pl.col(WarrantyClaim.extra_cost_usd),
         pl.col(WarrantyClaim.total_cost_usd),
+        pl.col(WarrantyClaim.labor_cost_tf),
+        pl.col(WarrantyClaim.part_cost_tf),
+        pl.col(WarrantyClaim.extra_cost_tf),
+        pl.col(WarrantyClaim.total_cost_tf),
+        pl.col(WarrantyClaim.labor_cost_usd_tf),
+        pl.col(WarrantyClaim.part_cost_usd_tf),
+        pl.col(WarrantyClaim.extra_cost_usd_tf),
+        pl.col(WarrantyClaim.total_cost_usd_tf),
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
         pl.col(WarrantyClaim.voc),

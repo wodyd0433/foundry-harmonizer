@@ -44,6 +44,14 @@ def compute(
         pl.col("part_cost_usd").sum().alias("part_cost_usd"),
         pl.col("extra_cost_usd").sum().alias("extra_cost_usd"),
         pl.col("total_cost_usd").sum().alias("total_cost_usd"),
+        pl.col("labor_cost_tf").sum().alias("labor_cost_tf"),
+        pl.col("part_cost_tf").sum().alias("part_cost_tf"),
+        pl.col("extra_cost_tf").sum().alias("extra_cost_tf"),
+        pl.col("total_cost_tf").sum().alias("total_cost_tf"),
+        pl.col("labor_cost_usd_tf").sum().alias("labor_cost_usd_tf"),
+        pl.col("part_cost_usd_tf").sum().alias("part_cost_usd_tf"),
+        pl.col("extra_cost_usd_tf").sum().alias("extra_cost_usd_tf"),
+        pl.col("total_cost_usd_tf").sum().alias("total_cost_usd_tf"),
         pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
 
@@ -70,6 +78,14 @@ def compute(
         pl.col("part_cost_usd").alias(RepairEvent.part_cost_usd),
         pl.col("extra_cost_usd").alias(RepairEvent.extra_cost_usd),
         pl.col("total_cost_usd").alias(RepairEvent.total_cost_usd),
+        pl.col("labor_cost_tf").alias(RepairEvent.labor_cost_tf),
+        pl.col("part_cost_tf").alias(RepairEvent.part_cost_tf),
+        pl.col("extra_cost_tf").alias(RepairEvent.extra_cost_tf),
+        pl.col("total_cost_tf").alias(RepairEvent.total_cost_tf),
+        pl.col("labor_cost_usd_tf").alias(RepairEvent.labor_cost_usd_tf),
+        pl.col("part_cost_usd_tf").alias(RepairEvent.part_cost_usd_tf),
+        pl.col("extra_cost_usd_tf").alias(RepairEvent.extra_cost_usd_tf),
+        pl.col("total_cost_usd_tf").alias(RepairEvent.total_cost_usd_tf),
         pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
     )
 

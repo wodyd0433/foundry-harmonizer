@@ -19,6 +19,8 @@ class ClaimPartItem:
             "part_cost_usd": pl.Float64,
             "paid_date": pl.Date,
             "technical_factor": pl.Float64,
+            "part_cost_tf": pl.Float64,
+            "part_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
         }
     )
@@ -37,6 +39,8 @@ class ClaimPartItem:
         part_cost_usd,
         paid_date,
         technical_factor,
+        part_cost_tf,
+        part_cost_usd_tf,
         project,
     ) = SCHEMA.names()
 

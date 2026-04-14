@@ -152,7 +152,21 @@ def compute(
             # ──────────────────────────────────────────────────────────
             (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
             # ──────────────────────────────────────────────────────────
-            # (14) project: pre-set in Stage 5 → "GSW"
+            # (14) technical_factor (computed above)
+            # ──────────────────────────────────────────────────────────
+            # (15) part_cost_tf: part_cost × technical_factor
+            # ──────────────────────────────────────────────────────────
+            (pl.col(ClaimPartItem.part_cost) * pl.col(ClaimPartItem.technical_factor)).alias(
+                ClaimPartItem.part_cost_tf
+            ),
+            # ──────────────────────────────────────────────────────────
+            # (16) part_cost_usd_tf: part_cost_usd × technical_factor
+            # ──────────────────────────────────────────────────────────
+            (pl.col(ClaimPartItem.part_cost_usd) * pl.col(ClaimPartItem.technical_factor)).alias(
+                ClaimPartItem.part_cost_usd_tf
+            ),
+            # ──────────────────────────────────────────────────────────
+            # (17) project: pre-set in Stage 5 → "GSW"
             # ──────────────────────────────────────────────────────────
             pl.col("project").alias(ClaimPartItem.project),
         )

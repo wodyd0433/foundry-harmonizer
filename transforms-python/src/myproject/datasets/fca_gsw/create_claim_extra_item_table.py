@@ -134,6 +134,16 @@ def compute(
             # ──────────────────────────────────────────────────────────
             pl.col("project").alias(ClaimExtraItem.project),
         )
+        .with_columns(
+            # ──────────────────────────────────────────────────────────
+            # (14) extra_cost_tf: extra_cost × technical_factor
+            # ──────────────────────────────────────────────────────────
+            (pl.col(ClaimExtraItem.extra_cost) * pl.col(ClaimExtraItem.technical_factor)).alias(ClaimExtraItem.extra_cost_tf),
+            # ──────────────────────────────────────────────────────────
+            # (15) extra_cost_usd_tf: extra_cost_usd × technical_factor
+            # ──────────────────────────────────────────────────────────
+            (pl.col(ClaimExtraItem.extra_cost_usd) * pl.col(ClaimExtraItem.technical_factor)).alias(ClaimExtraItem.extra_cost_usd_tf),
+        )
     )
 
     result = result.select(ClaimExtraItem.SCHEMA.names())

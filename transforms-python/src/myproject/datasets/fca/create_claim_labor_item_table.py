@@ -84,6 +84,10 @@ def compute(
             on=["case_number", "invoice_date"],
             how="left",
         )
+        .with_columns(
+            (pl.col(ClaimLaborItem.labor_cost) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_tf),
+            (pl.col(ClaimLaborItem.labor_cost_usd) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_usd_tf),
+        )
         .select(ClaimLaborItem.SCHEMA.names())
     )
 

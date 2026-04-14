@@ -45,6 +45,7 @@ def compute(
             .then(pl.col("Labor_Cost") / pl.col("Labor_Hour"))
             .otherwise(None)
             .alias("cost_per_hour"),
+            (pl.col("technical_factor") / 100.0).alias("_tf"),
         )
         .select(
             pl.concat_str(
@@ -64,7 +65,9 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * pl.lit(1.30)).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
-            (pl.col("technical_factor") / 100.0).alias(ClaimLaborItem.technical_factor),
+            pl.col("_tf").alias(ClaimLaborItem.technical_factor),
+            (pl.col("Labor_Cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
+            (pl.col("Labor_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_usd_tf),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimLaborItem.project),
         )
     )
@@ -85,6 +88,7 @@ def compute(
             .then(pl.col("Labor_Cost") / pl.col("Labor_Hour"))
             .otherwise(None)
             .alias("cost_per_hour"),
+            (pl.col("technical_factor") / 100.0).alias("_tf"),
         )
         .select(
             pl.concat_str(
@@ -104,7 +108,9 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * pl.lit(1.30)).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
-            (pl.col("technical_factor") / 100.0).alias(ClaimLaborItem.technical_factor),
+            pl.col("_tf").alias(ClaimLaborItem.technical_factor),
+            (pl.col("Labor_Cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
+            (pl.col("Labor_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_usd_tf),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimLaborItem.project),
         )
     )

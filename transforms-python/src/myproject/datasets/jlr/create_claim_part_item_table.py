@@ -28,6 +28,9 @@ def compute(
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Part_QTY").cast(pl.Int64, strict=False),
         )
+        .with_columns(
+            (pl.col("technical_factor") / 100.0).alias("_tf"),
+        )
         .select(
             pl.concat_str(
                 [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-part")]
@@ -45,7 +48,9 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimPartItem.exchange_rate_to_usd),
             (pl.col("Part_Cost") * pl.lit(1.30)).alias(ClaimPartItem.part_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
-            (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
+            pl.col("_tf").alias(ClaimPartItem.technical_factor),
+            (pl.col("Part_Cost") * pl.col("_tf")).alias(ClaimPartItem.part_cost_tf),
+            (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
         )
     )
@@ -58,6 +63,9 @@ def compute(
         .with_columns(
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Part_QTY").cast(pl.Int64, strict=False),
+        )
+        .with_columns(
+            (pl.col("technical_factor") / 100.0).alias("_tf"),
         )
         .select(
             pl.concat_str(
@@ -76,7 +84,9 @@ def compute(
             pl.lit(1.30).cast(pl.Float64).alias(ClaimPartItem.exchange_rate_to_usd),
             (pl.col("Part_Cost") * pl.lit(1.30)).alias(ClaimPartItem.part_cost_usd),
             pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
-            (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
+            pl.col("_tf").alias(ClaimPartItem.technical_factor),
+            (pl.col("Part_Cost") * pl.col("_tf")).alias(ClaimPartItem.part_cost_tf),
+            (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
         )
     )

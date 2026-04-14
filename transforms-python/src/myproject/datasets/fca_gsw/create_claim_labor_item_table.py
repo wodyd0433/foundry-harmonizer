@@ -164,6 +164,15 @@ def compute(
         # (15) project: pre-set in Stage 5
         # ──────────────────────────────────────────────────────────────
         pl.col("project").alias(ClaimLaborItem.project),
+    ).with_columns(
+        # ──────────────────────────────────────────────────────────────
+        # (16) labor_cost_tf: labor_cost × technical_factor
+        # ──────────────────────────────────────────────────────────────
+        (pl.col(ClaimLaborItem.labor_cost) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_tf),
+        # ──────────────────────────────────────────────────────────────
+        # (17) labor_cost_usd_tf: labor_cost_usd × technical_factor
+        # ──────────────────────────────────────────────────────────────
+        (pl.col(ClaimLaborItem.labor_cost_usd) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_usd_tf),
     )
 
     result = result.select(ClaimLaborItem.SCHEMA.names())

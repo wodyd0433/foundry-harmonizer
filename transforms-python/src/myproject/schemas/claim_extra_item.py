@@ -18,6 +18,8 @@ class ClaimExtraItem:
             "extra_cost_usd": pl.Float64,
             "paid_date": pl.Date,
             "technical_factor": pl.Float64,
+            "extra_cost_tf": pl.Float64,
+            "extra_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
         }
     )
@@ -35,6 +37,8 @@ class ClaimExtraItem:
         extra_cost_usd,
         paid_date,
         technical_factor,
+        extra_cost_tf,
+        extra_cost_usd_tf,
         project,
     ) = SCHEMA.names()
 

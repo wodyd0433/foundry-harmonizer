@@ -114,6 +114,8 @@ def compute(
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_usd),
         pl.col(ClaimLaborItem.paid_date),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.technical_factor),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_tf),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_usd_tf),
         pl.col("_project").alias(ClaimLaborItem.project),
     )
 

@@ -35,6 +35,9 @@ def compute(
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
         pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+        (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
+        (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+        (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
     )
 
     # -----------------------------------------------------------
@@ -52,6 +55,9 @@ def compute(
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
         pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+        (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
+        (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+        (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
     )
 
     # -----------------------------------------------------------
@@ -80,6 +86,10 @@ def compute(
         pl.col("part_cost").sum(),
         pl.lit(0.0).first().alias("extra_cost"),
         pl.col("total_cost").sum(),
+        pl.col("labor_cost_tf").sum(),
+        pl.col("part_cost_tf").sum(),
+        pl.lit(0.0).first().alias("extra_cost_tf"),
+        pl.col("total_cost_tf").sum(),
         pl.col("project").first(),
         pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
@@ -107,6 +117,14 @@ def compute(
         (pl.col("part_cost") * 1.30).alias(RepairEvent.part_cost_usd),
         (pl.col("extra_cost") * 1.30).alias(RepairEvent.extra_cost_usd),
         (pl.col("total_cost") * 1.30).alias(RepairEvent.total_cost_usd),
+        pl.col("labor_cost_tf").alias(RepairEvent.labor_cost_tf),
+        pl.col("part_cost_tf").alias(RepairEvent.part_cost_tf),
+        pl.col("extra_cost_tf").alias(RepairEvent.extra_cost_tf),
+        pl.col("total_cost_tf").alias(RepairEvent.total_cost_tf),
+        (pl.col("labor_cost_tf") * 1.30).alias(RepairEvent.labor_cost_usd_tf),
+        (pl.col("part_cost_tf") * 1.30).alias(RepairEvent.part_cost_usd_tf),
+        (pl.col("extra_cost_tf") * 1.30).alias(RepairEvent.extra_cost_usd_tf),
+        (pl.col("total_cost_tf") * 1.30).alias(RepairEvent.total_cost_usd_tf),
         pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias(RepairEvent.title),
     )

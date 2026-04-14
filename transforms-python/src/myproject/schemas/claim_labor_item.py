@@ -20,6 +20,8 @@ class ClaimLaborItem:
             "labor_cost_usd": pl.Float64,
             "paid_date": pl.Date,
             "technical_factor": pl.Float64,
+            "labor_cost_tf": pl.Float64,
+            "labor_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
         }
     )
@@ -39,6 +41,8 @@ class ClaimLaborItem:
         labor_cost_usd,
         paid_date,
         technical_factor,
+        labor_cost_tf,
+        labor_cost_usd_tf,
         project,
     ) = SCHEMA.names()
 
