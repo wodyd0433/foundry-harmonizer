@@ -194,7 +194,7 @@ def compute(
     )
 
     # Map mileage type codes to full display names for consistent display
-    MILEAGE_TYPE_MAP = {"M": "Miles", "K": "Kilometer", "km": "Kilometer"}
+    MILEAGE_TYPE_MAP = {"M": "mi", "K": "km", "km": "km"}
     result = result.with_columns(
         pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
     )
