@@ -68,7 +68,7 @@ from ..fca.utils import assign_repair_event_groups
 # ---------------------------------------------------------------------------
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
-REPAIR_EVENT_MILEAGE_TOLERANCE   = 80   # km 단위 (DT/RU 50 miles ≈ 80 km)
+REPAIR_EVENT_MILEAGE_TOLERANCE = 80  # km 단위 (DT/RU 50 miles ≈ 80 km)
 
 
 @transform.using(
@@ -88,9 +88,9 @@ def compute(
     part_items: LightweightInput,
     extra_items: LightweightInput,
 ):
-    df       = gsw_ready.polars()
+    df = gsw_ready.polars()
     labor_df = labor_items.polars()
-    part_df  = part_items.polars()
+    part_df = part_items.polars()
     extra_df = extra_items.polars()
 
     # -----------------------------------------------------------
@@ -100,66 +100,48 @@ def compute(
     result = df.select(
         # (1) claim_pk: Stage 5에서 사전 생성된 PK
         pl.col("harmonizer_claim_pk").alias(WarrantyClaim.claim_pk),
-
         # (2) claim_id: harmonizer_claim_id (incident_number zero-padded to 6 digits)
         #     - incident_number is mixed format in source Excel (number vs text)
         #     - harmonizer_claim_id = lpad(incident_number, 6, "0") from Stage 5
         #     - "30475" → "030475", "1893" → "001893" (non-unique 허용)
         pl.col("harmonizer_claim_id").alias(WarrantyClaim.claim_id),
-
         # (3) vin: COALESCE(vin, chassis) — Stage 5 처리 완료
         pl.col("harmonizer_vin").alias(WarrantyClaim.vin),
-
         # (4) customer_id: "FCA" — Stage 5 설정
         pl.col("customer_id").alias(WarrantyClaim.customer_id),
-
         # (6) mileage: km (인보이스 기준, Int64)
         pl.col("km").alias(WarrantyClaim.mileage),
-
         # (7) mileage_type: "km" — Stage 5 설정, NO_VIN null 처리 완료
         pl.col("harmonizer_mileage_type").alias(WarrantyClaim.mileage_type),
-
         # (8) repair_date: 실제 수리 완료일
         pl.col("repair_date").alias(WarrantyClaim.repair_date),
-
         # (9) occurrence_date: 접수 등록일 (repair_date 이후 허용, null 허용)
         pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
-
         # (10) received_date: null 고정 — GSW 인보이스에 없음
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
-
         # (11) country: Finland typo 수정 포함 — Stage 5 처리 완료
         pl.col("harmonizer_market").alias(WarrantyClaim.country),
-
         # (12) market: 숫자형 시장 코드
         pl.col("market_code").alias(WarrantyClaim.market),
-
         # (13) invoice_id: null 고정 — pre-invoice 단계
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
-
         # (14) invoice_date: Debit Note 발행일 (null 허용 326건)
         pl.col("debit_not_date").alias(WarrantyClaim.invoice_date),
-
         # (15) project: "GSW" — Stage 5 설정
         pl.col("project").alias(WarrantyClaim.project),
-
         # (26) serial_number: pack_id (LG 내부 Pack ID)
         #       WarrantyClaim.SCHEMA expects List[String] — wrap single pack_id in list
         #       (DT/RU pattern: str.split(",") with strip_chars)
         pl.when(pl.col("pack_id").is_not_null())
-          .then(pl.col("pack_id").str.split(",").list.eval(pl.element().str.strip_chars()))
-          .otherwise(pl.lit(None).cast(pl.List(pl.Utf8)))
-          .alias(WarrantyClaim.serial_number),
-
+        .then(pl.col("pack_id").str.split(",").list.eval(pl.element().str.strip_chars()))
+        .otherwise(pl.lit(None).cast(pl.List(pl.Utf8)))
+        .alias(WarrantyClaim.serial_number),
         # (27) dtc: List[String] — Stage 5 VSR 매칭 완료
         pl.col("dtc").alias(WarrantyClaim.dtc),
-
         # (28) voc: Stage 5 VSR 매칭 완료
         pl.col("voc").alias(WarrantyClaim.voc),
-
         # (29) city: PAMIR 시스템 도시 정보
         pl.col("city_pamir").alias(WarrantyClaim.city),
-
         # (30) state: null 고정 — GSW는 유럽 인보이스, 미국 주 코드 없음
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
@@ -180,34 +162,25 @@ def compute(
     # 3. 비용 집계: item 테이블에서 claim_pk 기준 SUM
     #    FCA DT/RU 동일 패턴
     # -----------------------------------------------------------
-    labor_costs = (
-        labor_df.group_by(WarrantyClaim.claim_pk)
-        .agg(
-            pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),
-            pl.col("labor_cost_usd").sum().alias(WarrantyClaim.labor_cost_usd),
-            pl.col("labor_cost_tf").sum().alias(WarrantyClaim.labor_cost_tf),
-            pl.col("labor_cost_usd_tf").sum().alias(WarrantyClaim.labor_cost_usd_tf),
-        )
+    labor_costs = labor_df.group_by(WarrantyClaim.claim_pk).agg(
+        pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),
+        pl.col("labor_cost_usd").sum().alias(WarrantyClaim.labor_cost_usd),
+        pl.col("labor_cost_tf").sum().alias(WarrantyClaim.labor_cost_tf),
+        pl.col("labor_cost_usd_tf").sum().alias(WarrantyClaim.labor_cost_usd_tf),
     )
 
-    part_costs = (
-        part_df.group_by(WarrantyClaim.claim_pk)
-        .agg(
-            pl.col("part_cost").sum().alias(WarrantyClaim.part_cost),
-            pl.col("part_cost_usd").sum().alias(WarrantyClaim.part_cost_usd),
-            pl.col("part_cost_tf").sum().alias(WarrantyClaim.part_cost_tf),
-            pl.col("part_cost_usd_tf").sum().alias(WarrantyClaim.part_cost_usd_tf),
-        )
+    part_costs = part_df.group_by(WarrantyClaim.claim_pk).agg(
+        pl.col("part_cost").sum().alias(WarrantyClaim.part_cost),
+        pl.col("part_cost_usd").sum().alias(WarrantyClaim.part_cost_usd),
+        pl.col("part_cost_tf").sum().alias(WarrantyClaim.part_cost_tf),
+        pl.col("part_cost_usd_tf").sum().alias(WarrantyClaim.part_cost_usd_tf),
     )
 
-    extra_costs = (
-        extra_df.group_by(WarrantyClaim.claim_pk)
-        .agg(
-            pl.col("extra_cost").sum().alias(WarrantyClaim.extra_cost),
-            pl.col("extra_cost_usd").sum().alias(WarrantyClaim.extra_cost_usd),
-            pl.col("extra_cost_tf").sum().alias(WarrantyClaim.extra_cost_tf),
-            pl.col("extra_cost_usd_tf").sum().alias(WarrantyClaim.extra_cost_usd_tf),
-        )
+    extra_costs = extra_df.group_by(WarrantyClaim.claim_pk).agg(
+        pl.col("extra_cost").sum().alias(WarrantyClaim.extra_cost),
+        pl.col("extra_cost_usd").sum().alias(WarrantyClaim.extra_cost_usd),
+        pl.col("extra_cost_tf").sum().alias(WarrantyClaim.extra_cost_tf),
+        pl.col("extra_cost_usd_tf").sum().alias(WarrantyClaim.extra_cost_usd_tf),
     )
 
     # -----------------------------------------------------------
@@ -216,11 +189,13 @@ def compute(
     #    FCA DT/RU 동일 패턴
     # -----------------------------------------------------------
     currency_by_claim = (
-        pl.concat([
-            labor_df.select(WarrantyClaim.claim_pk, "currency_code", "exchange_rate_to_usd"),
-            part_df.select(WarrantyClaim.claim_pk, "currency_code", "exchange_rate_to_usd"),
-            extra_df.select(WarrantyClaim.claim_pk, "currency_code", "exchange_rate_to_usd"),
-        ])
+        pl.concat(
+            [
+                labor_df.select(WarrantyClaim.claim_pk, "currency_code", "exchange_rate_to_usd"),
+                part_df.select(WarrantyClaim.claim_pk, "currency_code", "exchange_rate_to_usd"),
+                extra_df.select(WarrantyClaim.claim_pk, "currency_code", "exchange_rate_to_usd"),
+            ]
+        )
         .filter(pl.col("currency_code").is_not_null())
         .group_by(WarrantyClaim.claim_pk)
         .agg(
@@ -233,10 +208,9 @@ def compute(
     # 5. 비용 + 통화 정보를 base claims에 JOIN
     # -----------------------------------------------------------
     result = (
-        result
-        .join(labor_costs,       on=WarrantyClaim.claim_pk, how="left")
-        .join(part_costs,        on=WarrantyClaim.claim_pk, how="left")
-        .join(extra_costs,       on=WarrantyClaim.claim_pk, how="left")
+        result.join(labor_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(extra_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(currency_by_claim, on=WarrantyClaim.claim_pk, how="left")
     )
 
@@ -257,11 +231,9 @@ def compute(
         pl.col(WarrantyClaim.part_cost_usd_tf).fill_null(0.0),
         pl.col(WarrantyClaim.extra_cost_usd_tf).fill_null(0.0),
     ).with_columns(
-        (
-            pl.col(WarrantyClaim.labor_cost)
-            + pl.col(WarrantyClaim.part_cost)
-            + pl.col(WarrantyClaim.extra_cost)
-        ).alias(WarrantyClaim.total_cost),
+        (pl.col(WarrantyClaim.labor_cost) + pl.col(WarrantyClaim.part_cost) + pl.col(WarrantyClaim.extra_cost)).alias(
+            WarrantyClaim.total_cost
+        ),
         (
             pl.col(WarrantyClaim.labor_cost_usd)
             + pl.col(WarrantyClaim.part_cost_usd)

@@ -152,17 +152,13 @@ def compute(
             # ──────────────────────────────────────────────────────────
             (pl.col("technical_factor") / 100.0).alias(ClaimPartItem.technical_factor),
             # ──────────────────────────────────────────────────────────
-            # (14) technical_factor (computed above)
+            # (14) part_cost_tf: spare_part_cost × technical_factor
             # ──────────────────────────────────────────────────────────
-            # (15) part_cost_tf: part_cost × technical_factor
+            (pl.col("spare_part_cost") * (pl.col("technical_factor") / 100.0)).alias(ClaimPartItem.part_cost_tf),
             # ──────────────────────────────────────────────────────────
-            (pl.col(ClaimPartItem.part_cost) * pl.col(ClaimPartItem.technical_factor)).alias(
-                ClaimPartItem.part_cost_tf
-            ),
+            # (15) part_cost_usd_tf: spare_part_cost_usd × technical_factor
             # ──────────────────────────────────────────────────────────
-            # (16) part_cost_usd_tf: part_cost_usd × technical_factor
-            # ──────────────────────────────────────────────────────────
-            (pl.col(ClaimPartItem.part_cost_usd) * pl.col(ClaimPartItem.technical_factor)).alias(
+            (pl.col("spare_part_cost_usd") * (pl.col("technical_factor") / 100.0)).alias(
                 ClaimPartItem.part_cost_usd_tf
             ),
             # ──────────────────────────────────────────────────────────
