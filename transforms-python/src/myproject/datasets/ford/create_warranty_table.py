@@ -179,7 +179,7 @@ def compute(
         pl.col(WarrantyClaim.part_cost),
         pl.col(WarrantyClaim.extra_cost),
         pl.col(WarrantyClaim.total_cost),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.currency_code),
+        pl.lit("USD").alias(WarrantyClaim.currency_code),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.labor_cost_usd),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.part_cost_usd),
