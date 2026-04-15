@@ -295,4 +295,10 @@ def compute(
         pl.col(WarrantyClaim.state),
     )
 
+    # Map mileage type codes to full display names for consistent display
+    MILEAGE_TYPE_MAP = {"M": "Miles", "K": "Kilometer", "km": "Kilometer"}
+    result = result.with_columns(
+        pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
+    )
+
     output_dataset.write_table(result)
