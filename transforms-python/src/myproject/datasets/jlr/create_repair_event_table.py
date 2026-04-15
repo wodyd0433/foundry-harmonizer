@@ -68,8 +68,8 @@ def compute(
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(
             pl.concat_str(
-                [pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
-                separator="_",
+                [pl.col("customer_id"), pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
+                separator="-",
             ).alias("repair_event_pk"),
         )
     )
