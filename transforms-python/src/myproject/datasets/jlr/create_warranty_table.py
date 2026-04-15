@@ -79,7 +79,7 @@ def compute(
             pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
             pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
             pl.when(pl.col("repair_date").is_not_null())
-            .then(pl.concat_str([pl.col("VIN"), pl.lit("_"), pl.col("repair_date").cast(pl.Utf8)]))
+            .then(pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)]))
             .otherwise(None)
             .alias(WarrantyClaim.repair_event_pk),
             pl.when(pl.col("dtc").is_not_null() & (pl.col("dtc") != ""))
@@ -161,7 +161,7 @@ def compute(
             pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
             pl.col("issue_market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
             pl.when(pl.col("issue_repair_date").is_not_null())
-            .then(pl.concat_str([pl.col("VIN"), pl.lit("_"), pl.col("issue_repair_date")]))
+            .then(pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("issue_repair_date")]))
             .otherwise(None)
             .alias(WarrantyClaim.repair_event_pk),
             pl.when(pl.col("issue_dtc").is_not_null() & (pl.col("issue_dtc") != ""))
