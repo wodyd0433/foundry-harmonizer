@@ -4,6 +4,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
+from ..shared import MILEAGE_TYPE_MAP
 
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
@@ -223,8 +224,6 @@ def compute(
     # -----------------------------------------------------------
     result = pl.concat([qtr_df.collect(), sm_df.collect()])
 
-    # Map mileage type codes to full display names for consistent display
-    MILEAGE_TYPE_MAP = {"M": "mi", "K": "km", "km": "km"}
     result = result.with_columns(
         pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
     )

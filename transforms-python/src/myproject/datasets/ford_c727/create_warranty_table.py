@@ -8,6 +8,7 @@ import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..fca.utils import generate_claim_pk, assign_repair_event_groups
+from ..shared import MILEAGE_TYPE_MAP
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7  # days tolerance for grouping repair events
 REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair events
@@ -193,8 +194,6 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
 
-    # Map mileage type codes to full display names for consistent display
-    MILEAGE_TYPE_MAP = {"M": "mi", "K": "km", "km": "km"}
     result = result.with_columns(
         pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
     )

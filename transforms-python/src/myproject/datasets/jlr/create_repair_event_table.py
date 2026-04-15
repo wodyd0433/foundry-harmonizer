@@ -3,6 +3,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
+from ..shared import MILEAGE_TYPE_MAP
 
 @transform.using(
     output_dataset=Output(
@@ -129,8 +130,6 @@ def compute(
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias(RepairEvent.title),
     )
 
-    # Map mileage type codes to full display names for consistent display
-    MILEAGE_TYPE_MAP = {"M": "mi", "K": "km", "km": "km"}
     result = result.with_columns(
         pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP)
     )

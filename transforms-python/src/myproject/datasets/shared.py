@@ -1,0 +1,12 @@
+"""Shared constants and utilities used across all customer dataset transforms."""
+
+# Maps raw mileage type codes from source systems to ECMA-402 unit identifiers.
+# These values are used by the Mileage property's unitsPropertyId display formatting
+# on the Repair Event and Warranty Claim object types.
+#   "mile"      → displays as "mi"  (Foundry Intl.NumberFormat, short form)
+#   "kilometer" → displays as "km"  (Foundry Intl.NumberFormat, short form)
+MILEAGE_TYPE_MAP: dict[str, str] = {
+    "M": "mile",
+    "K": "kilometer",
+    "km": "kilometer",
+}

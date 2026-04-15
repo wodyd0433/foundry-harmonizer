@@ -57,6 +57,7 @@ import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..fca.utils import assign_repair_event_groups
+from ..shared import MILEAGE_TYPE_MAP
 
 
 # ---------------------------------------------------------------------------
@@ -295,8 +296,6 @@ def compute(
         pl.col(WarrantyClaim.state),
     )
 
-    # Map mileage type codes to full display names for consistent display
-    MILEAGE_TYPE_MAP = {"M": "mi", "K": "km", "km": "km"}
     result = result.with_columns(
         pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
     )
