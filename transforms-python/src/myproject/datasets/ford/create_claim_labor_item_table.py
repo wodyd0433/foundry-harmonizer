@@ -3,6 +3,13 @@ import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
 
+# 기간(mail_received_date)별 고정 TF율
+# 2503: 68%, 2511: 68.64%
+PERIOD_TF_RATES = {
+    "2503": 0.68,
+    "2511": 0.6864,
+}
+
 
 @transform.using(
     output_dataset=Output(
@@ -18,14 +25,20 @@ from ...schemas.claim_labor_item import ClaimLaborItem
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
         "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Cost Table",
     ),
+    # Enriched claims: used to determine mail_received_date (period) + dtc_category per claim
+    enriched_claims=Input(
+        "ri.foundry.main.dataset.61433e81-fab0-4b67-bb69-f58b8384ff11",
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
     basic_info: LightweightInput,
     cost_table: LightweightInput,
+    enriched_claims: LightweightInput,
 ):
     cost_df = cost_table.polars()
     basic_df = basic_info.polars()
+    tf_df = enriched_claims.polars()
 
     # Build project lookup from basic_info (VIN+Claim_ID → Project_Name)
     project_lookup = (
@@ -36,6 +49,21 @@ def compute(
             pl.col("Project_Name").alias("_project"),
         )
         .unique(subset=["VIN", "Claim_ID"])
+    )
+
+    # -----------------------------------------------------------
+    # Period + DTC category lookup: VIN + Claim_Key → mail_received_date, dtc_category
+    # from the enriched claims dataset (Claim CS Manager Output_48V)
+    # -----------------------------------------------------------
+    period_lookup = (
+        tf_df
+        .select(
+            pl.col("VIN"),
+            pl.col("Claim_Key"),
+            pl.col("mail_received_date"),
+            pl.col("dtc_category"),
+        )
+        .unique(subset=["VIN", "Claim_Key"])
     )
 
     # -----------------------------------------------------------
@@ -61,12 +89,18 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Type conversions, join total hours + project, and column mapping
+    # 3. Type conversions, join total hours + project + period lookup, and column mapping
     # -----------------------------------------------------------
     labor_items = (
         labor_lines
         .join(total_labor_hours, on=["VIN", "Claim_ID"], how="left")
         .join(project_lookup, on=["VIN", "Claim_ID"], how="left")
+        .join(
+            period_lookup,
+            left_on=["VIN", "Claim_ID"],
+            right_on=["VIN", "Claim_Key"],
+            how="left",
+        )
         .with_columns(
             pl.col("Labor Cost").cast(pl.Float64, strict=False).alias(ClaimLaborItem.labor_cost),
             pl.col("Labor Code").alias(ClaimLaborItem.labor_code),
@@ -76,6 +110,25 @@ def compute(
             pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
             pl.lit(Customer.FORD).alias(ClaimLaborItem.customer_id),
         )
+    )
+
+    # -----------------------------------------------------------
+    # 3b. Apply TF rates by period + dtc_category
+    #     BECM  → period rate (2503: 68%, 2511: 68.64%)
+    #     PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
+    #     NO_DTC   → forced 0.0 (no DTC scan data available)
+    # -----------------------------------------------------------
+    _period_tf = pl.lit(None).cast(pl.Float64)
+    for period, rate in PERIOD_TF_RATES.items():
+        _period_tf = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(_period_tf)
+
+    labor_items = labor_items.with_columns(
+        pl.when(pl.col("dtc_category") == "BECM")
+        .then(_period_tf)
+        .when(pl.col("dtc_category").is_in(["PCM_ONLY", "NO_DTC"]))
+        .then(pl.lit(0.0))
+        .otherwise(pl.lit(None).cast(pl.Float64))
+        .alias("_tf"),
     )
 
     # -----------------------------------------------------------
@@ -113,8 +166,8 @@ def compute(
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.exchange_rate_to_usd),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_usd),
         pl.col(ClaimLaborItem.paid_date),
-        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.technical_factor),
-        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_tf),
+        pl.col("_tf").alias(ClaimLaborItem.technical_factor),
+        (pl.col(ClaimLaborItem.labor_cost) * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_usd_tf),
         pl.col("_project").alias(ClaimLaborItem.project),
     )

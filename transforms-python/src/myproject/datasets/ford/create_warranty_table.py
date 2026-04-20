@@ -147,6 +147,7 @@ def compute(
             pl.col("VIN").alias("vin"),
             pl.col("Claim_Key").alias("claim_id"),
             pl.col("mail_received_date"),
+            pl.col("dtc_category"),
         )
         .unique(subset=["vin", "claim_id"])
     )
@@ -167,14 +168,23 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 5b. Apply fixed TF rates by period
-    #     2503 → 68%, 2511 → 68.64%
+    # 5b. Apply TF rates by period + dtc_category
+    #     BECM  → period rate (2503: 68%, 2511: 68.64%)
+    #     PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
+    #     NO_DTC   → forced 0.0 (no DTC scan data available)
     # -----------------------------------------------------------
-    tf_expr = pl.lit(None).cast(pl.Float64)
+    _period_tf = pl.lit(None).cast(pl.Float64)
     for period, rate in PERIOD_TF_RATES.items():
-        tf_expr = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(tf_expr)
+        _period_tf = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(_period_tf)
 
-    result = result.with_columns(tf_expr.alias("_tf"))
+    result = result.with_columns(
+        pl.when(pl.col("dtc_category") == "BECM")
+        .then(_period_tf)
+        .when(pl.col("dtc_category").is_in(["PCM_ONLY", "NO_DTC"]))
+        .then(pl.lit(0.0))
+        .otherwise(pl.lit(None).cast(pl.Float64))
+        .alias("_tf"),
+    )
 
     # -----------------------------------------------------------
     # 6. Assign customer_id and repair_event_pk
