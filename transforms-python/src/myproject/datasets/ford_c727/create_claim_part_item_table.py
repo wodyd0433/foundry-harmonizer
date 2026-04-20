@@ -85,7 +85,9 @@ def compute(
         pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.part_cost_usd),
         pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
         pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
-        pl.lit("C727").alias(ClaimPartItem.project)
+        pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.part_cost_tf),
+        pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.part_cost_usd_tf),
+        pl.lit("C727").alias(ClaimPartItem.project),
     )
 
     output_dataset.write_table(result)
