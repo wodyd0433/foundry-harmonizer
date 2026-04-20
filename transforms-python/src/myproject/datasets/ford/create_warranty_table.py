@@ -8,6 +8,13 @@ from ..shared import MILEAGE_TYPE_MAP
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7  # days tolerance for grouping repair events
 REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair events
 
+# 기간(mail_received_date)별 고정 TF율
+# 2503: 68%, 2511: 68.64%
+PERIOD_TF_RATES = {
+    "2503": 0.68,
+    "2511": 0.6864,
+}
+
 
 @transform.using(
     output_dataset=Output(
@@ -23,14 +30,20 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair eve
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
         "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Cost Table",
     ),
+    # Enriched claims: used to determine mail_received_date (period) per claim
+    enriched_claims=Input(
+        "ri.foundry.main.dataset.61433e81-fab0-4b67-bb69-f58b8384ff11",
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
     basic_info: LightweightInput,
     cost_table: LightweightInput,
+    enriched_claims: LightweightInput,
 ):
     basic_df = basic_info.polars()
     cost_df = cost_table.polars()
+    tf_df = enriched_claims.polars()
 
     # -----------------------------------------------------------
     # 1. Parse country and market from Market column
@@ -126,11 +139,25 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 5. Join claims with cost data
+    # 4c. Period lookup: VIN + Claim_Key → mail_received_date
+    # -----------------------------------------------------------
+    period_lookup = (
+        tf_df
+        .select(
+            pl.col("VIN").alias("vin"),
+            pl.col("Claim_Key").alias("claim_id"),
+            pl.col("mail_received_date"),
+        )
+        .unique(subset=["vin", "claim_id"])
+    )
+
+    # -----------------------------------------------------------
+    # 5. Join claims with cost data and period lookup
     # -----------------------------------------------------------
     result = (
         claims.join(claim_totals, on=["vin", "claim_id"], how="left")
         .join(part_costs, on=["vin", "claim_id"], how="left")
+        .join(period_lookup, on=["vin", "claim_id"], how="left")
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
             pl.col(WarrantyClaim.part_cost).fill_null(0.0),
@@ -138,6 +165,16 @@ def compute(
             pl.col(WarrantyClaim.total_cost).fill_null(0.0),
         )
     )
+
+    # -----------------------------------------------------------
+    # 5b. Apply fixed TF rates by period
+    #     2503 → 68%, 2511 → 68.64%
+    # -----------------------------------------------------------
+    tf_expr = pl.lit(None).cast(pl.Float64)
+    for period, rate in PERIOD_TF_RATES.items():
+        tf_expr = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(tf_expr)
+
+    result = result.with_columns(tf_expr.alias("_tf"))
 
     # -----------------------------------------------------------
     # 6. Assign customer_id and repair_event_pk
@@ -186,10 +223,10 @@ def compute(
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.part_cost_usd),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.extra_cost_usd),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.total_cost_usd),
-        pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.labor_cost_tf),
-        pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.part_cost_tf),
-        pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.extra_cost_tf),
-        pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.total_cost_tf),
+        (pl.col(WarrantyClaim.labor_cost) * pl.col("_tf")).alias(WarrantyClaim.labor_cost_tf),
+        (pl.col(WarrantyClaim.part_cost) * pl.col("_tf")).alias(WarrantyClaim.part_cost_tf),
+        (pl.col(WarrantyClaim.extra_cost) * pl.col("_tf")).alias(WarrantyClaim.extra_cost_tf),
+        (pl.col(WarrantyClaim.total_cost) * pl.col("_tf")).alias(WarrantyClaim.total_cost_tf),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.labor_cost_usd_tf),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.part_cost_usd_tf),
         pl.lit(None).cast(pl.Float64).alias(WarrantyClaim.extra_cost_usd_tf),
