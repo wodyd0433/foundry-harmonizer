@@ -38,6 +38,8 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
                 pl.col("Claim_ID"),
                 pl.lit("-"),
                 pl.col("Line_No").fill_null("0"),
+                pl.lit("-"),
+                pl.col("Spare_part_number").fill_null("unknown"),
                 pl.lit("-part"),
             ]).alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str([
