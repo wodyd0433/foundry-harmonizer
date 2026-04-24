@@ -50,20 +50,14 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.lit("labor").alias(ClaimLaborItem.labor_code),
         )
         .select(
-            pl.concat_str([
-                pl.lit("BMW-"),
-                pl.col("VIN"),
-                pl.lit("-"),
-                pl.col("Claim_ID"),
-                pl.lit("-"),
-                pl.col(ClaimLaborItem.labor_code),
-            ]).alias(ClaimLaborItem.claim_labor_item_pk),
-            pl.concat_str([
-                pl.lit("BMW-"),
-                pl.col("VIN"),
-                pl.lit("-"),
-                pl.col("Claim_ID"),
-            ]).alias(ClaimLaborItem.claim_pk),
+            pl.concat_str(
+                [pl.lit(Customer.BMW), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                separator="-",
+            ).alias(ClaimLaborItem.claim_labor_item_pk),
+            pl.concat_str(
+                [pl.lit(Customer.BMW), pl.col("VIN"), pl.col("Claim_ID")],
+                separator="-",
+            ).alias(ClaimLaborItem.claim_pk),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.BMW).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),
