@@ -21,7 +21,8 @@ def compute(
 ):
     # -----------------------------------------------------------
     # 1. Quarterly: Claim_ID-based labor items
-    # LOP_Code / LOP_Description are not available in the JLR invoice (always NULL)
+    # LOP_Code / LOP_Description are not available in the JLR invoice;
+    # labor_code defaults to "labor" as a standard placeholder.
     # -----------------------------------------------------------
     qtr_df = (
         qtr_enriched.polars(lazy=True)
@@ -33,7 +34,6 @@ def compute(
         .agg(
             pl.first("VIN"),
             pl.first("vehicle_name"),
-            pl.first("Labor_Code"),
             pl.first("Labor_Hour"),
             pl.first("Labor_Cost"),
             pl.first("technical_factor"),
@@ -46,17 +46,21 @@ def compute(
             .otherwise(None)
             .alias("cost_per_hour"),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
+            # JLR invoices have no labor code; use "labor" as a standard placeholder
+            pl.lit("labor").alias(ClaimLaborItem.labor_code),
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-labor")]
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
-                ClaimLaborItem.claim_pk
-            ),
+            pl.concat_str(
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID")],
+                separator="-",
+            ).alias(ClaimLaborItem.claim_pk),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
-            pl.col("Labor_Code").alias(ClaimLaborItem.labor_code),
+            pl.col(ClaimLaborItem.labor_code),
             pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_description),
             pl.col("Labor_Hour").alias(ClaimLaborItem.labor_hours),
             pl.col("Labor_Cost").alias(ClaimLaborItem.labor_cost),
@@ -89,17 +93,21 @@ def compute(
             .otherwise(None)
             .alias("cost_per_hour"),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
+            # JLR invoices have no labor code; use "labor" as a standard placeholder
+            pl.lit("labor").alias(ClaimLaborItem.labor_code),
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-labor")]
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col(ClaimLaborItem.labor_code)],
+                separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
-                ClaimLaborItem.claim_pk
-            ),
+            pl.concat_str(
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label")],
+                separator="-",
+            ).alias(ClaimLaborItem.claim_pk),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
-            pl.col("Labor_Code").alias(ClaimLaborItem.labor_code),
+            pl.col(ClaimLaborItem.labor_code),
             pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_description),
             pl.col("Labor_Hour").alias(ClaimLaborItem.labor_hours),
             pl.col("Labor_Cost").alias(ClaimLaborItem.labor_cost),
