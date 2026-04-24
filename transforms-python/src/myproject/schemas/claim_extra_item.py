@@ -47,4 +47,5 @@ class ClaimExtraItem:
         return [
             Check(E.primary_key(ClaimExtraItem.claim_extra_item_pk), "Primary key", on_error="FAIL"),
             Check(E.schema().equals(ClaimExtraItem.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.col(ClaimExtraItem.extra_code).non_null(), "extra_code not null", on_error="FAIL"),
         ]
