@@ -7,7 +7,8 @@ per claim, filtering out claims with zero or null labor cost.
 Notes:
   - labor_hours: not available in BMW invoice → NULL
   - cost_per_hour: not computable → NULL
-  - labor_code / labor_description: not available → NULL
+  - labor_code: not available in BMW invoice; defaulted to "labor"
+  - labor_description: not available → NULL
   - technical_factor = 0.50 (stored as fraction in enriched, not percentage).
 """
 import polars as pl
@@ -44,13 +45,18 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
         .filter(
             pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0)
         )
+        .with_columns(
+            # BMW invoices have no labor code; use "labor" as a standard placeholder
+            pl.lit("labor").alias(ClaimLaborItem.labor_code),
+        )
         .select(
             pl.concat_str([
                 pl.lit("BMW-"),
                 pl.col("VIN"),
                 pl.lit("-"),
                 pl.col("Claim_ID"),
-                pl.lit("-labor"),
+                pl.lit("-"),
+                pl.col(ClaimLaborItem.labor_code),
             ]).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str([
                 pl.lit("BMW-"),
@@ -60,7 +66,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             ]).alias(ClaimLaborItem.claim_pk),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.BMW).alias(ClaimLaborItem.customer_id),
-            pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_code),
+            pl.col(ClaimLaborItem.labor_code),
             pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_description),
             pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_hours),
             pl.col("Labor_Cost").alias(ClaimLaborItem.labor_cost),
