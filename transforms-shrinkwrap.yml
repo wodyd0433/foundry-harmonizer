@@ -514,3 +514,8 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.mio.main.media-set.f1402d35-566b-482c-b9e3-148c0378a1d7"
+- alias: "ri.mio.main.media-set.f619cb4c-cee0-4be5-9020-b0db870bfa58"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.mio.main.media-set.f619cb4c-cee0-4be5-9020-b0db870bfa58"

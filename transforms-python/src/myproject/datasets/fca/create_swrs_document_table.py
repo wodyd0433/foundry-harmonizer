@@ -1,5 +1,6 @@
 """
-FCA SWRS Documents — SWRS XLSX media set joined to LOP Expense for linked warranty claim PKs.
+FCA SWRS Documents — SWRS XLSX media sets (automated + pre-TF) joined to LOP Expense
+for linked warranty claim PKs.
 """
 import logging
 
@@ -22,12 +23,19 @@ def _list_media_items(media_set_input) -> pl.DataFrame:
 
 @transform.using(
     swrs_media_set=MediaSetInput("ri.mio.main.media-set.72f1a68c-09bc-48f5-8f8e-73eac916bf77"),
+    pre_tf_media_set=MediaSetInput("ri.mio.main.media-set.f619cb4c-cee0-4be5-9020-b0db870bfa58"),
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
     fca_warranty_claims=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
     output=Output("ri.foundry.main.dataset.992f74e2-f729-4754-b7e7-3ca7a2deea9f", checks=ClaimAttachment.checks()),
 )
-def create_swrs_document_table(swrs_media_set, lop_expense, fca_warranty_claims, output):
-    swrs_items = _list_media_items(swrs_media_set)
+def create_swrs_document_table(swrs_media_set, pre_tf_media_set, lop_expense, fca_warranty_claims, output):
+    # Union media items from both the automated SWRS and pre-TF SWRS media sets
+    swrs_items = pl.concat([
+        _list_media_items(swrs_media_set),
+        _list_media_items(pre_tf_media_set),
+    ]).unique(subset=["media_item_rid"])
+
+    log.info("Total media items from SWRS + Pre-TF: %d", swrs_items.height)
 
     # Get unique (vin, claim_id) per media_item_rid from LOP Expense
     lop_claims = (
