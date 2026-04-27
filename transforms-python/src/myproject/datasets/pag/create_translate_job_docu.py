@@ -1,6 +1,6 @@
-"""PAG Translated Job Documentation — Translate job documentation fields to English using LLM."""
+"""PAG Translated Job Documentation — Translate job documentation fields to English using LLM (Incremental)."""
 import pandas as pd
-from transforms.api import transform, Input, Output
+from transforms.api import transform, Input, Output, incremental
 from palantir_models.transforms import OpenAiGptChatLanguageModelInput
 from palantir_models.models import OpenAiGptChatLanguageModel
 from language_model_service_api.languagemodelservice_api_completion_v3 import GptChatCompletionRequest
@@ -46,16 +46,27 @@ _LLM_TRANSLATE_COLS = [
     "repair_furthur_information",
 ]
 
-_SYSTEM_PROMPT = (
-    "You are a translator. Translate the following text into English. "
-    "If the text is not a complete sentence, convert it into a proper English sentence. "
-    "Return only the translated text without any explanation."
-)
+_SYSTEM_PROMPT = """\
+You are an expert translator specializing in automotive warranty claims and vehicle repair documentation.
 
-# Test limit — set to 300 for testing; remove or set to None for full production run
-_TEST_ROW_LIMIT = 300
+TASK:
+Translate the following text into clear, professional English.
+
+RULES:
+1. If the text is already in English, return it with only minimal grammar and spelling corrections.
+2. If the text is in another language (German, Korean, Chinese, Japanese, etc.), translate it accurately into English.
+3. If the text consists of fragments, abbreviations, or keywords rather than complete sentences, \
+rewrite it as a clear, grammatically correct English sentence while preserving the original meaning.
+4. Preserve all technical terms exactly as they appear, including:
+   - Part numbers and part names (e.g., "HV battery module", "BMS", "FAP")
+   - Error/fault codes (e.g., "P0A80", "U1234")
+   - Diagnostic identifiers and system names
+   - Abbreviations commonly used in automotive repair (e.g., "FSA", "VAL", "SZL")
+5. Maintain the factual content — do not add, remove, or interpret information.
+6. Return ONLY the translated/refined text. Do NOT include any commentary, explanation, labels, or metadata."""
 
 
+@incremental()
 @transform(
     output=Output("ri.foundry.main.dataset.b3a8ff86-4d1d-4fef-8412-84a924071fff"),
     source_j1=Input("ri.foundry.main.dataset.0faf420b-80dc-41c8-91d8-251f067aacfa"),
@@ -63,23 +74,24 @@ _TEST_ROW_LIMIT = 300
     model=OpenAiGptChatLanguageModelInput("ri.language-model-service..language-model.gpt-5-4-nano"),
 )
 def compute(ctx, source_j1, source_12v, model: OpenAiGptChatLanguageModel, output):
-    # ── 1. Read both sources as pandas and select columns ──
+    # ── 1. Read rows from both sources ──
+    #   Incremental mode (default): reads only new/added rows since last build
+    #   Non-incremental mode (first run or after snapshot): reads all rows
     j1 = source_j1.dataframe().select(_SELECT_COLS).toPandas()
     v12 = source_12v.dataframe().select(_SELECT_COLS).toPandas()
     df = pd.concat([j1, v12], ignore_index=True)
 
     # ── 2. Filter by supplierNo and map to project name ──
     df = df[df["supplierNo"].isin(["796710", "890460"])].copy()
+    if df.empty:
+        # No relevant new data — skip writing to avoid empty transactions
+        return
     df["supplierNo"] = df["supplierNo"].map({"796710": "J1", "890460": "12V"})
 
     # ── 3. Rename columns ──
     df = df.rename(columns=_RENAME_MAP)
 
-    # ── 4. Limit rows for testing ──
-    if _TEST_ROW_LIMIT is not None:
-        df = df.head(_TEST_ROW_LIMIT)
-
-    # ── 5. LLM translation for specified columns ──
+    # ── 4. LLM translation for specified columns ──
     def translate(text):
         if text is None or str(text).strip() == "":
             return text
@@ -95,6 +107,8 @@ def compute(ctx, source_j1, source_12v, model: OpenAiGptChatLanguageModel, outpu
     for col in _LLM_TRANSLATE_COLS:
         df[col] = df[col].apply(translate)
 
-    # ── 6. Write output ──
+    # ── 5. Write output ──
+    #   Incremental mode: appends new translated rows (modify)
+    #   Non-incremental mode: replaces entire output (replace)
     out_df = ctx.spark_session.createDataFrame(df)
     output.write_dataframe(out_df)
