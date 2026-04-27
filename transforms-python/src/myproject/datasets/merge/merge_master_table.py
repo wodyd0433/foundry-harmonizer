@@ -11,19 +11,14 @@ from ...schemas.master_table import MasterTable
     fca_dataset=Input("ri.foundry.main.dataset.1d37051a-6765-4d4a-b4d3-4b42d6d613a7"),
     jlr_dataset=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Master Table"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.13af73e3-fbc2-4511-ae70-ad988d3fe824"),
-    bmw_dataset=Input("ri.foundry.main.dataset.68d11286-3aad-406d-81ec-dd2480e3da4d"),
+    pag_dataset=Input("ri.foundry.main.dataset.fad7875b-958c-4228-9895-5a6b96c9d8cc")
 )
 def compute(
     output_dataset: LightweightOutput,
     fca_dataset: LightweightInput,
     jlr_dataset: LightweightInput,
     fca_gsw_dataset: LightweightInput,
-    bmw_dataset: LightweightInput,
+    pag_dataset: LightweightInput
 ) -> None:
-    result = pl.concat([
-        fca_dataset.polars(),
-        jlr_dataset.polars(),
-        fca_gsw_dataset.polars(),
-        bmw_dataset.polars(),
-    ]).cast(MasterTable.SCHEMA)
+    result = pl.concat([fca_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars(), pag_dataset.polars()]).cast(MasterTable.SCHEMA)
     output_dataset.write_table(result)

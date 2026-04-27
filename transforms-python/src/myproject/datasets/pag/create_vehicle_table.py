@@ -1,0 +1,42 @@
+"""PAG Vehicle — Build vehicle table from PAG Common Table."""
+import polars as pl
+from transforms.api import Input, Output, transform
+from ...schemas.vehicle import Vehicle
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.1e2cd922-5b0e-4f50-b866-3d5a628313f4",
+        checks=Vehicle.checks(),
+    ),
+    common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
+)
+def compute(output_dataset, common):
+    df = common.polars().select(
+        "vin", "modelYear", "model", "dateOfManufacture", "dateOfSale", "customerDeliveryDate",
+    )
+
+    # 1. Filter null vin
+    df = df.filter(pl.col("vin").is_not_null())
+
+    # 2. Group by vin, take first for all other columns
+    agg = df.group_by("vin").agg(
+        pl.col("modelYear").first(),
+        pl.col("model").first(),
+        pl.col("dateOfManufacture").first(),
+        pl.col("dateOfSale").first(),
+        pl.col("customerDeliveryDate").first(),
+    )
+
+    # 3. Rename and cast to schema
+    result = agg.select(
+        pl.col("vin"),
+        pl.col("modelYear").alias("model_year"),
+        pl.col("model"),
+        pl.col("dateOfManufacture").str.to_date("%Y-%m-%d", strict=False).alias("assembly_date"),
+        pl.col("dateOfSale").str.to_date("%Y-%m-%d", strict=False).alias("warranty_start_date"),
+        pl.col("dateOfSale").str.to_date("%Y-%m-%d", strict=False).alias("sold_date"),
+        pl.col("customerDeliveryDate").str.to_date("%Y-%m-%d", strict=False).alias("customer_delivery_date"),
+    )
+
+    output_dataset.write_table(result)

@@ -11,7 +11,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     ford_dataset=Input("ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4"),
     jlr_dataset=Input("ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"),
-    bmw_dataset=Input("ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5"),
+    pag_dataset=Input("ri.foundry.main.dataset.7292073b-61db-47c8-bdac-41c2e9af1ece"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -19,13 +19,7 @@ def compute(
     ford_dataset: LightweightInput,
     jlr_dataset: LightweightInput,
     fca_gsw_dataset: LightweightInput,
-    bmw_dataset: LightweightInput,
+    pag_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([
-        fca_dataset.polars(),
-        ford_dataset.polars(),
-        jlr_dataset.polars(),
-        fca_gsw_dataset.polars(),
-        bmw_dataset.polars(),
-    ]).cast(WarrantyClaim.SCHEMA)
+    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars(), pag_dataset.polars()]).cast(WarrantyClaim.SCHEMA)
     output_dataset.write_table(result)
