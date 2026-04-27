@@ -135,7 +135,7 @@ def compute(output, common, mob_j1, mob_12v):
     result = cm.select(
         "claim_extra_item_pk", "claim_pk", "vin",
         pl.lit(Customer.PAG).alias("customer_id"),
-        pl.lit(None).cast(pl.Utf8).alias("extra_code"),
+        pl.lit("extra").alias("extra_code"),
         "extra_description", "extra_cost",
         "currency_code", "exchange_rate_to_usd", "extra_cost_usd",
         "paid_date", "technical_factor", "extra_cost_tf", "extra_cost_usd_tf", "project",
