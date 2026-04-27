@@ -1,0 +1,28 @@
+import polars as pl
+from transforms.api import Check
+from transforms import expectations as E
+
+
+class DtcCode:
+    SCHEMA = pl.Schema(
+        {
+            "code": pl.Utf8,
+            "description": pl.Utf8,
+            "ecu": pl.Utf8,
+            "failure_type": pl.Utf8,
+        }
+    )
+
+    (
+        code,
+        description,
+        ecu,
+        failure_type,
+    ) = SCHEMA.names()
+
+    @staticmethod
+    def checks() -> list[Check]:
+        return [
+            Check(E.primary_key(DtcCode.code), "Primary key", on_error="FAIL"),
+            Check(E.schema().equals(DtcCode.SCHEMA), "Schema", on_error="FAIL"),
+        ]
