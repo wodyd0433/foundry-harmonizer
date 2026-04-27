@@ -129,6 +129,12 @@ def compute(output, common, dealer, doc_j1, doc_12v):
     agg = agg.with_columns([pl.col(c).round(4) for c in _R4])
     agg = agg.with_columns(pl.col("exchange_rate_to_usd").round(10))
 
+    # Strip null elements from array columns (Ontology indexing rejects them)
+    agg = agg.with_columns(
+        pl.col("serial_number").list.eval(pl.element().drop_nulls()),
+        pl.col("dtc").list.eval(pl.element().drop_nulls()),
+    )
+
     # ── 6. Final select ──
     result = agg.select(
         "claim_pk", "claim_id", "vin",
@@ -142,7 +148,8 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         "labor_cost_usd", "part_cost_usd", "extra_cost_usd", "total_cost_usd",
         "labor_cost_tf", "part_cost_tf", "extra_cost_tf", "total_cost_tf",
         "labor_cost_usd_tf", "part_cost_usd_tf", "extra_cost_usd_tf", "total_cost_usd_tf",
-        "serial_number", "dtc", "voc", "city", "state",
+        "serial_number", "dtc",
+        "voc", "city", "state",
     ).sort("claim_pk")
 
     output.write_table(result)
