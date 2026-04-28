@@ -6,7 +6,8 @@ from transforms import expectations as E
 class DtcCode:
     SCHEMA = pl.Schema(
         {
-            "code": pl.Utf8,
+            "code_short": pl.Utf8,
+            "code_long": pl.Utf8,
             "description": pl.Utf8,
             "ecu": pl.Utf8,
             "failure_type": pl.Utf8,
@@ -14,7 +15,8 @@ class DtcCode:
     )
 
     (
-        code,
+        code_short,
+        code_long,
         description,
         ecu,
         failure_type,
@@ -23,6 +25,6 @@ class DtcCode:
     @staticmethod
     def checks() -> list[Check]:
         return [
-            Check(E.primary_key(DtcCode.code), "Primary key", on_error="FAIL"),
+            Check(E.primary_key(DtcCode.code_short), "Primary key", on_error="FAIL"),
             Check(E.schema().equals(DtcCode.SCHEMA), "Schema", on_error="FAIL"),
         ]

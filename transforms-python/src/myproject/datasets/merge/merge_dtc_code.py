@@ -17,6 +17,6 @@ def compute(ford_dtc, pag_dtc, output):
     pag = pag_dtc.polars(lazy=True).select(DtcCode.SCHEMA.names())
 
     # Union and deduplicate — Ford takes priority on conflicts
-    result = pl.concat([ford, pag]).unique(subset=[DtcCode.code], keep="first")
+    result = pl.concat([ford, pag]).unique(subset=[DtcCode.code_short], keep="first")
 
     output.write_table(result)

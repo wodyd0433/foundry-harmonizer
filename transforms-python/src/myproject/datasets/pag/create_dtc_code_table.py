@@ -17,16 +17,17 @@ def compute(pag_fault_codes, output):
     result = (
         pag_fault_codes.polars(lazy=True)
         .select(
-            pl.col("troubleCode").alias(DtcCode.code),
+            pl.col("troubleCode").alias(DtcCode.code_short),
             pl.col("description").alias(DtcCode.description),
             pl.col("ecu").alias(DtcCode.ecu),
         )
-        .filter(pl.col(DtcCode.code).is_not_null())
-        .unique(subset=[DtcCode.code])
+        .filter(pl.col(DtcCode.code_short).is_not_null())
+        .unique(subset=[DtcCode.code_short])
     )
 
     # 2. Add columns not available in PAG data
     result = result.with_columns(
+        pl.lit(None, dtype=pl.Utf8).alias(DtcCode.code_long),
         pl.lit(None, dtype=pl.Utf8).alias(DtcCode.failure_type),
     )
 
