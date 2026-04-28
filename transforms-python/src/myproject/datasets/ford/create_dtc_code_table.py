@@ -31,7 +31,10 @@ def compute(all_dtc_ford, dtc_mapping_ref, output):
         dtc_mapping_ref.polars(lazy=True)
         .select(
             pl.col("DTC").alias(DtcCode.code_short),
-            pl.col("Full_DTC").str.replace(":", "-").alias(DtcCode.code_long),
+            pl.when(pl.col("Full_DTC").str.replace(":", "-").str.ends_with("-"))
+            .then(None)
+            .otherwise(pl.col("Full_DTC").str.replace(":", "-"))
+            .alias(DtcCode.code_long),
             pl.col("ECU_Acronym").alias(DtcCode.ecu),
             pl.col("Failure_Type").alias(DtcCode.failure_type),
         )
