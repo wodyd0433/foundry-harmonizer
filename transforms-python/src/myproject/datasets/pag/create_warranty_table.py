@@ -3,6 +3,7 @@ import polars as pl
 from transforms.api import transform, Input, Output
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
+from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
 
 
 @transform.using(
@@ -27,7 +28,7 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         pl.col("currency").first().alias("currency_code"),
         pl.col("exchange_rate_to_usd").first(),
         pl.col("mileage").first(),
-        pl.col("mileageType").first().alias("mileage_type"),
+        pl.col("mileageType").first().replace(MILEAGE_TYPE_MAP).fill_null(DEFAULT_MILEAGE_TYPE).alias("mileage_type"),
         pl.col("dealId").first(),
         pl.col("service_date").first().alias("invoice_date"),
         pl.col("transaction_number").first().alias("invoice_id"),

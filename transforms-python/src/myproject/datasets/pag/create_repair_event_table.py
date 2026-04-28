@@ -4,6 +4,7 @@ from transforms.api import transform, Input, Output
 
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
+from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
 
 _AGG_EXPRS = [
     pl.col("repair_date").first(),
@@ -13,7 +14,7 @@ _AGG_EXPRS = [
     pl.col("currency").first().alias("currency_code"),
     pl.col("exchange_rate_to_usd").first(),
     pl.col("mileage").first(),
-    pl.col("mileageType").first().alias("mileage_type"),
+    pl.col("mileageType").first().replace(MILEAGE_TYPE_MAP).fill_null(DEFAULT_MILEAGE_TYPE).alias("mileage_type"),
     pl.col("vehicleAcceptanceDate").first().alias("received_date"),
     pl.col("service_date").max().alias("latest_invoice_date"),
     pl.col("wage_origin").sum().alias("labor_cost"),
@@ -58,7 +59,7 @@ def compute(output_dataset, common):
         pl.col("currency").first().alias("currency_code"),
         pl.col("exchange_rate_to_usd").first(),
         pl.col("mileage").first(),
-        pl.col("mileageType").first().alias("mileage_type"),
+        pl.col("mileageType").first().replace(MILEAGE_TYPE_MAP).fill_null(DEFAULT_MILEAGE_TYPE).alias("mileage_type"),
         pl.col("vehicleAcceptanceDate").first().alias("received_date"),
         pl.col("service_date").max().alias("latest_invoice_date"),
         pl.col("wage_origin").sum().alias("labor_cost"),

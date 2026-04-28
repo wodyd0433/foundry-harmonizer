@@ -9,4 +9,8 @@ MILEAGE_TYPE_MAP: dict[str, str] = {
     "M": "mile",
     "K": "kilometer",
     "km": "kilometer",
+    "mls": "mile",
 }
+
+# Default mileage type when the source value is null.
+DEFAULT_MILEAGE_TYPE: str = "kilometer"

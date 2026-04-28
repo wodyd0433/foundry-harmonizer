@@ -33,6 +33,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 from ...schemas.master_table import MasterTable
+from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
 
 
 @transform.using(
@@ -65,7 +66,7 @@ def compute(
         pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),
         pl.col("customer_id").alias(MasterTable.customer_id),
         pl.col("mileage").alias(MasterTable.mileage),
-        pl.col("mileageType").alias(MasterTable.mileage_type),
+        pl.col("mileageType").replace(MILEAGE_TYPE_MAP).fill_null(DEFAULT_MILEAGE_TYPE).alias(MasterTable.mileage_type),
         pl.col("repairStartDate")
         .str.to_date("%Y-%m-%d", strict=False)
         .alias(MasterTable.repair_date),
