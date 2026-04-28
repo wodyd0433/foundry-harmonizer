@@ -2,11 +2,11 @@
 
 Optimisations applied:
 - Null / empty-string values are skipped before calling the LLM (reduces API calls by ~46%).
-- ThreadPoolExecutor is used for concurrent LLM API calls (I/O-bound parallelism).
+- ThreadPoolExecutor provides true concurrent LLM API calls (no lock — HTTP calls are I/O-bound).
 - Chunk-based processing keeps the Spark session alive during long-running LLM calls.
-- Thread-safe model access via threading.Lock.
+- Retry with backoff for transient errors; content-policy violations are gracefully skipped.
 """
-import threading
+import time
 import pandas as pd
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from transforms.api import transform, Input, Output, incremental
@@ -77,8 +77,10 @@ rewrite it as a clear, grammatically correct English sentence while preserving t
 6. Return ONLY the translated/refined text. Do NOT include any commentary, explanation, labels, or metadata."""
 
 # ── Tuning knobs ──
-_MAX_WORKERS = 10          # Concurrent LLM threads (conservative to avoid connection issues)
+_MAX_WORKERS = 10          # Concurrent LLM threads (true parallelism — no lock)
 _CHUNK_SIZE = 5000         # Rows per chunk — Spark heartbeat is refreshed between chunks
+_MAX_RETRIES = 3           # Retry count for transient errors (timeout, rate limit)
+_RETRY_BACKOFF = 2.0       # Exponential backoff base (seconds)
 
 
 def _needs_translation(text) -> bool:
@@ -86,8 +88,8 @@ def _needs_translation(text) -> bool:
     return text is not None and str(text).strip() != ""
 
 
-def _translate_column(series, model, model_lock, col_name):
-    """Translate a single pandas Series using the LLM with thread-pool parallelism."""
+def _translate_column(series, model, col_name):
+    """Translate a single pandas Series using the LLM with thread-pool parallelism (no lock)."""
     mask = series.apply(_needs_translation)
     texts_to_translate = series[mask]
     n_total = len(series)
@@ -99,15 +101,32 @@ def _translate_column(series, model, model_lock, col_name):
         return series
 
     def translate_single(text):
-        request = GptChatCompletionRequest(
-            [
-                ChatMessage(ChatMessageRole.SYSTEM, _SYSTEM_PROMPT),
-                ChatMessage(ChatMessageRole.USER, str(text)),
-            ]
-        )
-        with model_lock:
-            resp = model.create_chat_completion(request)
-        return resp.choices[0].message.content
+        """Call the LLM with retry logic for transient errors."""
+        for attempt in range(_MAX_RETRIES):
+            try:
+                request = GptChatCompletionRequest(
+                    [
+                        ChatMessage(ChatMessageRole.SYSTEM, _SYSTEM_PROMPT),
+                        ChatMessage(ChatMessageRole.USER, str(text)),
+                    ]
+                )
+                resp = model.create_chat_completion(request)
+                return resp.choices[0].message.content
+            except Exception as e:
+                err_str = str(e)
+                # Content policy violation — skip permanently (no retry)
+                if "invalid_prompt" in err_str or "usage policy" in err_str:
+                    log.warning("Content policy violation, keeping original text: %.80s...", text)
+                    return str(text)
+                # Transient error — retry with backoff
+                if attempt < _MAX_RETRIES - 1:
+                    wait = _RETRY_BACKOFF ** (attempt + 1)
+                    log.warning("Retry %d/%d for transient error: %s (wait %.1fs)",
+                                attempt + 1, _MAX_RETRIES, type(e).__name__, wait)
+                    time.sleep(wait)
+                else:
+                    log.error("All retries exhausted for text: %.80s... Error: %s", text, e)
+                    return str(text)  # Keep original on final failure
 
     result_series = series.copy()
     results = {}
@@ -121,8 +140,8 @@ def _translate_column(series, model, model_lock, col_name):
             try:
                 results[idx] = future.result()
             except Exception as e:
-                log.warning("Translation failed for row %s in column [%s]: %s", idx, col_name, e)
-                results[idx] = series[idx]  # Keep original on failure
+                log.warning("Unexpected error for row %s in column [%s]: %s", idx, col_name, e)
+                results[idx] = series[idx]
 
             if (i + 1) % 500 == 0:
                 log.info("Column [%s]: %d / %d translations completed", col_name, i + 1, len(texts_to_translate))
@@ -160,9 +179,7 @@ def compute(ctx, source_j1, source_12v, model: OpenAiGptChatLanguageModel, outpu
     # ── 3. Rename columns ──
     df = df.rename(columns=_RENAME_MAP)
 
-    # ── 4. Chunk-based LLM translation ──
-    #   Process in chunks to keep Spark session alive via periodic dummy operations.
-    model_lock = threading.Lock()
+    # ── 4. Chunk-based LLM translation (no lock — true parallelism) ──
     chunks = [df.iloc[i:i + _CHUNK_SIZE] for i in range(0, len(df), _CHUNK_SIZE)]
     translated_chunks = []
 
@@ -171,7 +188,7 @@ def compute(ctx, source_j1, source_12v, model: OpenAiGptChatLanguageModel, outpu
         chunk = chunk.copy()
 
         for col in _LLM_TRANSLATE_COLS:
-            chunk[col] = _translate_column(chunk[col], model, model_lock, col)
+            chunk[col] = _translate_column(chunk[col], model, col)
 
         translated_chunks.append(chunk)
 
