@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.claim_extra_item import ClaimExtraItem
 from ...schemas.customer import Customer
-from .utils import generate_claim_pk
+from .utils import generate_claim_pk, build_project_lookup, override_project
 
 
 @transform.using(
@@ -12,14 +12,21 @@ from .utils import generate_claim_pk
     lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
     lop_details=Input("ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"),
     lop_cost_recovery=Input("ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"),
+    case_project_map=Input("ri.foundry.main.dataset.1b4147c0-0532-4c06-ad53-eae752da61b0"),
+    manual_excel_map=Input("ri.foundry.main.dataset.79a3fdac-09fd-42e9-83b0-2df1c149bbc8"),
 )
 def compute(
     output_dataset: LightweightOutput,
     lop_expense: LightweightInput,
     lop_details: LightweightInput,
     lop_cost_recovery: LightweightInput,
+    case_project_map: LightweightInput,
+    manual_excel_map: LightweightInput,
 ):
+    project_lookup = build_project_lookup(case_project_map.polars(), manual_excel_map.polars())
+
     lop_df = lop_expense.polars().filter(pl.col("LOP__Hours_") == 0)  # Extra Items have zero lop hours
+    lop_df = override_project(lop_df, project_lookup)
     lop_ref = lop_details.polars()
 
     # -----------------------------------------------------------

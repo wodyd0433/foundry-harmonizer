@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
-from .utils import generate_claim_pk
+from .utils import generate_claim_pk, build_project_lookup, override_project
 
 
 @transform.using(
@@ -13,14 +13,21 @@ from .utils import generate_claim_pk
     part_expense=Input("ri.foundry.main.dataset.42169e22-b502-40e3-ac93-472f1f6e8247"),
     gcs_parts=Input("ri.foundry.main.dataset.5785e754-eea8-44ce-bbab-cd8b1b775200"),
     lop_cost_recovery=Input("ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"),
+    case_project_map=Input("ri.foundry.main.dataset.1b4147c0-0532-4c06-ad53-eae752da61b0"),
+    manual_excel_map=Input("ri.foundry.main.dataset.79a3fdac-09fd-42e9-83b0-2df1c149bbc8"),
 )
 def compute(
     output_dataset: LightweightOutput,
     part_expense: LightweightInput,
     gcs_parts: LightweightInput,
     lop_cost_recovery: LightweightInput,
+    case_project_map: LightweightInput,
+    manual_excel_map: LightweightInput,
 ):
+    project_lookup = build_project_lookup(case_project_map.polars(), manual_excel_map.polars())
+
     part_df = part_expense.polars()
+    part_df = override_project(part_df, project_lookup)
 
     # Build a deduplicated part_number -> description lookup from GCS parts
     parts_lookup = (

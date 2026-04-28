@@ -5,6 +5,38 @@ from ...schemas.warranty_claim import WarrantyClaim
 COUNTRY_MAP = {"USA": "UNITED STATES", "undefined": None, "null": None, "": None}
 
 
+def build_project_lookup(
+    case_project_map: pl.DataFrame,
+    manual_excel_map: pl.DataFrame,
+) -> pl.DataFrame:
+    """Build a unified case_number → project lookup from both authoritative sources.
+
+    This allows the harmonization layer to always use the latest project mapping
+    without requiring a full reprocess of the upstream incremental parse_swrs_excel
+    transform.
+    """
+    swrs_projects = case_project_map.select(
+        pl.col("case_number"),
+        pl.col("project").alias("_authoritative_project"),
+    )
+    manual_projects = manual_excel_map.select(
+        pl.col("manual_SWRS_code").alias("case_number"),
+        pl.col("project").alias("_authoritative_project"),
+    )
+    return pl.concat([swrs_projects, manual_projects]).unique(subset=["case_number"])
+
+
+def override_project(df: pl.DataFrame, project_lookup: pl.DataFrame, project_col: str = "project") -> pl.DataFrame:
+    """Override the project column using the authoritative project lookup."""
+    return (
+        df.join(project_lookup, on="case_number", how="left")
+        .with_columns(
+            pl.coalesce(pl.col("_authoritative_project"), pl.col(project_col)).alias(project_col),
+        )
+        .drop("_authoritative_project")
+    )
+
+
 def generate_claim_pk(customer_id_col: str, vin_col: str, claim_col: str) -> pl.Expr:
     return pl.col(customer_id_col) + pl.lit("-") + pl.col(vin_col) + pl.lit("-") + pl.col(claim_col)
 

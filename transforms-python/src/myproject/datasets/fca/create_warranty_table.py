@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from .utils import generate_claim_pk, assign_repair_event_groups, COUNTRY_MAP
+from .utils import generate_claim_pk, assign_repair_event_groups, COUNTRY_MAP, build_project_lookup, override_project
 from ..shared import MILEAGE_TYPE_MAP
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
@@ -21,6 +21,8 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
     fca_claim_extra_items=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
     vsr_data=Input("ri.foundry.main.dataset.024c0d2c-38e5-40f3-a52a-993a0fea904e"),
     dealer_info=Input("ri.foundry.main.dataset.8ab81743-fa02-4c8b-a199-6cdcee0be78f"),
+    case_project_map=Input("ri.foundry.main.dataset.1b4147c0-0532-4c06-ad53-eae752da61b0"),
+    manual_excel_map=Input("ri.foundry.main.dataset.79a3fdac-09fd-42e9-83b0-2df1c149bbc8"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -31,9 +33,14 @@ def compute(
     fca_claim_extra_items: LightweightInput,
     vsr_data: LightweightInput,
     dealer_info: LightweightInput,
+    case_project_map: LightweightInput,
+    manual_excel_map: LightweightInput,
 ):
+    project_lookup = build_project_lookup(case_project_map.polars(), manual_excel_map.polars())
+
     vin_df = vin_details.polars()
     lop_df = lop_expense.polars()
+    lop_df = override_project(lop_df, project_lookup)
     vsr_df = vsr_data.polars().filter(pl.col("publication_date").is_not_null())
 
     # -----------------------------------------------------------
