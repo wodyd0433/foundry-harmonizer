@@ -257,7 +257,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         fc_j1.polars().select("fapId", "ecu", "value", "description"),
         fc_12v.polars().select("fapId", "ecu", "value", "description"),
     ], how="vertical_relaxed").filter(
-        (pl.col("ecu") == "BATTERIEMANAGER_HV") & pl.col("description").str.contains("CMC")
+        (pl.col("ecu") == "BATTERIEMANAGER_HV") & (pl.col("description").str.contains("CMC") | pl.col("description").str.contains("Volt_Cell_Difference"))
     )
 
     # Join VA + FC on fapId, then carry vin/claimNo/dbn from VA
