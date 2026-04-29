@@ -1,54 +1,58 @@
 """PAG Vehicle Repair History — Unpivot translated job documentation into per-report rows."""
-from pyspark.sql import functions as F
-from transforms.api import transform_df, Input, Output
+import polars as pl
+from transforms.api import transform, Input, Output, LightweightInput, LightweightOutput
+from ...schemas.vehicle_repair_history import VehicleRepairHistory
 
 
-@transform_df(
-    Output("ri.foundry.main.dataset.80be7b92-969d-47f9-ae83-bbe07d4eb5b4"),
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.80be7b92-969d-47f9-ae83-bbe07d4eb5b4",
+        checks=VehicleRepairHistory.checks(),
+    ),
     source_df=Input("ri.foundry.main.dataset.b3a8ff86-4d1d-4fef-8412-84a924071fff"),
 )
-def compute(source_df):
+def compute(output_dataset: LightweightOutput, source_df: LightweightInput) -> None:
+    df = source_df.polars()
+
     # ── 1. Unpivot: explode each row into up to 3 report rows ──
-    unpivoted = source_df.select(
-        "vin",
-        "debit_note_number",
-        "customerStatementId",
-        "repair_date",
-        F.explode(
-            F.array(
-                F.struct(
-                    F.lit("complaint").alias("report_id"),
-                    F.col("complaint_furthur_information").alias("comment"),
-                ),
-                F.struct(
-                    F.lit("cause").alias("report_id"),
-                    F.col("cause_furthur_information").alias("comment"),
-                ),
-                F.struct(
-                    F.lit("repair").alias("report_id"),
-                    F.col("repair_furthur_information").alias("comment"),
-                ),
-            )
-        ).alias("report"),
-    )
+    report_types = [
+        ("complaint", "complaint_furthur_information"),
+        ("cause", "cause_furthur_information"),
+        ("repair", "repair_furthur_information"),
+    ]
+
+    frames = []
+    for report_id, comment_col in report_types:
+        part = df.select(
+            "vin",
+            "debit_note_number",
+            "customerStatementId",
+            "repair_date",
+            pl.lit(report_id).alias("report_id"),
+            pl.col(comment_col).alias("comment"),
+        ).filter(pl.col("comment").is_not_null())
+        frames.append(part)
+
+    unpivoted = pl.concat(frames)
 
     # ── 2. Select final columns and build PK ──
     result = unpivoted.select(
-        F.concat_ws(
-            "-",
-            F.lit("PAG"),
-            F.col("vin"),
-            F.concat_ws("_", F.col("debit_note_number"), F.col("customerStatementId")),
-            F.col("report.report_id"),
-        ).alias("vehicle_repair_history_pk"),
-        F.col("vin"),
-        F.col("report.report_id").alias("report_id"),
-        F.lit(None).cast("string").alias("mileage"),
-        F.col("repair_date").alias("date"),
-        F.col("report.comment").alias("comment"),
+        (
+            pl.lit("PAG")
+            + pl.lit("-")
+            + pl.col("vin")
+            + pl.lit("-")
+            + pl.col("debit_note_number")
+            + pl.lit("_")
+            + pl.col("customerStatementId")
+            + pl.lit("-")
+            + pl.col("report_id")
+        ).alias(VehicleRepairHistory.vehicle_repair_history_pk),
+        pl.col("vin").alias(VehicleRepairHistory.vin),
+        pl.col("report_id").alias(VehicleRepairHistory.report_id),
+        pl.lit(None).cast(pl.Int64).alias(VehicleRepairHistory.mileage),
+        pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(VehicleRepairHistory.date),
+        pl.col("comment").alias(VehicleRepairHistory.comment),
     )
 
-    # ── 3. Exclude rows where comment is null ──
-    result = result.filter(F.col("comment").isNotNull())
-
-    return result
+    output_dataset.write_table(result)
