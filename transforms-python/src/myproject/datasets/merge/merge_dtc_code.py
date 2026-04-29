@@ -5,6 +5,7 @@ from myproject.schemas.dtc_code import DtcCode
 
 
 @transform.using(
+    fca_dtc=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/FCA/RU DT WS/Harmonized/FCA DTC Code"),
     ford_dtc=Input("ri.foundry.main.dataset.8f6d91cd-480d-40a7-a79c-e9abe1d412e1"),
     pag_dtc=Input("ri.foundry.main.dataset.0f99d6f2-9959-49f5-8f05-bf3310d014b0"),
     output=Output(
@@ -12,11 +13,12 @@ from myproject.schemas.dtc_code import DtcCode
         checks=DtcCode.checks(),
     ),
 )
-def compute(ford_dtc, pag_dtc, output):
+def compute(fca_dtc, ford_dtc, pag_dtc, output):
+    fca = fca_dtc.polars(lazy=True).select(DtcCode.SCHEMA.names())
     ford = ford_dtc.polars(lazy=True).select(DtcCode.SCHEMA.names())
     pag = pag_dtc.polars(lazy=True).select(DtcCode.SCHEMA.names())
 
-    # Union and deduplicate — Ford takes priority on conflicts
-    result = pl.concat([ford, pag]).unique(subset=[DtcCode.code_short], keep="first")
+    # Union and deduplicate — FCA first (highest priority), Ford and PAG fill gaps
+    result = pl.concat([fca, ford, pag]).unique(subset=[DtcCode.code_short], keep="first")
 
     output.write_table(result)
