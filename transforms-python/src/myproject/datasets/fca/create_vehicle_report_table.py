@@ -8,7 +8,7 @@ from ...schemas.vehicle_report import VehicleReport
         "ri.foundry.main.dataset.5bb980da-1a49-415d-8225-1a1c5c72546c",
         checks=VehicleReport.checks(),
     ),
-    vsr_data=Input("ri.foundry.main.dataset.024c0d2c-38e5-40f3-a52a-993a0fea904e"),
+    vsr_data=Input("ri.foundry.main.dataset.398aff97-e44c-4437-a401-77f9cafb01e8"),
     warranty_claims=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
 )
 def compute(
