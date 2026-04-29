@@ -11,5 +11,9 @@ from ...schemas.vehicle_repair_history import VehicleRepairHistory
     pag_dataset=Input("ri.foundry.main.dataset.80be7b92-969d-47f9-ae83-bbe07d4eb5b4"),
 )
 def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput, pag_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars(), pag_dataset.polars()])
+    schema_cols = VehicleRepairHistory.SCHEMA.names()
+    result = pl.concat([
+        fca_dataset.polars().select(schema_cols),
+        pag_dataset.polars().select(schema_cols),
+    ])
     output_dataset.write_table(result)
