@@ -11,6 +11,7 @@ from ...schemas.claim_extra_item import ClaimExtraItem
     jlr_dataset=Input("ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"),
     pag_dataset=Input("ri.foundry.main.dataset.3dc458c2-a999-4d24-a9f1-d8193a88253c"),
+    bmw_dataset=Input("ri.foundry.main.dataset.84b04b6c-29fe-4c1b-a313-736ffada1437"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -18,6 +19,15 @@ def compute(
     jlr_dataset: LightweightInput,
     fca_gsw_dataset: LightweightInput,
     pag_dataset: LightweightInput,
+    bmw_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([fca_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars(), pag_dataset.polars()]).cast(ClaimExtraItem.SCHEMA)
+    result = pl.concat(
+        [
+            fca_dataset.polars(),
+            jlr_dataset.polars(),
+            fca_gsw_dataset.polars(),
+            pag_dataset.polars(),
+            bmw_dataset.polars(),
+        ]
+    ).cast(ClaimExtraItem.SCHEMA)
     output_dataset.write_table(result)

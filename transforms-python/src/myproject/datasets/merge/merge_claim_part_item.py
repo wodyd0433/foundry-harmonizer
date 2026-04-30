@@ -12,6 +12,7 @@ from ...schemas.claim_part_item import ClaimPartItem
     jlr_dataset=Input("ri.foundry.main.dataset.8ea1bf16-ff8e-4e0e-b023-e3d6419e43b6"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f"),
     pag_dataset=Input("ri.foundry.main.dataset.4a20fa4a-cf32-41d6-b13f-b672b1ff4bd3"),
+    bmw_dataset=Input("ri.foundry.main.dataset.682eee75-e3c7-4c7c-92e4-c7d15b2f237c"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -20,6 +21,16 @@ def compute(
     jlr_dataset: LightweightInput,
     fca_gsw_dataset: LightweightInput,
     pag_dataset: LightweightInput,
+    bmw_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars(), pag_dataset.polars()])
+    result = pl.concat(
+        [
+            fca_dataset.polars(),
+            ford_dataset.polars(),
+            jlr_dataset.polars(),
+            fca_gsw_dataset.polars(),
+            pag_dataset.polars(),
+            bmw_dataset.polars(),
+        ]
+    )
     output_dataset.write_table(result)

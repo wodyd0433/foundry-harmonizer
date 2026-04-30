@@ -7,9 +7,12 @@ from ...schemas.vehicle import Vehicle
     output_dataset=Output("ri.foundry.main.dataset.60126a64-6925-4fd5-a9c5-17d8978054d0", checks=Vehicle.checks()),
     fca_dataset=Input("ri.foundry.main.dataset.71a51075-82a3-45e4-a807-c29ad7fec372"),
     ford_dataset=Input("ri.foundry.main.dataset.54133739-513e-4f37-9743-c532d5c79a8e"),
-    jlr_dataset=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Vehicle"),
+    jlr_dataset=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR Vehicle"
+    ),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb"),
     pag_dataset=Input("ri.foundry.main.dataset.1e2cd922-5b0e-4f50-b866-3d5a628313f4"),
+    bmw_dataset=Input("ri.foundry.main.dataset.423c7400-b7de-4b96-bca8-026810ec38d1"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -18,6 +21,16 @@ def compute(
     jlr_dataset: LightweightInput,
     fca_gsw_dataset: LightweightInput,
     pag_dataset: LightweightInput,
+    bmw_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars(), pag_dataset.polars()])
+    result = pl.concat(
+        [
+            fca_dataset.polars(),
+            ford_dataset.polars(),
+            jlr_dataset.polars(),
+            fca_gsw_dataset.polars(),
+            pag_dataset.polars(),
+            bmw_dataset.polars(),
+        ]
+    )
     output_dataset.write_table(result)

@@ -10,6 +10,7 @@ from ...schemas.repair_event import RepairEvent
     jlr_dataset=Input("ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"),
     pag_dataset=Input("ri.foundry.main.dataset.1ba08e29-6127-4af3-a798-b1285ff4f13c"),
+    bmw_dataset=Input("ri.foundry.main.dataset.490eb375-3f89-41ae-9ece-21e32f6e8b85"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -18,7 +19,18 @@ def compute(
     jlr_dataset: LightweightInput,
     fca_gsw_dataset: LightweightInput,
     pag_dataset: LightweightInput,
+    bmw_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat([fca_dataset.polars(), ford_dataset.polars(), jlr_dataset.polars(), fca_gsw_dataset.polars(), pag_dataset.polars()], how="align")
+    result = pl.concat(
+        [
+            fca_dataset.polars(),
+            ford_dataset.polars(),
+            jlr_dataset.polars(),
+            fca_gsw_dataset.polars(),
+            pag_dataset.polars(),
+            bmw_dataset.polars(),
+        ],
+        how="align",
+    )
     result = result.cast(RepairEvent.SCHEMA)
     output_dataset.write_table(result)

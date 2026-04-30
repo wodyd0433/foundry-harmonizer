@@ -9,7 +9,11 @@ MILEAGE_TYPE_MAP: dict[str, str] = {
     "M": "mile",
     "K": "kilometer",
     "km": "kilometer",
+    "kilometer": "kilometer",  # BMW uses full word
+    "kilometers": "kilometer",  # Handle plural form
     "mls": "mile",
+    "mile": "mile",  # Handle full word
+    "miles": "mile",  # Handle plural form
 }
 
 # Default mileage type when the source value is null.
