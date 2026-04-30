@@ -45,7 +45,7 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         (pl.col("handling_sum") + pl.col("landing_sum")).sum().alias("extra_cost_tf"),
         pl.col("total_sum").sum().alias("total_cost_tf"),
         # serial numbers / dtc from common
-        pl.col("removed_serial").first().alias("serial_number"),
+        pl.col("serial_number").first(),
         pl.col("dtc").first(),
         # city from common table
         pl.col("city").first(),

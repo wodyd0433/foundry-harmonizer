@@ -18,6 +18,54 @@ _CURRENCY_COL_MAP = {
     "PLN": ("PLN_USD", 1.0), "CNY": ("CNY_USD", 1.0), "GBP": ("GBP_USD", 1.0),
 }
 
+# ── Serial Number → Module ID mapping tables ──
+_DAY_MAP = {
+    '1': '01', '2': '02', '3': '03', '4': '04', '5': '05',
+    '6': '06', '7': '07', '8': '08', '9': '09', 'A': '10',
+    'B': '11', 'C': '12', 'D': '13', 'E': '14', 'F': '15',
+    'G': '16', 'H': '17', 'J': '18', 'K': '19', 'L': '20',
+    'M': '21', 'N': '22', 'P': '23', 'R': '24', 'S': '25',
+    'T': '26', 'V': '27', 'W': '28', 'X': '29', 'Y': '30',
+    '0': '31',
+}
+_MONTH_MAP = {
+    '1': '01', '2': '02', '3': '03', '4': '04', '5': '05',
+    '6': '06', '7': '07', '8': '08', '9': '09', 'A': '10',
+    'B': '11', 'C': '12',
+}
+_YEAR_MAP = {
+    '7': '17', '8': '18', '9': '19', 'A': '20', 'B': '21',
+    'C': '22', 'D': '23', 'E': '24', 'F': '25',
+}
+_NM_MAP = {'1': 'PNF', '2': 'PMF'}
+_LINE_MAP = {'4': 'F', '6': 'S', '8': 'E', '9': 'Q', '0': 'R'}
+
+
+def _transform_serial(sn):
+    """Transform a single serial number to module_id format."""
+    if sn is None:
+        return None
+    if not sn.startswith("09"):
+        return sn
+    if len(sn) != 24:
+        return "invalid SerialNo"
+    # Extract characters (1-indexed positions → 0-indexed)
+    day_chr = sn[16]    # 17th
+    month_chr = sn[15]  # 16th
+    year_chr = sn[14]   # 15th
+    nm_chr = sn[18]     # 19th
+    line_chr = sn[17]   # 18th
+    index_val = sn[20:24]  # 21~24th (4-digit)
+    # Map each extracted character
+    day = _DAY_MAP.get(day_chr)
+    month = _MONTH_MAP.get(month_chr)
+    year = _YEAR_MAP.get(year_chr)
+    nm = _NM_MAP.get(nm_chr)
+    line = _LINE_MAP.get(line_chr)
+    if any(v is None for v in [day, month, year, nm, line]):
+        return sn
+    return f"LGC-POL{day}.{month}.{year}{nm}{line}{index_val}"
+
 @transform.using(
     output=Output("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
     nr_j1=Input("ri.foundry.main.dataset.36d0a6c0-0aa0-468a-9216-1e294a00d34d"),
@@ -247,6 +295,14 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
           .alias("removed_serial"),
     )
 
+    # ── 7b. Transform removed_serial → serial_number (module_id) ──
+    combined = combined.with_columns(
+        pl.col("removed_serial").map_elements(
+            lambda lst: [_transform_serial(s) for s in lst] if lst is not None else None,
+            return_dtype=pl.List(pl.Utf8),
+        ).alias("serial_number"),
+    )
+
     # ── 8. Vehicle Analysis + Fault Codes DVAL → ecu, dtc, description, dtc_cnt ──
     va = pl.concat([
         va_j1.polars().select("fapId", "vin", "claimNo", "debit_note_number", "protocolType"),
@@ -333,7 +389,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         "dealId", "country", "region", "dealer_country", "city",
         "mileage", "mileageType", "modelYear", "model",
         "barcode", "part_removed", "part_installed",
-        "removed_serial", "ecu", "dtc", "dtc_description", "voc",
+        "removed_serial", "serial_number", "ecu", "dtc", "dtc_description", "voc",
         "result_parts_cnt", "job_parts_cnt", "dtc_cnt", "removed_serial_cnt",
         "share", "factorOfAcceptance", "technical_factor",
         "wage_sum", "material_sum", "handling_sum", "landing_sum", "total_sum",
