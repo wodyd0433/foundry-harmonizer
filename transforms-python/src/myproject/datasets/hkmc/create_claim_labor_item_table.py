@@ -92,7 +92,7 @@ def compute(
         pl.col("_tf").alias(ClaimLaborItem.technical_factor),
         pl.col(ClaimLaborItem.labor_cost_tf),
         pl.col(ClaimLaborItem.labor_cost_usd_tf),
-        pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.project),
+        pl.col("project").alias(ClaimLaborItem.project),
     )
 
     output_dataset.write_table(result)

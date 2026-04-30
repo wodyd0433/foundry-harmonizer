@@ -130,7 +130,7 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.market),
         pl.col("notification_number").alias(WarrantyClaim.invoice_id),
         pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.project),
+        pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
         pl.col("part_cost").alias(WarrantyClaim.part_cost),
         pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
