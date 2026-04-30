@@ -24,3 +24,4 @@ class Customer:
     AUDI = "AUDI"
     BMW = "BMW"
     JLR = "JLR"
+    HKMC = "HKMC"

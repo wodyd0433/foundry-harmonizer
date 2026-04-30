@@ -1,0 +1,96 @@
+"""HKMC Claim Extra Item harmonization.
+
+Extracts extra-cost line items from HKMC intermediate claims
+to produce the common ClaimExtraItem schema.
+"""
+from transforms.api import transform, Input, Output, LightweightInput, LightweightOutput
+import polars as pl
+
+from ...schemas.customer import Customer
+from ...schemas.claim_extra_item import ClaimExtraItem
+from ..fca.utils import generate_claim_pk
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.f0e98bb6-c496-4d00-b0c0-a1daac8d55df",
+        checks=ClaimExtraItem.checks(),
+    ),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.03e1582a-ca72-4ab6-b362-b9303e25e33c"),
+    exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    hkmc_intermediate: LightweightInput,
+    exchange_rate: LightweightInput,
+):
+    df = hkmc_intermediate.polars()
+    fx = exchange_rate.polars()
+
+    # Filter: only rows with extra_cost > 0
+    df = df.filter(pl.col("extra_cost") > 0)
+
+    # Prepare exchange rate
+    fx = (
+        fx.select(
+            pl.col("date").alias("_fx_date"),
+            (pl.col("KRW_USD_1000") / 1000.0).alias("_fx_rate"),
+        )
+        .sort("_fx_date")
+        .drop_nulls(subset=["_fx_date", "_fx_rate"])
+    )
+
+    # Add customer_id and generate claim_pk
+    df = df.with_columns(
+        pl.lit(Customer.HKMC).alias("customer_id"),
+    )
+    df = df.with_columns(
+        generate_claim_pk("customer_id", "vin", "claim_id").alias(ClaimExtraItem.claim_pk),
+    )
+
+    # Generate claim_extra_item_pk
+    df = df.with_columns(
+        (pl.col(ClaimExtraItem.claim_pk) + pl.lit("-E")).alias(ClaimExtraItem.claim_extra_item_pk),
+    )
+
+    # Technical factor
+    df = df.with_columns(
+        (pl.col("technical_factor") / 100.0).alias("_tf"),
+    )
+
+    # Join exchange rate (asof)
+    df = df.sort("invoice_date")
+    df = df.join_asof(
+        fx,
+        left_on="invoice_date",
+        right_on="_fx_date",
+        strategy="backward",
+    )
+
+    # Compute costs
+    df = df.with_columns(
+        (pl.col("extra_cost") * pl.col("_fx_rate")).alias(ClaimExtraItem.extra_cost_usd),
+        (pl.col("extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_tf),
+        (pl.col("extra_cost") * pl.col("_tf") * pl.col("_fx_rate")).alias(ClaimExtraItem.extra_cost_usd_tf),
+    )
+
+    # Final select
+    result = df.select(
+        pl.col(ClaimExtraItem.claim_extra_item_pk),
+        pl.col(ClaimExtraItem.claim_pk),
+        pl.col("vin").alias(ClaimExtraItem.vin),
+        pl.col("customer_id").alias(ClaimExtraItem.customer_id),
+        pl.lit("OUTSOURCING").cast(pl.Utf8).alias(ClaimExtraItem.extra_code),
+        pl.lit(None).cast(pl.Utf8).alias(ClaimExtraItem.extra_description),
+        pl.col("extra_cost").alias(ClaimExtraItem.extra_cost),
+        pl.col("currency_code").alias(ClaimExtraItem.currency_code),
+        pl.col("_fx_rate").alias(ClaimExtraItem.exchange_rate_to_usd),
+        pl.col(ClaimExtraItem.extra_cost_usd),
+        pl.lit(None).cast(pl.Date).alias(ClaimExtraItem.paid_date),
+        pl.col("_tf").alias(ClaimExtraItem.technical_factor),
+        pl.col(ClaimExtraItem.extra_cost_tf),
+        pl.col(ClaimExtraItem.extra_cost_usd_tf),
+        pl.lit(None).cast(pl.Utf8).alias(ClaimExtraItem.project),
+    )
+
+    output_dataset.write_table(result)

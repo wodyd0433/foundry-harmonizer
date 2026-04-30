@@ -1,0 +1,159 @@
+"""HKMC Warranty Claim harmonization.
+
+Reads the HKMC intermediate warranty claims and exchange-rate reference,
+then produces a dataset conforming to the common WarrantyClaim schema.
+"""
+from transforms.api import transform, Input, Output, LightweightInput, LightweightOutput
+import polars as pl
+
+from ...schemas.customer import Customer
+from ...schemas.warranty_claim import WarrantyClaim
+from ..fca.utils import generate_claim_pk, assign_repair_event_groups
+from ..shared import DEFAULT_MILEAGE_TYPE
+
+REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
+REPAIR_EVENT_MILEAGE_TOLERANCE = 50
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9",
+        checks=WarrantyClaim.checks(),
+    ),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.03e1582a-ca72-4ab6-b362-b9303e25e33c"),
+    exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    hkmc_intermediate: LightweightInput,
+    exchange_rate: LightweightInput,
+):
+    claims = hkmc_intermediate.polars()
+    fx = exchange_rate.polars()
+
+    # ----- 1. Prepare exchange rate lookup (most recent rate on or before invoice_date) -----
+    fx = (
+        fx.select(
+            pl.col("date").alias("_fx_date"),
+            (pl.col("KRW_USD_1000") / 1000.0).alias("_fx_rate"),
+        )
+        .sort("_fx_date")
+        .drop_nulls(subset=["_fx_date", "_fx_rate"])
+    )
+
+    # ----- 2. Build DTC array: combine cause_code, symptom_code, dtc1, dtc2, dtc3 -----
+    dtc_cols = ["cause_code", "symptom_code", "dtc1", "dtc2", "dtc3"]
+    # Create a list by concatenating non-null values
+    claims = claims.with_columns(
+        pl.concat_list([
+            pl.when(pl.col(c).is_not_null() & (pl.col(c) != ""))
+            .then(pl.col(c))
+            .otherwise(pl.lit(None))
+            for c in dtc_cols
+        ]).list.drop_nulls().alias("_dtc_raw"),
+    )
+    # Convert empty lists to null
+    claims = claims.with_columns(
+        pl.when(pl.col("_dtc_raw").list.len() > 0)
+        .then(pl.col("_dtc_raw"))
+        .otherwise(pl.lit(None))
+        .alias(WarrantyClaim.dtc),
+    )
+
+    # ----- 3. Compute TF rate (technical_factor is stored as percentage, e.g. 45 → 0.45) -----
+    claims = claims.with_columns(
+        (pl.col("technical_factor") / 100.0).alias("_tf"),
+    )
+
+    # ----- 4. Assign customer_id, mileage_type -----
+    claims = claims.with_columns(
+        pl.lit(Customer.HKMC).alias(WarrantyClaim.customer_id),
+        pl.lit(DEFAULT_MILEAGE_TYPE).alias(WarrantyClaim.mileage_type),
+    )
+
+    # ----- 5. Assign repair_event_pk (fuzzy grouping by VIN + repair_date + mileage) -----
+    # Temporarily rename columns to match what assign_repair_event_groups expects
+    claims = claims.rename({"vin": WarrantyClaim.vin, "repair_date": WarrantyClaim.repair_date, "mileage": WarrantyClaim.mileage})
+    claims = assign_repair_event_groups(
+        claims,
+        customer_id=Customer.HKMC,
+        date_tolerance_days=REPAIR_EVENT_DATE_TOLERANCE_DAYS,
+        mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
+    )
+
+    # ----- 6. Generate claim_pk -----
+    claims = claims.with_columns(
+        generate_claim_pk(WarrantyClaim.customer_id, WarrantyClaim.vin, "claim_id").alias(WarrantyClaim.claim_pk),
+    )
+
+    # ----- 7. Join exchange rate (asof join: most recent rate on or before invoice_date) -----
+    claims = claims.sort(WarrantyClaim.invoice_date)
+    claims = claims.join_asof(
+        fx,
+        left_on=WarrantyClaim.invoice_date,
+        right_on="_fx_date",
+        strategy="backward",
+    )
+
+    # ----- 8. Compute USD and TF cost columns -----
+    claims = claims.with_columns(
+        # USD costs
+        (pl.col("labor_cost") * pl.col("_fx_rate")).alias(WarrantyClaim.labor_cost_usd),
+        (pl.col("part_cost") * pl.col("_fx_rate")).alias(WarrantyClaim.part_cost_usd),
+        (pl.col("extra_cost") * pl.col("_fx_rate")).alias(WarrantyClaim.extra_cost_usd),
+        (pl.col("total_cost") * pl.col("_fx_rate")).alias(WarrantyClaim.total_cost_usd),
+        # TF costs
+        (pl.col("labor_cost") * pl.col("_tf")).alias(WarrantyClaim.labor_cost_tf),
+        (pl.col("part_cost") * pl.col("_tf")).alias(WarrantyClaim.part_cost_tf),
+        (pl.col("extra_cost") * pl.col("_tf")).alias(WarrantyClaim.extra_cost_tf),
+        (pl.col("total_cost") * pl.col("_tf")).alias(WarrantyClaim.total_cost_tf),
+        # USD TF costs
+        (pl.col("labor_cost") * pl.col("_tf") * pl.col("_fx_rate")).alias(WarrantyClaim.labor_cost_usd_tf),
+        (pl.col("part_cost") * pl.col("_tf") * pl.col("_fx_rate")).alias(WarrantyClaim.part_cost_usd_tf),
+        (pl.col("extra_cost") * pl.col("_tf") * pl.col("_fx_rate")).alias(WarrantyClaim.extra_cost_usd_tf),
+        (pl.col("total_cost") * pl.col("_tf") * pl.col("_fx_rate")).alias(WarrantyClaim.total_cost_usd_tf),
+    )
+
+    # ----- 9. Final select matching WarrantyClaim.SCHEMA -----
+    result = claims.select(
+        pl.col(WarrantyClaim.claim_pk),
+        pl.col("claim_id").alias(WarrantyClaim.claim_id),
+        pl.col(WarrantyClaim.vin),
+        pl.col(WarrantyClaim.customer_id),
+        pl.col(WarrantyClaim.repair_event_pk),
+        pl.col(WarrantyClaim.mileage),
+        pl.col(WarrantyClaim.mileage_type),
+        pl.col(WarrantyClaim.repair_date),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.country),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.market),
+        pl.col("notification_number").alias(WarrantyClaim.invoice_id),
+        pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.project),
+        pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
+        pl.col("part_cost").alias(WarrantyClaim.part_cost),
+        pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
+        pl.col("total_cost").alias(WarrantyClaim.total_cost),
+        pl.col("currency_code").alias(WarrantyClaim.currency_code),
+        pl.col("_fx_rate").alias(WarrantyClaim.exchange_rate_to_usd),
+        pl.col(WarrantyClaim.labor_cost_usd),
+        pl.col(WarrantyClaim.part_cost_usd),
+        pl.col(WarrantyClaim.extra_cost_usd),
+        pl.col(WarrantyClaim.total_cost_usd),
+        pl.col(WarrantyClaim.labor_cost_tf),
+        pl.col(WarrantyClaim.part_cost_tf),
+        pl.col(WarrantyClaim.extra_cost_tf),
+        pl.col(WarrantyClaim.total_cost_tf),
+        pl.col(WarrantyClaim.labor_cost_usd_tf),
+        pl.col(WarrantyClaim.part_cost_usd_tf),
+        pl.col(WarrantyClaim.extra_cost_usd_tf),
+        pl.col(WarrantyClaim.total_cost_usd_tf),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
+        pl.col(WarrantyClaim.dtc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+    )
+
+    output_dataset.write_table(result)
