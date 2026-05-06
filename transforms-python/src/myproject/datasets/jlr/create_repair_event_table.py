@@ -22,23 +22,42 @@ def compute(
     sm_df = sm_enriched.polars()
 
     # -----------------------------------------------------------
-    # 1. Quarterly claims — normalise columns
+    # 1. Quarterly claims — v1.0: 클레임별 사전 집계 후 정규화
+    #    이유: QTR enriched가 전체 부품 행 포함(필터 제거)으로 변경되어
+    #    Claim_ID당 여러 행이 존재. Labor_Cost/Total은 클레임 공통값이므로
+    #    먼저 Claim_ID로 group_by하여 1행으로 줄인 후 Repair Event 집계에 사용.
     # -----------------------------------------------------------
-    qtr_claims = qtr_df.select(
-        pl.col("VIN").alias("vin"),
-        pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
-        pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
-        pl.col("mileage_type"),
-        pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
-        pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
-        pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
-        pl.lit(Customer.JLR).alias("customer_id"),
-        pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
-        pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
-        (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
-        (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
-        (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
+    qtr_claims = (
+        qtr_df
+        .group_by("Claim_ID")
+        .agg(
+            pl.first("VIN"),
+            pl.first("repair_date"),
+            pl.first("mileage"),
+            pl.first("mileage_type"),
+            pl.first("Labor_Cost"),                                         # 클레임 공통값
+            pl.col("Part_Cost").cast(pl.Float64, strict=False).sum(),      # 부품별 합산
+            pl.first("Total"),                  # 클레임 총액 (공통값)
+            pl.first("technical_factor"),
+            pl.first("vehicle_name"),
+            pl.first("invoice_date"),
+        )
+        .select(
+            pl.col("VIN").alias("vin"),
+            pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
+            pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
+            pl.col("mileage_type"),
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
+            pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
+            pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+            pl.lit(Customer.JLR).alias("customer_id"),
+            pl.lit(None).cast(pl.Date).alias("received_date"),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
+            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+            (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
+            (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
+        )
     )
 
     # -----------------------------------------------------------

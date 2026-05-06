@@ -33,8 +33,9 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-part")]
-            ).alias(ClaimPartItem.claim_part_item_pk),
+                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"),
+                 pl.lit("-"), pl.col("Part_Code"), pl.lit("-part")]
+            ).alias(ClaimPartItem.claim_part_item_pk),  # v1.0: Part_Code 추가로 다중 부품 PK 중복 방지
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
                 ClaimPartItem.claim_pk
             ),
