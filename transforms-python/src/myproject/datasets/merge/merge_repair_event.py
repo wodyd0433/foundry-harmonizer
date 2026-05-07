@@ -30,7 +30,7 @@ def compute(
             pag_dataset.polars(),
             bmw_dataset.polars(),
         ],
-        how="align",
+        how="diagonal",
     )
     result = result.cast(RepairEvent.SCHEMA)
     output_dataset.write_table(result)
