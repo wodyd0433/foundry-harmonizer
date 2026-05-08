@@ -32,5 +32,8 @@ def compute(
         ],
         how="diagonal",
     )
-    result = result.cast(RepairEvent.SCHEMA)
+    result = result.with_columns(
+        (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias("project_pk"),
+    )
+    result = result.select(RepairEvent.SCHEMA.names()).cast(RepairEvent.SCHEMA)
     output_dataset.write_table(result)
