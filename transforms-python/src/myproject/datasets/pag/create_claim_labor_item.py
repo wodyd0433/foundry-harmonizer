@@ -111,7 +111,7 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
 
     # Assign row number within each (vin, claimNo, dbn, labor_code) group for unique PK
     joined = joined.with_columns(
-        pl.lit(1).cum_sum().over(["_pk_vin", "claimNo", "debit_note_number", "labor_code"]).cast(pl.Utf8).alias("_row_num"),
+        pl.col("labor_code").cum_count().over(["_pk_vin", "claimNo", "debit_note_number", "labor_code"]).cast(pl.Utf8).alias("_row_num"),
     )
 
     # PK: PAG-{vin or NoVIN}-{claimNo}-{debit_note_number}-{labor_code}-{row_number}
