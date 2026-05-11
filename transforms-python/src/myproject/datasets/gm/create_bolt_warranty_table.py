@@ -87,7 +87,7 @@ def compute(output_dataset, source):
 
     # 표준 스키마 매핑
     result = df.select(
-        (pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("claim_pk"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("claim_pk"),
         pl.col("Transaction_Id").alias("claim_id"),
         pl.col("VIN").alias("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
@@ -106,7 +106,7 @@ def compute(output_dataset, source):
         pl.col("Repair_Dealer_Region").alias("market"),
         pl.col("bill_number").alias("invoice_id"),
         pl.col("invoice_date"),
-        pl.lit("Field General").alias("project"),
+        pl.lit("BOLT").alias("project"),
         pl.col("Labor_Cost_USD").alias("labor_cost"),
         pl.col("Part_Cost_USD").alias("part_cost"),
         pl.col("_extra_cost").alias("extra_cost"),
@@ -125,7 +125,7 @@ def compute(output_dataset, source):
         pl.col("_part_cost_tf").alias("part_cost_usd_tf"),
         pl.col("_extra_cost_tf").alias("extra_cost_usd_tf"),
         pl.col("_total_cost_tf").alias("total_cost_usd_tf"),
-        pl.col("new_serial_number").alias("serial_number"),
+        pl.col("old_serial_number").alias("serial_number"),
         pl.col("dtc_codes").alias("dtc"),
         pl.lit(None).cast(pl.Utf8).alias("voc"),
         pl.col("Repair_Dealer_City").alias("city"),

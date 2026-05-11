@@ -35,7 +35,7 @@ def compute(output_dataset, source):
 
     # Prepare common columns
     df = df.with_columns(
-        (pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("_claim_pk"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("_claim_pk"),
         _safe_float("Technical_Factor_pct").alias("_tf_pct"),
     )
     df = df.with_columns((pl.col("_tf_pct") / 100.0).alias("_tf"))
@@ -79,7 +79,7 @@ def compute(output_dataset, source):
 
     result = stacked.select(
         pl.concat_str(
-            [pl.lit(Customer.GM), pl.col("_claim_pk"), pl.col("_labor_code")],
+            [pl.col("_claim_pk"), pl.col("_labor_code")],
             separator="-",
         ).alias(ClaimLaborItem.claim_labor_item_pk),
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
@@ -97,7 +97,7 @@ def compute(output_dataset, source):
         pl.col("_tf").alias(ClaimLaborItem.technical_factor),
         (pl.col("_cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
         (pl.col("_cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_usd_tf),
-        pl.lit("Field General").alias(ClaimLaborItem.project),
+        pl.lit("BOLT").alias(ClaimLaborItem.project),
     )
 
     output_dataset.write_table(result)
