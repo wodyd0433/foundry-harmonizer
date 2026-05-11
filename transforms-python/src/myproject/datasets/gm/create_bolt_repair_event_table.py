@@ -72,7 +72,7 @@ def compute(output_dataset, source):
         pl.col("extra_cost_usd_tf"),
         pl.col("total_cost_usd_tf"),
         pl.col("latest_invoice_date"),
-        pl.lit(None).cast(pl.Utf8).alias("title"),
+        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title"),
     )
 
     output_dataset.write_table(result)
