@@ -78,11 +78,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.03e1582a-ca72-4ab6-b362-b9303e25e33c"
-- alias: "ri.foundry.main.dataset.05a61560-3e51-4ce7-9925-a14148ee7fe2"
-  modes:
-  - "BUILD"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.05a61560-3e51-4ce7-9925-a14148ee7fe2"
 - alias: "ri.foundry.main.dataset.0a47b8fd-41e8-4bf7-aec6-863a223565ff"
   modes:
   - "READ"
@@ -483,6 +478,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.85c8155f-e159-4963-a7d7-1f429096aa5d"
+- alias: "ri.foundry.main.dataset.8788bce2-1f4d-400a-8d4d-079955733a04"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.8788bce2-1f4d-400a-8d4d-079955733a04"
 - alias: "ri.foundry.main.dataset.8a6daeeb-d620-4d3b-91d3-c7a5d3255c49"
   modes:
   - "READ"
@@ -547,12 +547,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.992f74e2-f729-4754-b7e7-3ca7a2deea9f"
-- alias: "ri.foundry.main.dataset.9976c9f2-cee5-408b-838d-7f2db646f04f"
-  modes:
-  - "BUILD"
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.9976c9f2-cee5-408b-838d-7f2db646f04f"
 - alias: "ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9"
   modes:
   - "BUILD"
@@ -570,16 +564,22 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb"
+- alias: "ri.foundry.main.dataset.a45e1b2c-0189-42c9-9728-c44029738f86"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.a45e1b2c-0189-42c9-9728-c44029738f86"
 - alias: "ri.foundry.main.dataset.a6394396-ee6b-4df9-862a-5f15d50067bc"
   modes:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.a6394396-ee6b-4df9-862a-5f15d50067bc"
-- alias: "ri.foundry.main.dataset.ab1284c6-a2ab-4d32-a582-0f5fae36722e"
+- alias: "ri.foundry.main.dataset.ad5c5cd9-61c3-449e-bc1b-a45a67bdecf5"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.ab1284c6-a2ab-4d32-a582-0f5fae36722e"
+  rid: "ri.foundry.main.dataset.ad5c5cd9-61c3-449e-bc1b-a45a67bdecf5"
 - alias: "ri.foundry.main.dataset.ade4249a-132f-4421-848c-1e8d264f6913"
   modes:
   - "READ"

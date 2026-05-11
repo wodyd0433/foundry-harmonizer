@@ -5,13 +5,12 @@ from ...schemas.repair_event import RepairEvent
 from ...schemas.customer import Customer
 
 
-_INPUT_RID = "ri.foundry.main.dataset.9976c9f2-cee5-408b-838d-7f2db646f04f"
-_OUTPUT_RID = "ri.foundry.main.dataset.05a61560-3e51-4ce7-9925-a14148ee7fe2"
-
-
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=RepairEvent.checks()),
-    source=Input(_INPUT_RID),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.8788bce2-1f4d-400a-8d4d-079955733a04",
+        checks=RepairEvent.checks(),
+    ),
+    source=Input("ri.foundry.main.dataset.ad5c5cd9-61c3-449e-bc1b-a45a67bdecf5"),
 )
 def compute(output_dataset, source):
     df = source.polars()

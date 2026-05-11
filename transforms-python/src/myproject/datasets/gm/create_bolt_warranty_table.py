@@ -5,10 +5,6 @@ from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 
 
-_INPUT_RID = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
-_OUTPUT_RID = "ri.foundry.main.dataset.9976c9f2-cee5-408b-838d-7f2db646f04f"
-
-
 def _safe_float(col_name: str) -> pl.Expr:
     return (
         pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
@@ -30,8 +26,11 @@ def _safe_date(col_name: str, alias: str) -> pl.Expr:
 
 
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=WarrantyClaim.checks()),
-    source=Input(_INPUT_RID),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.ad5c5cd9-61c3-449e-bc1b-a45a67bdecf5",
+        checks=WarrantyClaim.checks(),
+    ),
+    source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
 )
 def compute(output_dataset, source):
     df = source.polars()

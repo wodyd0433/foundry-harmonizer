@@ -4,13 +4,12 @@ from transforms.api import Input, Output, transform
 from ...schemas.vehicle import Vehicle
 
 
-_INPUT_RID = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
-_OUTPUT_RID = "ri.foundry.main.dataset.ab1284c6-a2ab-4d32-a582-0f5fae36722e"
-
-
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=Vehicle.checks()),
-    source=Input(_INPUT_RID),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.a45e1b2c-0189-42c9-9728-c44029738f86",
+        checks=Vehicle.checks(),
+    ),
+    source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
 )
 def compute(output_dataset, source):
     df = source.polars()
