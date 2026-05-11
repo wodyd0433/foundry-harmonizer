@@ -26,13 +26,19 @@ def compute(output, common, mob_j1, mob_12v):
     ).rename({"currency": "currency_code", "service_date": "paid_date"})
 
     # ══════════════════════════════════════════════════════════════
-    # 2. Compute extra costs from common
+    # 2. Split into Landing and Handling rows
     # ══════════════════════════════════════════════════════════════
-    cm = cm.with_columns(
-        # extra_cost: NR=avg(landing_origin+handling_origin) already in origin cols, AN=sum
-        (pl.col("landing_origin") + pl.col("handling_origin")).fill_nan(None).alias("extra_cost"),
-        (pl.col("handling_sum") + pl.col("landing_sum")).fill_nan(None).alias("extra_cost_tf"),
+    landing = cm.with_columns(
+        pl.lit("Landing").alias("extra_code"),
+        pl.col("landing_origin").fill_nan(None).alias("extra_cost"),
+        pl.col("landing_sum").fill_nan(None).alias("extra_cost_tf"),
     )
+    handling = cm.with_columns(
+        pl.lit("Handling").alias("extra_code"),
+        pl.col("handling_origin").fill_nan(None).alias("extra_cost"),
+        pl.col("handling_sum").fill_nan(None).alias("extra_cost_tf"),
+    )
+    cm = pl.concat([landing, handling])
     cm = cm.with_columns(
         (pl.col("extra_cost") * pl.col("exchange_rate_to_usd")).fill_nan(None).alias("extra_cost_usd"),
         (pl.col("extra_cost_tf") * pl.col("exchange_rate_to_usd")).fill_nan(None).alias("extra_cost_usd_tf"),
@@ -103,7 +109,7 @@ def compute(output, common, mob_j1, mob_12v):
         on=["vin", "claimNo", "debit_note_number"], how="left",
     )
     cm = cm.with_columns(
-        pl.when(pl.col("extra_description") == "").then(None)
+        pl.when((pl.col("extra_description") == "") | (pl.col("extra_code") == "Landing")).then(None)
           .otherwise(pl.col("extra_description")).alias("extra_description"),
     )
 
@@ -116,7 +122,7 @@ def compute(output, common, mob_j1, mob_12v):
         pl.coalesce(pl.col("repairStartDate"), pl.col("claimNo"), pl.col("debit_note_number")).alias("_pk_id"),
     )
     cm = cm.with_columns(
-        (pl.lit("PAG-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-") + pl.col("debit_note_number").fill_null("") + pl.lit("-extra")).alias("claim_extra_item_pk"),
+        (pl.lit("PAG-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-") + pl.col("debit_note_number").fill_null("") + pl.lit("-") + pl.col("extra_code")).alias("claim_extra_item_pk"),
         (pl.lit("PAG-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-") + pl.col("debit_note_number").fill_null("")).alias("claim_pk"),
     )
 
@@ -135,7 +141,7 @@ def compute(output, common, mob_j1, mob_12v):
     result = cm.select(
         "claim_extra_item_pk", "claim_pk", "vin",
         pl.lit(Customer.PAG).alias("customer_id"),
-        pl.lit("extra").alias("extra_code"),
+        "extra_code",
         "extra_description", "extra_cost",
         "currency_code", "exchange_rate_to_usd", "extra_cost_usd",
         "paid_date", "technical_factor", "extra_cost_tf", "extra_cost_usd_tf", "project",
