@@ -49,17 +49,13 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     # Filter out rows where cor_labor_calcTuWoSublabo == 0
     doc_labor = doc_labor.filter(pl.col('cor_labor_calcTuWoSublabo') != 0)
 
-    # Group by (vin, claimNo, cor_labor_labrOpNo, debit_note_number) — no customerStatementId
-    doc_labor = doc_labor.group_by(["vin", "claimNo", "cor_labor_labrOpNo", "debit_note_number"]).agg(
-        pl.col("cor_labor_text").first(),
-        pl.col("cor_labor_calcTuWoSublabo").sum(),
-    )
+    # No group_by — keep all individual rows, drop customerStatementId
+    doc_labor = doc_labor.drop("customerStatementId")
 
-    # labor_ratio = individual / total per (vin, claimNo, dbn)
-    labor_total = doc_labor.group_by(["vin", "claimNo", "debit_note_number"]).agg(
-        pl.col("cor_labor_calcTuWoSublabo").sum().alias("_labor_total"),
+    # labor_ratio = individual / total per (vin, claimNo, dbn) using window function
+    doc_labor = doc_labor.with_columns(
+        pl.col("cor_labor_calcTuWoSublabo").sum().over(["vin", "claimNo", "debit_note_number"]).alias("_labor_total"),
     )
-    doc_labor = doc_labor.join(labor_total, on=["vin", "claimNo", "debit_note_number"], how="left")
     doc_labor = doc_labor.with_columns(
         pl.when(pl.col("_labor_total") == 0).then(0.0)
           .otherwise(pl.col("cor_labor_calcTuWoSublabo") / pl.col("_labor_total"))
@@ -113,12 +109,18 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
         pl.col("labor_text").alias("labor_description"),
     )
 
-    # PK: PAG-{vin or NoVIN}-{claimNo}-{debit_note_number}-{labor_code}
+    # Assign row number within each (vin, claimNo, dbn, labor_code) group for unique PK
+    joined = joined.with_columns(
+        pl.lit(1).cum_sum().over(["_pk_vin", "claimNo", "debit_note_number", "labor_code"]).cast(pl.Utf8).alias("_row_num"),
+    )
+
+    # PK: PAG-{vin or NoVIN}-{claimNo}-{debit_note_number}-{labor_code}-{row_number}
     joined = joined.with_columns(
         (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-")
          + pl.col("claimNo").fill_null("") + pl.lit("-")
          + pl.col("debit_note_number").fill_null("") + pl.lit("-")
-         + pl.col("labor_code").fill_null("")).alias("claim_labor_item_pk"),
+         + pl.col("labor_code").fill_null("") + pl.lit("-")
+         + pl.col("_row_num")).alias("claim_labor_item_pk"),
         (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-")
          + pl.col("claimNo").fill_null("") + pl.lit("-")
          + pl.col("debit_note_number").fill_null("")).alias("claim_pk"),
