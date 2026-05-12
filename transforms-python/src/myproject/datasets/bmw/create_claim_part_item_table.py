@@ -62,6 +62,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             (pl.col("Part_Cost") * pl.col("technical_factor")).alias(ClaimPartItem.part_cost_tf),
             (pl.col("Part_Cost") * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("Model_code").alias(ClaimPartItem.project),
+            pl.lit("Pack").alias(ClaimPartItem.component),
         )
         .collect()
     )

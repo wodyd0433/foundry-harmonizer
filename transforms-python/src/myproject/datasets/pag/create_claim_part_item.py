@@ -89,6 +89,7 @@ _FINAL_COLS = [
     "part_number", "part_description", "quantity",
     "part_cost", "currency_code", "exchange_rate_to_usd", "part_cost_usd",
     "paid_date", "technical_factor", "part_cost_tf", "part_cost_usd_tf", "project",
+    "component",
 ]
 
 
@@ -158,6 +159,7 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
     )
     nr_result = nr
     nr_result = _apply_exchange_rate(nr_result, exchange_rate)
+    nr_result = nr_result.with_columns(pl.lit("Pack").alias("component"))
     nr_result = nr_result.select(_FINAL_COLS)
 
     # ══════════════════════════════════════════════════════════════
@@ -207,6 +209,7 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
         (pl.col("part_cost") * pl.col("technical_factor")).fill_nan(None).alias("part_cost_tf"),
     )
     an_result = _apply_exchange_rate(an, exchange_rate)
+    an_result = an_result.with_columns(pl.lit("Pack").alias("component"))
     an_result = an_result.select(_FINAL_COLS)
 
     # ══════════════════════════════════════════════════════════════

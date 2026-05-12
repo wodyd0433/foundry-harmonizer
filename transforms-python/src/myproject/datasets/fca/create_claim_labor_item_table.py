@@ -95,6 +95,7 @@ def compute(
             (pl.col(ClaimLaborItem.labor_cost) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_tf),
             (pl.col(ClaimLaborItem.labor_cost_usd) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_usd_tf),
         )
+        .with_columns(pl.lit("Pack").alias(ClaimLaborItem.component))
         .select(ClaimLaborItem.SCHEMA.names())
     )
 

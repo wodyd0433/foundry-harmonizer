@@ -70,6 +70,7 @@ def _build_extra_items(
                 ClaimExtraItem.extra_cost_usd_tf
             ),
             pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
+            pl.lit("Pack").alias(ClaimExtraItem.component),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)
 

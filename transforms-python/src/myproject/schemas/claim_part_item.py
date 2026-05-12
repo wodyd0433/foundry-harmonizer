@@ -22,6 +22,7 @@ class ClaimPartItem:
             "part_cost_tf": pl.Float64,
             "part_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
+            "component": pl.Utf8,
         }
     )
 
@@ -42,6 +43,7 @@ class ClaimPartItem:
         part_cost_tf,
         part_cost_usd_tf,
         project,
+        component,
     ) = SCHEMA.names()
 
     @staticmethod

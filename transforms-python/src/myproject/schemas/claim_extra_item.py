@@ -21,6 +21,7 @@ class ClaimExtraItem:
             "extra_cost_tf": pl.Float64,
             "extra_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
+            "component": pl.Utf8,
         }
     )
 
@@ -40,6 +41,7 @@ class ClaimExtraItem:
         extra_cost_tf,
         extra_cost_usd_tf,
         project,
+        component,
     ) = SCHEMA.names()
 
     @staticmethod

@@ -170,6 +170,7 @@ def compute(
         (pl.col(ClaimLaborItem.labor_cost) * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_cost_usd_tf),
         pl.col("_project").alias(ClaimLaborItem.project),
+        pl.lit("Pack").alias(ClaimLaborItem.component),
     )
 
     output_dataset.write_table(result)

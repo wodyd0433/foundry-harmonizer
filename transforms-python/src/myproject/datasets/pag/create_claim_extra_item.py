@@ -1,4 +1,5 @@
 """PAG Claim Extra Item — Common table + Mobility info for handling/landing costs."""
+
 import polars as pl
 from transforms.api import transform, Input, Output
 from ...schemas.claim_extra_item import ClaimExtraItem
@@ -18,12 +19,27 @@ def compute(output, common, mob_j1, mob_12v):
     # ══════════════════════════════════════════════════════════════
     # 1. Load common table
     # ══════════════════════════════════════════════════════════════
-    cm = common.polars().select(
-        "vin", "claimNo", "debit_note_number", "type",
-        "repairStartDate", "currency", "exchange_rate_to_usd",
-        "handling_origin", "landing_origin", "handling_sum", "landing_sum",
-        "technical_factor", "project", "customer_id", "service_date",
-    ).rename({"currency": "currency_code", "service_date": "paid_date"})
+    cm = (
+        common.polars()
+        .select(
+            "vin",
+            "claimNo",
+            "debit_note_number",
+            "type",
+            "repairStartDate",
+            "currency",
+            "exchange_rate_to_usd",
+            "handling_origin",
+            "landing_origin",
+            "handling_sum",
+            "landing_sum",
+            "technical_factor",
+            "project",
+            "customer_id",
+            "service_date",
+        )
+        .rename({"currency": "currency_code", "service_date": "paid_date"})
+    )
 
     # ══════════════════════════════════════════════════════════════
     # 2. Split into Landing and Handling rows
@@ -47,34 +63,51 @@ def compute(output, common, mob_j1, mob_12v):
     # ══════════════════════════════════════════════════════════════
     # 3. Mobility info — J1 + 12V
     # ══════════════════════════════════════════════════════════════
-    _mob_cols = ["debit_note_number", "claimNo", "vin",
-                 "customerMobilityType", "entry_handOverDate",
-                 "entry_reason", "entry_returnDate"]
+    _mob_cols = [
+        "debit_note_number",
+        "claimNo",
+        "vin",
+        "customerMobilityType",
+        "entry_handOverDate",
+        "entry_reason",
+        "entry_returnDate",
+    ]
 
-    mob = pl.concat([
-        mob_j1.polars().select(_mob_cols),
-        mob_12v.polars().select(_mob_cols),
-    ], how="vertical_relaxed")
+    mob = pl.concat(
+        [
+            mob_j1.polars().select(_mob_cols),
+            mob_12v.polars().select(_mob_cols),
+        ],
+        how="vertical_relaxed",
+    )
 
     mob = mob.with_columns(
         pl.when(pl.col("customerMobilityType").is_not_null())
-          .then(pl.lit("Y")).otherwise(pl.lit("N")).alias("mobility_flag"),
+        .then(pl.lit("Y"))
+        .otherwise(pl.lit("N"))
+        .alias("mobility_flag"),
         pl.col("entry_handOverDate").str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False).alias("_handover"),
         pl.col("entry_returnDate").str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False).alias("_return"),
     )
     mob = mob.with_columns(
         pl.when(pl.col("_return").is_not_null() & pl.col("_handover").is_not_null())
-          .then((pl.col("_return") - pl.col("_handover")).dt.total_days().cast(pl.Int64))
-          .otherwise(None).alias("_rent_days"),
+        .then((pl.col("_return") - pl.col("_handover")).dt.total_days().cast(pl.Int64))
+        .otherwise(None)
+        .alias("_rent_days"),
     )
     mob = mob.with_columns(
         pl.when(pl.col("customerMobilityType") == "CUSTOMER_MOBILITY_TYPE_NORMAL")
-          .then(pl.col("_rent_days")).otherwise(pl.lit(0)).alias("rent_period_normal"),
+        .then(pl.col("_rent_days"))
+        .otherwise(pl.lit(0))
+        .alias("rent_period_normal"),
         pl.when(pl.col("customerMobilityType") == "CUSTOMER_MOBILITY_TYPE_PLUS")
-          .then(pl.col("_rent_days")).otherwise(pl.lit(0)).alias("rent_period_plus"),
+        .then(pl.col("_rent_days"))
+        .otherwise(pl.lit(0))
+        .alias("rent_period_plus"),
         pl.when(pl.col("entry_reason").is_not_null() & (pl.col("entry_reason").str.len_chars() > 25))
-          .then(pl.col("entry_reason").str.slice(25))
-          .otherwise(pl.col("entry_reason")).alias("_reason_parsed"),
+        .then(pl.col("entry_reason").str.slice(25))
+        .otherwise(pl.col("entry_reason"))
+        .alias("_reason_parsed"),
     )
 
     mob_agg = mob.group_by(["vin", "claimNo", "debit_note_number"]).agg(
@@ -88,29 +121,45 @@ def compute(output, common, mob_j1, mob_12v):
     )
 
     mob_agg = mob_agg.with_columns(
-        pl.when(pl.col("mobility_flag") == "N").then(pl.lit(""))
-          .otherwise(
-              pl.lit("Mobility Total: ")
-              + (pl.col("mobility_type_normal") + pl.col("mobility_type_plus") + pl.col("mobility_type_voucher")).cast(pl.Utf8)
-              + pl.lit(" times, ")
-              + (pl.col("rent_period_normal").fill_null(0) + pl.col("rent_period_plus").fill_null(0)).cast(pl.Utf8)
-              + pl.lit("days\n")
-              + pl.lit("Voucher: ") + pl.col("mobility_type_voucher").cast(pl.Utf8) + pl.lit(" times\n")
-              + pl.lit("Mobility Normal: ") + pl.col("mobility_type_normal").cast(pl.Utf8) + pl.lit(" times, ")
-              + pl.col("rent_period_normal").fill_null(0).cast(pl.Utf8) + pl.lit(" days\n")
-              + pl.lit("Mobility Plus: ") + pl.col("mobility_type_plus").cast(pl.Utf8) + pl.lit(" times, ")
-              + pl.col("rent_period_plus").fill_null(0).cast(pl.Utf8) + pl.lit(" days\n")
-              + pl.lit("Reason: ") + pl.col("_reasons").list.join(", ")
-          ).alias("extra_description"),
+        pl.when(pl.col("mobility_flag") == "N")
+        .then(pl.lit(""))
+        .otherwise(
+            pl.lit("Mobility Total: ")
+            + (pl.col("mobility_type_normal") + pl.col("mobility_type_plus") + pl.col("mobility_type_voucher")).cast(
+                pl.Utf8
+            )
+            + pl.lit(" times, ")
+            + (pl.col("rent_period_normal").fill_null(0) + pl.col("rent_period_plus").fill_null(0)).cast(pl.Utf8)
+            + pl.lit("days\n")
+            + pl.lit("Voucher: ")
+            + pl.col("mobility_type_voucher").cast(pl.Utf8)
+            + pl.lit(" times\n")
+            + pl.lit("Mobility Normal: ")
+            + pl.col("mobility_type_normal").cast(pl.Utf8)
+            + pl.lit(" times, ")
+            + pl.col("rent_period_normal").fill_null(0).cast(pl.Utf8)
+            + pl.lit(" days\n")
+            + pl.lit("Mobility Plus: ")
+            + pl.col("mobility_type_plus").cast(pl.Utf8)
+            + pl.lit(" times, ")
+            + pl.col("rent_period_plus").fill_null(0).cast(pl.Utf8)
+            + pl.lit(" days\n")
+            + pl.lit("Reason: ")
+            + pl.col("_reasons").list.join(", ")
+        )
+        .alias("extra_description"),
     )
 
     cm = cm.join(
         mob_agg.select("vin", "claimNo", "debit_note_number", "extra_description"),
-        on=["vin", "claimNo", "debit_note_number"], how="left",
+        on=["vin", "claimNo", "debit_note_number"],
+        how="left",
     )
     cm = cm.with_columns(
-        pl.when((pl.col("extra_description") == "") | (pl.col("extra_code") == "Landing")).then(None)
-          .otherwise(pl.col("extra_description")).alias("extra_description"),
+        pl.when((pl.col("extra_description") == "") | (pl.col("extra_code") == "Landing"))
+        .then(None)
+        .otherwise(pl.col("extra_description"))
+        .alias("extra_description"),
     )
 
     # ══════════════════════════════════════════════════════════════
@@ -118,33 +167,67 @@ def compute(output, common, mob_j1, mob_12v):
     # ══════════════════════════════════════════════════════════════
     _ZERO_VIN = "0" * 17
     cm = cm.with_columns(
-        pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit('NoVIN')).alias("_pk_vin"),
+        pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN")).alias("_pk_vin"),
         pl.coalesce(pl.col("repairStartDate"), pl.col("claimNo"), pl.col("debit_note_number")).alias("_pk_id"),
     )
     cm = cm.with_columns(
-        (pl.lit("PAG-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-") + pl.col("debit_note_number").fill_null("") + pl.lit("-") + pl.col("extra_code")).alias("claim_extra_item_pk"),
-        (pl.lit("PAG-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-") + pl.col("debit_note_number").fill_null("")).alias("claim_pk"),
+        (
+            pl.lit("PAG-")
+            + pl.col("_pk_vin")
+            + pl.lit("-")
+            + pl.col("claimNo").fill_null("")
+            + pl.lit("-")
+            + pl.col("debit_note_number").fill_null("")
+            + pl.lit("-")
+            + pl.col("extra_code")
+        ).alias("claim_extra_item_pk"),
+        (
+            pl.lit("PAG-")
+            + pl.col("_pk_vin")
+            + pl.lit("-")
+            + pl.col("claimNo").fill_null("")
+            + pl.lit("-")
+            + pl.col("debit_note_number").fill_null("")
+        ).alias("claim_pk"),
     )
 
     # ══════════════════════════════════════════════════════════════
     # 5. Rounding
     # ══════════════════════════════════════════════════════════════
     cm = cm.with_columns(
-        pl.col("extra_cost").round(4), pl.col("extra_cost_usd").round(4),
-        pl.col("extra_cost_tf").round(4), pl.col("extra_cost_usd_tf").round(4),
-        pl.col("technical_factor").round(4), pl.col("exchange_rate_to_usd").round(10),
+        pl.col("extra_cost").round(4),
+        pl.col("extra_cost_usd").round(4),
+        pl.col("extra_cost_tf").round(4),
+        pl.col("extra_cost_usd_tf").round(4),
+        pl.col("technical_factor").round(4),
+        pl.col("exchange_rate_to_usd").round(10),
     )
 
     # ══════════════════════════════════════════════════════════════
     # 6. Final select + sort
     # ══════════════════════════════════════════════════════════════
-    result = cm.select(
-        "claim_extra_item_pk", "claim_pk", "vin",
-        pl.lit(Customer.PAG).alias("customer_id"),
-        "extra_code",
-        "extra_description", "extra_cost",
-        "currency_code", "exchange_rate_to_usd", "extra_cost_usd",
-        "paid_date", "technical_factor", "extra_cost_tf", "extra_cost_usd_tf", "project",
-    ).unique(subset=["claim_extra_item_pk"], keep="first").sort(["claim_pk", "claim_extra_item_pk"])
+    result = (
+        cm.with_columns(pl.lit("Pack").alias("component"))
+        .select(
+            "claim_extra_item_pk",
+            "claim_pk",
+            "vin",
+            pl.lit(Customer.PAG).alias("customer_id"),
+            "extra_code",
+            "extra_description",
+            "extra_cost",
+            "currency_code",
+            "exchange_rate_to_usd",
+            "extra_cost_usd",
+            "paid_date",
+            "technical_factor",
+            "extra_cost_tf",
+            "extra_cost_usd_tf",
+            "project",
+            "component",
+        )
+        .unique(subset=["claim_extra_item_pk"], keep="first")
+        .sort(["claim_pk", "claim_extra_item_pk"])
+    )
 
     output.write_table(result)

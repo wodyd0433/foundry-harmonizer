@@ -34,6 +34,7 @@ def compute(
             pag_dataset.polars(),
             bmw_dataset.polars(),
             gm_bolt_dataset.polars(),
-        ]
+        ],
+        how="diagonal_relaxed",
     ).select(ClaimLaborItem.SCHEMA.names())
     output_dataset.write_table(result)

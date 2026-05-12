@@ -23,6 +23,7 @@ class ClaimLaborItem:
             "labor_cost_tf": pl.Float64,
             "labor_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
+            "component": pl.Utf8,
         }
     )
 
@@ -44,6 +45,7 @@ class ClaimLaborItem:
         labor_cost_tf,
         labor_cost_usd_tf,
         project,
+        component,
     ) = SCHEMA.names()
 
     @staticmethod

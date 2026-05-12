@@ -73,6 +73,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             (pl.col("Labor_Cost") * pl.col("technical_factor")).alias(ClaimLaborItem.labor_cost_tf),
             (pl.col("Labor_Cost") * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(ClaimLaborItem.labor_cost_usd_tf),
             pl.col("Model_code").alias(ClaimLaborItem.project),
+            pl.lit("Pack").alias(ClaimLaborItem.component),
         )
         .collect()
     )

@@ -11,6 +11,7 @@ _FINAL_COLS = [
     "labor_cost", "cost_per_hour", "currency_code",
     "exchange_rate_to_usd", "labor_cost_usd",
     "paid_date", "technical_factor", "labor_cost_tf", "labor_cost_usd_tf", "project",
+    "component",
 ]
 
 
@@ -157,5 +158,6 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     # ══════════════════════════════════════════════════════════════
     # 7. Final select + sort
     # ══════════════════════════════════════════════════════════════
+    joined = joined.with_columns(pl.lit("Pack").alias("component"))
     result = joined.select(_FINAL_COLS).unique(subset=["claim_labor_item_pk"], keep="first").sort(["claim_pk", "claim_labor_item_pk"])
     output_dataset.write_table(result)

@@ -78,6 +78,7 @@ def compute(output_dataset, source):
         (pl.col("_extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_tf),
         (pl.col("_extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_usd_tf),
         pl.lit("BOLT").alias(ClaimExtraItem.project),
+        pl.lit("Pack").alias(ClaimExtraItem.component),
     )
 
     output_dataset.write_table(result)

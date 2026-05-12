@@ -64,6 +64,7 @@ def _build_extra_items(
             (pl.col(col_name) * pl.col("technical_factor")).alias(ClaimExtraItem.extra_cost_tf),
             (pl.col(col_name) * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(ClaimExtraItem.extra_cost_usd_tf),
             pl.col("Model_code").alias(ClaimExtraItem.project),
+            pl.lit("Pack").alias(ClaimExtraItem.component),
         ).filter(
             pl.col(ClaimExtraItem.extra_cost) > 0.0
         )

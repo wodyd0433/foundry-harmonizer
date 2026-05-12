@@ -225,6 +225,7 @@ def compute(output_dataset, source):
         (pl.col("_labor_cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
         (pl.col("_labor_cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_usd_tf),
         pl.lit("BOLT").alias(ClaimLaborItem.project),
+        pl.lit("Pack").alias(ClaimLaborItem.component),
     )
 
     output_dataset.write_table(result)

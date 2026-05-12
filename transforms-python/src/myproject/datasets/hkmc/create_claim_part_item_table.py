@@ -92,6 +92,7 @@ def compute(
         pl.col(ClaimPartItem.part_cost_tf),
         pl.col(ClaimPartItem.part_cost_usd_tf),
         pl.col("project").alias(ClaimPartItem.project),
+        pl.lit("Pack").alias(ClaimPartItem.component),
     )
 
     output_dataset.write_table(result)

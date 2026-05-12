@@ -168,6 +168,7 @@ def compute(
         )
     )
 
+    result = result.with_columns(pl.lit("Pack").alias(ClaimPartItem.component))
     result = result.select(ClaimPartItem.SCHEMA.names())
 
     output_dataset.write_table(result)
