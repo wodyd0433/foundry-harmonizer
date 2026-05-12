@@ -32,6 +32,7 @@ def _build_extra_items(
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
+        pl.first("Replacement_Type").alias("_replacement_type"),
         *agg_exprs,
     )
 
@@ -70,7 +71,7 @@ def _build_extra_items(
                 ClaimExtraItem.extra_cost_usd_tf
             ),
             pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
-            pl.lit("Pack").alias(ClaimExtraItem.component),
+            pl.col("_replacement_type").alias(ClaimExtraItem.component),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)
 
