@@ -216,7 +216,7 @@ def compute(output_dataset, source):
 
     # --- Step 6: Output ---
     result = df.select(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("_vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-") + pl.col("_vpps"))
+        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_vpps"))
         .alias(ClaimLaborItem.claim_labor_item_pk),
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
         pl.col("_vin").alias(ClaimLaborItem.vin),
