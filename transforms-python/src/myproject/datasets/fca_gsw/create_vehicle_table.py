@@ -23,7 +23,7 @@ Key differences from FCA DT/RU Vehicle:
 Mapping:
   vin                    = vin (Vehicle Info) / harmonizer_vin (Invoice)
   model_year             = YEAR(assembly_date) as string
-  model                  = vehicle_name (Vehicle Info) / car_description (Invoice)
+  model                  = car_description (Invoice) for all VINs — invoice raw data priority
   assembly_date          = Production_date (Vehicle Info) / car_production_date (Invoice)
   warranty_start_date    = warranty_start_date (Vehicle Info) / COALESCE(warranty_start_date, claim_warranty_start_date) (Invoice)
   sold_date              = NULL (not available)
@@ -77,8 +77,8 @@ def compute(
     # -----------------------------------------------------------
     vi_vehicles = vi_df.group_by("vin").agg(
         pl.col("Production_date").drop_nulls().first().alias(Vehicle.assembly_date),
-        pl.col("vehicle_name").drop_nulls().first().alias(Vehicle.model),
         pl.col("warranty_start_date").drop_nulls().first().alias(Vehicle.warranty_start_date),
+        pl.col("vehicle_name").drop_nulls().first().alias("vehicle_name_fallback"),
     )
 
     # ===================================================================
@@ -86,6 +86,23 @@ def compute(
     #   Only VINs NOT already in Vehicle Info Integrated are used.
     # ===================================================================
     inv_df = gsw_ready.polars()
+
+    # -----------------------------------------------------------
+    # Source 1 model: car_description from invoice (invoice raw data 성격 유지)
+    #   vehicle_name 대신 invoice의 car_description을 사용하여
+    #   모든 VIN의 model 값을 invoice 원시 데이터 기준으로 통일
+    # -----------------------------------------------------------
+    inv_car_desc = (
+        inv_df.select(pl.col("harmonizer_vin").alias("vin"), pl.col("car_description"))
+        .group_by("vin")
+        .agg(pl.col("car_description").drop_nulls().first().alias(Vehicle.model))
+    )
+    vi_vehicles = vi_vehicles.join(inv_car_desc, on="vin", how="left").select(
+        "vin",
+        pl.col(Vehicle.assembly_date),
+        pl.coalesce(pl.col(Vehicle.model), pl.col("vehicle_name_fallback")).alias(Vehicle.model),
+        pl.col(Vehicle.warranty_start_date),
+    )
 
     vi_vins = vi_vehicles.select("vin").unique()
 
