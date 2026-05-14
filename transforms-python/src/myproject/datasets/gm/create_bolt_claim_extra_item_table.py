@@ -38,8 +38,16 @@ def compute(output_dataset, source):
     df = df.with_columns(
         (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("_claim_pk"),
         _safe_float("Technical_Factor_pct").alias("_tf_pct"),
+        pl.col("Labor_VPPS").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
     )
-    df = df.with_columns((pl.col("_tf_pct") / 100.0).alias("_tf"))
+    df = df.with_columns(
+        (pl.col("_tf_pct") / 100.0).alias("_tf"),
+        pl.when(pl.col("_vpps") == "846.01.01").then(pl.lit("Module"))
+        .when(pl.col("_vpps") == "846.01").then(pl.lit("Pack"))
+        .when(pl.col("_vpps") == "846.03").then(pl.lit("BDU"))
+        .otherwise(pl.lit("Other"))
+        .alias("_component"),
+    )
 
     frames = []
     for cost_col, code, description in _EXTRA_CATEGORIES:
@@ -53,6 +61,7 @@ def compute(output_dataset, source):
                 pl.lit(description).alias("_extra_description"),
                 pl.col("_extra_cost"),
                 pl.col("_tf"),
+                pl.col("_component"),
             )
         )
         frames.append(cat)
@@ -78,7 +87,7 @@ def compute(output_dataset, source):
         (pl.col("_extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_tf),
         (pl.col("_extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_usd_tf),
         pl.lit("BOLT").alias(ClaimExtraItem.project),
-        pl.lit("Pack").alias(ClaimExtraItem.component),
+        pl.col("_component").alias(ClaimExtraItem.component),
     )
 
     output_dataset.write_table(result)
