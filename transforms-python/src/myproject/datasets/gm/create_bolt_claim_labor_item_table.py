@@ -205,9 +205,18 @@ def compute(output_dataset, source):
         .alias("_cost_per_hour"),
     )
 
-    # --- Step 5: Output ---
+    # --- Step 5: Component mapping by VPPS code ---
+    df = df.with_columns(
+        pl.when(pl.col("_vpps") == "846.01.01").then(pl.lit("Module"))
+        .when(pl.col("_vpps") == "846.01").then(pl.lit("Pack"))
+        .when(pl.col("_vpps") == "846.03").then(pl.lit("BDU"))
+        .otherwise(pl.lit("Other"))
+        .alias("_component"),
+    )
+
+    # --- Step 6: Output ---
     result = df.select(
-        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_vpps"))
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("_vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-") + pl.col("_vpps"))
         .alias(ClaimLaborItem.claim_labor_item_pk),
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
         pl.col("_vin").alias(ClaimLaborItem.vin),
@@ -225,7 +234,7 @@ def compute(output_dataset, source):
         (pl.col("_labor_cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_tf),
         (pl.col("_labor_cost") * pl.col("_tf")).alias(ClaimLaborItem.labor_cost_usd_tf),
         pl.lit("BOLT").alias(ClaimLaborItem.project),
-        pl.lit("Pack").alias(ClaimLaborItem.component),
+        pl.col("_component").alias(ClaimLaborItem.component),
     )
 
     output_dataset.write_table(result)
