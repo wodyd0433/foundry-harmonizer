@@ -34,6 +34,49 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.01946f65-3cc1-4daa-b9de-2aa245bdfc89"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM Claim Extra Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.0f9c05e1-439b-4801-aef6-5f9f82fce7d7"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM Claim Labor Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.028a4e73-3e3e-41a7-9707-d7f4ee175517"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM Claim Part Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.6cffe9d3-b9bc-47ce-a85b-2770d1c3259d"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM DTC Code"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.e0022375-2968-4782-87b0-6af5988c274a"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM Repair Event"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.b0eaf954-566e-4950-8e82-8fed18ef03ae"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM Vehicle"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.de723958-3fc5-4b14-857d-122f68b9c41a"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field\
+    \ General/Harmonized/GM VITM Warranty Claim"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.8fad465e-315e-4418-b64c-73158dabe896"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Datasets_jw/2)\
     \ Invoice parser/quarterly_enriched"
   modes:
@@ -219,6 +262,11 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d"
+- alias: "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
 - alias: "ri.foundry.main.dataset.2f0f8767-1b06-480a-bb80-ac567660d172"
   modes:
   - "BUILD"
@@ -660,6 +708,11 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.b776e2db-0fb1-49db-aefe-ca6f3f91a738"
+- alias: "ri.foundry.main.dataset.b7886ed1-8bfb-45fb-a15f-d6ec551b6879"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.b7886ed1-8bfb-45fb-a15f-d6ec551b6879"
 - alias: "ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1"
   modes:
   - "BUILD"
