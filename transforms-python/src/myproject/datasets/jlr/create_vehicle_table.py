@@ -80,6 +80,7 @@ def compute(
     # -----------------------------------------------------------
     # 3. Merge QTR + SM and deduplicate by VIN
     # -----------------------------------------------------------
-    result = pl.concat([qtr_vehicles.collect(), sm_vehicles.collect()]).unique(subset=[Vehicle.vin], keep="first")
+    sm_collected = sm_enriched.polars()
+    result = (pl.concat([qtr_vehicles.collect(), sm_vehicles.collect()]) if not sm_collected.is_empty() else qtr_vehicles.collect()).unique(subset=[Vehicle.vin], keep="first")
 
     output_dataset.write_table(result)

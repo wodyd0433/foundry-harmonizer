@@ -114,5 +114,6 @@ def compute(
     # -----------------------------------------------------------
     # 3. Merge QTR + SM
     # -----------------------------------------------------------
-    result = pl.concat([qtr_result, sm_result])
+    sm_collected = sm_enriched.polars()
+    result = pl.concat([qtr_result, sm_result]) if not sm_collected.is_empty() else qtr_result
     output_dataset.write_table(result)
