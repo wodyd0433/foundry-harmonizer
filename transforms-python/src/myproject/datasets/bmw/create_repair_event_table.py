@@ -102,6 +102,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
         pl.col("VIN").alias(RepairEvent.vin),
         pl.lit(Customer.BMW).alias(RepairEvent.customer_id),
         pl.col("project").alias(RepairEvent.project),
+        (pl.lit(Customer.BMW) + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.lit(None).cast(pl.Date).alias(RepairEvent.received_date),
         pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("mileage").alias(RepairEvent.mileage),

@@ -123,6 +123,7 @@ def compute(output_dataset, common):
     # ── 8. Final select ──
     result = agg.select(
         "repair_event_pk", "vin", "customer_id", "project",
+        (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias("project_pk"),
         "received_date", "repair_date",
         pl.col("mileage").cast(pl.Int64),
         "mileage_type",

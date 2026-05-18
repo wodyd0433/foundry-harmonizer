@@ -58,6 +58,7 @@ def compute(
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
         pl.col("project").alias(RepairEvent.project),
+        (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("received_date").alias(RepairEvent.received_date),
         pl.col("mileage").alias(RepairEvent.mileage),
