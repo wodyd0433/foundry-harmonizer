@@ -228,7 +228,12 @@ def compute(
     # -----------------------------------------------------------
     # 3. Merge QTR + SM
     # -----------------------------------------------------------
-    result = pl.concat([qtr_df.collect(), sm_df.collect()])
+    # SM 데이터가 없으면 (samplemarket_enriched 빈 경우) QTR만 사용
+    sm_collected = sm_enriched.polars()
+    if sm_collected.is_empty():
+        result = qtr_df.collect()
+    else:
+        result = pl.concat([qtr_df.collect(), sm_df.collect()])
 
     result = result.with_columns(
         pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
