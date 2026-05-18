@@ -189,7 +189,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
     ]
     combined = pl.concat([nr_agg.select(_UC), an_agg.select(_UC)]).with_columns(
         pl.lit("PAG").alias("customer_id"),
-    )
+    ).filter(pl.col("total_sum") != 0)
 
     # ── 4. Exchange Rate ──
     combined = combined.with_columns(
