@@ -34,6 +34,18 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.01946f65-3cc1-4daa-b9de-2aa245bdfc89"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Datasets_jw/2)\
+    \ Invoice parser/quarterly_enriched"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Datasets_jw/2)\
+    \ Invoice parser/samplemarket_enriched"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/Harmonized/JLR\
     \ Master Table"
   modes:
