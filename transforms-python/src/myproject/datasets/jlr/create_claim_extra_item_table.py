@@ -102,18 +102,17 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 2. Sample Market extra items (Wr_Label based)
-    # -----------------------------------------------------------
-    sm_result = _build_extra_items(
-        sm_enriched.polars(lazy=True),
-        "Wr_Label",
-        "issue_vehicle_name",
-        _SM_EXTRA_COLS,
-    )
-
-    # -----------------------------------------------------------
-    # 3. Merge QTR + SM
+    # 2. Sample Market extra items (Wr_Label based) — SM 없으면 스킵
     # -----------------------------------------------------------
     sm_collected = sm_enriched.polars()
-    result = pl.concat([qtr_result, sm_result]) if not sm_collected.is_empty() else qtr_result
+    if not sm_collected.is_empty():
+        sm_result = _build_extra_items(
+            sm_enriched.polars(lazy=True),
+            "Wr_Label",
+            "issue_vehicle_name",
+            _SM_EXTRA_COLS,
+        )
+        result = pl.concat([qtr_result, sm_result])
+    else:
+        result = qtr_result
     output_dataset.write_table(result)
