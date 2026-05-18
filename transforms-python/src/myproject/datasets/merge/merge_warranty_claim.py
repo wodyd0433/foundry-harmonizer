@@ -14,6 +14,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     pag_dataset=Input("ri.foundry.main.dataset.7292073b-61db-47c8-bdac-41c2e9af1ece"),
     bmw_dataset=Input("ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5"),
     gm_bolt_dataset=Input("ri.foundry.main.dataset.ad5c5cd9-61c3-449e-bc1b-a45a67bdecf5"),
+    gm_vitm_dataset=Input("ri.foundry.main.dataset.8fad465e-315e-4418-b64c-73158dabe896"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -24,6 +25,7 @@ def compute(
     pag_dataset: LightweightInput,
     bmw_dataset: LightweightInput,
     gm_bolt_dataset: LightweightInput,
+    gm_vitm_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -34,6 +36,7 @@ def compute(
             pag_dataset.polars(),
             bmw_dataset.polars(),
             gm_bolt_dataset.polars(),
+            gm_vitm_dataset.polars(),
         ]
     ).cast(WarrantyClaim.SCHEMA)
     output_dataset.write_table(result)

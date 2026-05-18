@@ -14,6 +14,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
     pag_dataset=Input("ri.foundry.main.dataset.f05e2752-7c63-4715-9c05-1404b7633473"),
     bmw_dataset=Input("ri.foundry.main.dataset.ed3c1303-7a88-452b-b1fe-d8ec35696285"),
     gm_bolt_dataset=Input("ri.foundry.main.dataset.f0ee9e43-31ff-4ac3-8e13-1379423a03a0"),
+    gm_vitm_dataset=Input("ri.foundry.main.dataset.028a4e73-3e3e-41a7-9707-d7f4ee175517"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -24,6 +25,7 @@ def compute(
     pag_dataset: LightweightInput,
     bmw_dataset: LightweightInput,
     gm_bolt_dataset: LightweightInput,
+    gm_vitm_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -34,6 +36,7 @@ def compute(
             pag_dataset.polars(),
             bmw_dataset.polars(),
             gm_bolt_dataset.polars(),
+            gm_vitm_dataset.polars(),
         ],
         how="diagonal_relaxed",
     ).select(ClaimLaborItem.SCHEMA.names())
