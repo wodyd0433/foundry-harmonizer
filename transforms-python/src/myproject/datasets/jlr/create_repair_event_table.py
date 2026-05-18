@@ -10,8 +10,8 @@ from ..shared import MILEAGE_TYPE_MAP
         "ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1",
         checks=RepairEvent.checks(),
     ),
-    qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
-    sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
+    qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched (구 quarterly_enriched_jw 대체)
+    sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched (구 samplemarket_enriched_jw 대체)
 )
 def compute(
     output_dataset: LightweightOutput,
