@@ -5,7 +5,7 @@ from myproject.schemas.dtc_code import DtcCode
 
 
 @transform.using(
-    fca_dtc=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/FCA/RU DT WS/Harmonized/FCA DTC Code"),
+    fca_dtc=Input("ri.foundry.main.dataset.89acfc70-e010-4e8b-b513-af8b2667e5a9"),
     ford_dtc=Input("ri.foundry.main.dataset.8f6d91cd-480d-40a7-a79c-e9abe1d412e1"),
     pag_dtc=Input("ri.foundry.main.dataset.0f99d6f2-9959-49f5-8f05-bf3310d014b0"),
     gm_bolt_dtc=Input("ri.foundry.main.dataset.a65d6c9d-a1ab-433c-8026-e3722320fa36"),

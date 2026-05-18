@@ -6,7 +6,7 @@ from ...schemas.dtc_code import DtcCode
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field General/Harmonized/GM VITM DTC Code",
+        "ri.foundry.main.dataset.e0022375-2968-4782-87b0-6af5988c274a",
         checks=DtcCode.checks(),
     ),
     dtc_master=Input("ri.foundry.main.dataset.b7886ed1-8bfb-45fb-a15f-d6ec551b6879"),

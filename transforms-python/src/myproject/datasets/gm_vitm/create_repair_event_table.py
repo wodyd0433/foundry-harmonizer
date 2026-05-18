@@ -7,10 +7,10 @@ from ...schemas.customer import Customer
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field General/Harmonized/GM VITM Repair Event",
+        "ri.foundry.main.dataset.b0eaf954-566e-4950-8e82-8fed18ef03ae",
         checks=RepairEvent.checks(),
     ),
-    source=Input("/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field General/Harmonized/GM VITM Warranty Claim"),
+    source=Input("ri.foundry.main.dataset.8fad465e-315e-4418-b64c-73158dabe896"),
 )
 def compute(output_dataset, source):
     df = source.polars()

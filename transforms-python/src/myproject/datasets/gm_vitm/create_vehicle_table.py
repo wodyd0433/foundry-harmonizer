@@ -6,7 +6,7 @@ from ...schemas.vehicle import Vehicle
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field General/Harmonized/GM VITM Vehicle",
+        "ri.foundry.main.dataset.de723958-3fc5-4b14-857d-122f68b9c41a",
         checks=Vehicle.checks(),
     ),
     source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),

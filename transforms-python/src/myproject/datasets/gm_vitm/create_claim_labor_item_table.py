@@ -35,7 +35,7 @@ def _positive_or_null(col: str) -> pl.Expr:
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field General/Harmonized/GM VITM Claim Labor Item",
+        "ri.foundry.main.dataset.028a4e73-3e3e-41a7-9707-d7f4ee175517",
         checks=ClaimLaborItem.checks(),
     ),
     source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),

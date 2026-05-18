@@ -16,7 +16,7 @@ def _safe_float(col_name: str) -> pl.Expr:
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/Field General/Harmonized/GM VITM Claim Part Item",
+        "ri.foundry.main.dataset.6cffe9d3-b9bc-47ce-a85b-2770d1c3259d",
         checks=ClaimPartItem.checks(),
     ),
     source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
