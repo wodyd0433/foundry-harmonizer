@@ -11,8 +11,8 @@ from ...schemas.claim_labor_item import ClaimLaborItem
         "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6",
         checks=ClaimLaborItem.checks(),
     ),
-    qtr_enriched=Input("ri.foundry.main.dataset.c0a124bf-12f2-4694-99e8-05cb2bcc68dd"),
-    sm_enriched=Input("ri.foundry.main.dataset.af7ae0e0-6642-49a7-8388-6736adedb60a"),
+    qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched,
+    sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched,
 )
 def compute(
     output_dataset: LightweightOutput,
