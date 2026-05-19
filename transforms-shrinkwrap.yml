@@ -33,6 +33,12 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.01946f65-3cc1-4daa-b9de-2aa245bdfc89"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/HKMC/Harmonized/HKMC\
+    \ DTC Code"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.60bc6602-f231-46b7-bc13-244d3cd4ae29"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ford/Harmonized/Ford\
     \ Repair Event"
   modes:

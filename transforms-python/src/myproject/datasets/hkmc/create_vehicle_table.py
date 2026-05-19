@@ -38,7 +38,7 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(Vehicle.model_year),
         pl.col("model").alias(Vehicle.model),
         pl.col("assembly_date").alias(Vehicle.assembly_date),
-        pl.lit(None).cast(pl.Date).alias(Vehicle.warranty_start_date),
+        pl.col("sold_date").alias(Vehicle.warranty_start_date),
         pl.col("sold_date").alias(Vehicle.sold_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
     )
