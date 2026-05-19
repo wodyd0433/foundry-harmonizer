@@ -320,10 +320,11 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
     # Join VA + FC on fapId, then carry vin/claimNo/dbn from VA
     va_fc = va.join(fc, on="fapId", how="inner")
 
-    # Extract module number from description (format: CMC_XX where XX is a number)
+    # Extract module number from description (format: CMC_XX or CMCXX where XX is a number)
     # Count distinct modules per repair event, not total DTC codes
+    # e.g. CMC_2_Selftest → "2", Diag_F_CMC20_Performance_SDD → "20"
     va_fc = va_fc.with_columns(
-        pl.col("description").str.extract(r"(CMC_\d+)", 1).alias("_module_number"),
+        pl.col("description").str.extract(r"CMC_?(\d+)", 1).alias("_module_number"),
     )
 
     # Group by vin+claimNo+dbn → arrays
