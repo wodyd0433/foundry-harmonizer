@@ -331,7 +331,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         pl.col("ecu").alias("ecu"),
         pl.col("value").alias("dtc"),
         pl.col("description").alias("dtc_description"),
-        pl.col("_module_number").n_unique().alias("dtc_cnt"),
+        pl.col("_module_number").drop_nulls().n_unique().alias("dtc_cnt"),
     )
 
     # Convert empty/null arrays to null
@@ -344,6 +344,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         )
 
     combined = combined.join(dval, on=["vin", "claimNo", "debit_note_number"], how="left")
+    combined = combined.with_columns(pl.col("dtc_cnt").fill_null(0))
 
     # ── 8b. VOC (from Job Documentation) ──
     _voc_cols = ["vin", "claimNo", "debit_note_number", "customerStatementId",
