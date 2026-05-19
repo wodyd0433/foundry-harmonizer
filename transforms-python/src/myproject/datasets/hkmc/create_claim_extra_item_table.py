@@ -16,7 +16,7 @@ from ..fca.utils import generate_claim_pk
         "ri.foundry.main.dataset.f0e98bb6-c496-4d00-b0c0-a1daac8d55df",
         checks=ClaimExtraItem.checks(),
     ),
-    hkmc_intermediate=Input("ri.foundry.main.dataset.03e1582a-ca72-4ab6-b362-b9303e25e33c"),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.3cc69160-e246-453d-bc38-835ad842fb0f"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(

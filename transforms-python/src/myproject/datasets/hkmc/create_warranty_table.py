@@ -20,7 +20,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
         "ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9",
         checks=WarrantyClaim.checks(),
     ),
-    hkmc_intermediate=Input("ri.foundry.main.dataset.03e1582a-ca72-4ab6-b362-b9303e25e33c"),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.3cc69160-e246-453d-bc38-835ad842fb0f"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(
