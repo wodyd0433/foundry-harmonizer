@@ -13,6 +13,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair eve
 PERIOD_TF_RATES = {
     "2503": 0.68,
     "2511": 0.6864,
+    "2603": 0.6626,
 }
 
 
