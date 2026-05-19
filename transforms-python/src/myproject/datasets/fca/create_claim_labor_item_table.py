@@ -33,9 +33,14 @@ def compute(
     # -----------------------------------------------------------
     # 1. Deduplicate LOP reference (some lop_ids have duplicate rows)
     # -----------------------------------------------------------
-    lop_ref_deduped = lop_ref.unique(subset=["lop_id"]).select(
-        pl.col("lop_id"),
-        pl.col("description").alias(ClaimLaborItem.labor_description),
+    lop_ref_deduped = (
+        lop_ref
+        .sort("description", nulls_last=True)  # prefer non-null descriptions
+        .unique(subset=["lop_id"], keep="first")
+        .select(
+            pl.col("lop_id"),
+            pl.col("description").alias(ClaimLaborItem.labor_description),
+        )
     )
 
     # -----------------------------------------------------------
