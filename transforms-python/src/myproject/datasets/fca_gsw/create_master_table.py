@@ -20,7 +20,7 @@ Key differences from FCA DT/RU Master Table:
   - voc: DT/RU = null; GSW has values
   - comment: DT/RU = null; GSW = dtc_description (Technician Comments)
   - invoice_id: GSW = null (pre-invoice 단계, invoice_id 확인 불가)
-  - invoice_date: GSW = debit_not_date (진정한 청구 확정일)
+  - invoice_date: GSW = accounting_date (회계 정산 확정일, debit_not_date에서 변경)
   - mileage_type: GSW = "km" (DT/RU = "M")
   - market: GSW = market_code (DT/RU = "U")
 
@@ -40,7 +40,7 @@ Confirmed mapping (2026-04-07):
   (13) country                = WarrantyClaim.country         (harmonizer_market)
   (14) market                 = WarrantyClaim.market          (market_code)
   (15) invoice_id             = null                           (pre-invoice, 확인 불가)
-  (16) invoice_date           = WarrantyClaim.invoice_date    (debit_not_date, 진정한 invoice date)
+  (16) invoice_date           = WarrantyClaim.invoice_date    (accounting_date, 회계 정산 확정일)
   (17) project                = WarrantyClaim.project         ("GSW")
   (18) part_number            = GSW Ready spare_part_number   (invoice 파트번호)
   (19) serial_number          = WarrantyClaim.serial_number   (pack_id, LG 내부 Pack ID)

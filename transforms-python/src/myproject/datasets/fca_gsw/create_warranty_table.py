@@ -33,7 +33,7 @@ Confirmed mapping (2026-04-07):
   (11) country              = harmonizer_market    (Finland typo 수정 포함)
   (12) market               = market_code
   (13) invoice_id           = null 고정            (pre-invoice 단계, GSW에 없음)
-  (14) invoice_date         = debit_not_date       (null 허용 326건)
+  (14) invoice_date         = accounting_date       (정산 확정일, 100% non-null)
   (15) project              = project              ("GSW")
   (16) labor_cost           = SUM(labor_cost)      from FCA GSW Claim Labor Item
   (17) part_cost            = SUM(part_cost)       from FCA GSW Claim Part Item
@@ -126,8 +126,10 @@ def compute(
         pl.col("market_code").alias(WarrantyClaim.market),
         # (13) invoice_id: null 고정 — pre-invoice 단계
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
-        # (14) invoice_date: Debit Note 발행일 (null 허용 326건)
-        pl.col("debit_not_date").alias(WarrantyClaim.invoice_date),
+        # (14) invoice_date: 회계 정산 확정일 (accounting_date, 100% non-null)
+        #      - 변경 이유: debit_not_date는 빈칸(326건)이 있어 클레임가드 조회 기준으로 부정확
+        #      - accounting_date: 정산이 실제로 완료된 날짜, 완전성 보장
+        pl.col("accounting_date").alias(WarrantyClaim.invoice_date),
         # (15) project: "GSW" — Stage 5 설정
         pl.col("project").alias(WarrantyClaim.project),
         # (26) serial_number: pack_id (LG 내부 Pack ID)
