@@ -10,7 +10,7 @@ from .utils import generate_claim_pk, build_project_lookup, override_project
         "ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49",
         checks=ClaimLaborItem.checks(),
     ),
-    lop_expense=Input("ri.foundry.main.dataset.60bff02d-aaeb-49d0-bc9f-d7f00cfd1edb"),
+    lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
     lop_details=Input("ri.foundry.main.dataset.edcab69a-7b8d-4fcf-8140-3f42df9d227c"),
     lop_cost_recovery=Input("ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"),
     case_project_map=Input("ri.foundry.main.dataset.1b4147c0-0532-4c06-ad53-eae752da61b0"),

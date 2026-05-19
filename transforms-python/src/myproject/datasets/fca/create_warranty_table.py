@@ -15,9 +15,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
         checks=WarrantyClaim.checks(),
     ),
     vin_details=Input("ri.foundry.main.dataset.00fb46e1-4492-4e32-8845-454ac4e68712"),
-    # Use non-incremental clean version to avoid parquet schema mismatch (Date vs Int32)
-    # in the original Detailed LOP Expense (ri.foundry.main.dataset.ea530fec-...)
-    lop_expense=Input("ri.foundry.main.dataset.60bff02d-aaeb-49d0-bc9f-d7f00cfd1edb"),
+    lop_expense=Input("ri.foundry.main.dataset.ea530fec-9032-4d96-a107-4271ffe7fc01"),
     fca_claim_labor_items=Input("ri.foundry.main.dataset.fa1c7c41-07d9-49cd-a0df-8f9eb93c4d49"),
     fca_claim_part_items=Input("ri.foundry.main.dataset.4899a0c7-5f09-401a-9852-2f0e656eaf26"),
     fca_claim_extra_items=Input("ri.foundry.main.dataset.4753359a-b1d9-43c8-8962-319303e0ac5b"),
