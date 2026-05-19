@@ -25,14 +25,8 @@ _SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
         "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e",
         checks=WarrantyClaim.checks(),
     ),
-    qtr_enriched=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/JLR/Datasets_jw/2) Invoice parser/quarterly_enriched"
-    ),  # quarterly_enriched (구 quarterly_enriched_jw)
-    sm_enriched=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/JLR/Datasets_jw/2) Invoice parser/samplemarket_enriched"
-    ),  # samplemarket_enriched (구 samplemarket_enriched_jw)
+    qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched
+    sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched
 )
 def compute(
     output_dataset: LightweightOutput,
