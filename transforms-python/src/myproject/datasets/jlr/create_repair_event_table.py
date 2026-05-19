@@ -27,6 +27,10 @@ def compute(
     #    Claim_ID당 여러 행이 존재. Labor_Cost/Total은 클레임 공통값이므로
     #    먼저 Claim_ID로 group_by하여 1행으로 줄인 후 Repair Event 집계에 사용.
     # -----------------------------------------------------------
+    # Extra cost columns from quarterly_enriched (per-part allocations — must sum)
+    _EXTRA_COLS = ["Logistic", "Landing", "Handling", "Sundry", "Market_Specific_VAT", "Associate", "Mark_up"]
+    _extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _EXTRA_COLS)
+
     qtr_claims = (
         qtr_df
         .group_by("Claim_ID")
@@ -35,9 +39,10 @@ def compute(
             pl.first("repair_date"),
             pl.first("mileage"),
             pl.first("mileage_type"),
-            pl.first("Labor_Cost"),                                         # 클레임 공통값
-            pl.col("Part_Cost").cast(pl.Float64, strict=False).sum(),      # 부품별 합산
-            pl.first("Total"),                  # 클레임 총액 (공통값)
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),  # Labour은 1개 행에만 존재 → sum = 해당 행 값
+            pl.col("Part_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),   # 부품별 합산
+            pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0).sum(),       # 행별 소계 합산 = 클레임 전체 합계
+            (_extra_sum).sum().alias("extra_cost_raw"),                                # Extra cost 항목 합산
             pl.first("technical_factor"),
             pl.first("vehicle_name"),
             pl.first("invoice_date"),
@@ -49,6 +54,7 @@ def compute(
             pl.col("mileage_type"),
             pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
             pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
+            pl.col("extra_cost_raw").alias("extra_cost"),
             pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
@@ -56,6 +62,7 @@ def compute(
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
             (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
             (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+            (pl.col("extra_cost_raw") * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
             (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
         )
     )
@@ -108,11 +115,11 @@ def compute(
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost").sum(),
         pl.col("part_cost").sum(),
-        pl.lit(0.0).first().alias("extra_cost"),
+        pl.col("extra_cost").sum(),
         pl.col("total_cost").sum(),
         pl.col("labor_cost_tf").sum(),
         pl.col("part_cost_tf").sum(),
-        pl.lit(0.0).first().alias("extra_cost_tf"),
+        pl.col("extra_cost_tf").sum(),
         pl.col("total_cost_tf").sum(),
         pl.col("project").first(),
         pl.col("invoice_date").max().alias("latest_invoice_date"),
