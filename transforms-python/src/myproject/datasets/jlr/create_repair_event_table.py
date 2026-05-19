@@ -81,10 +81,10 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Concat QTR + SM, filter nulls, build PK, then aggregate
+    # 3. Concat QTR + SM (SM 없으면 QTR만), filter nulls, build PK, then aggregate
     # -----------------------------------------------------------
     all_claims = (
-        pl.concat([qtr_claims, sm_claims])
+        (qtr_claims if sm_df.is_empty() else pl.concat([qtr_claims, sm_claims]))
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(
             pl.concat_str(
