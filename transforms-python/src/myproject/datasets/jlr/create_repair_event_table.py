@@ -61,30 +61,34 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 2. Sample Market claims — normalise columns
+    # 2. Sample Market claims — normalise columns (SM 없으면 스킵)
     # -----------------------------------------------------------
-    sm_claims = sm_df.select(
-        pl.col("VIN").alias("vin"),
-        pl.col("issue_repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
-        pl.col("issue_mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
-        pl.col("issue_mileage_type").alias("mileage_type"),
-        pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
-        pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
-        pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
-        pl.lit(Customer.JLR).alias("customer_id"),
-        pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
-        pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
-        (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
-        (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
-        (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
-    )
+    if sm_df.is_empty():
+        claims_base = qtr_claims
+    else:
+        sm_claims = sm_df.select(
+            pl.col("VIN").alias("vin"),
+            pl.col("issue_repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
+            pl.col("issue_mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
+            pl.col("issue_mileage_type").alias("mileage_type"),
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
+            pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
+            pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+            pl.lit(Customer.JLR).alias("customer_id"),
+            pl.lit(None).cast(pl.Date).alias("received_date"),
+            pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
+            pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+            (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
+            (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
+        )
+        claims_base = pl.concat([qtr_claims, sm_claims])
 
     # -----------------------------------------------------------
-    # 3. Concat QTR + SM (SM 없으면 QTR만), filter nulls, build PK, then aggregate
+    # 3. filter nulls, build PK, then aggregate
     # -----------------------------------------------------------
     all_claims = (
-        (qtr_claims if sm_df.is_empty() else pl.concat([qtr_claims, sm_claims]))
+        claims_base
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(
             pl.concat_str(
