@@ -21,7 +21,7 @@ _EXCLUDED_CODES = {"NODTC", "NA"}
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/HKMC/Harmonized/HKMC DTC Code",
         checks=DtcCode.checks(),
     ),
-    hkmc_intermediate=Input("ri.foundry.main.dataset.03e1582a-ca72-4ab6-b362-b9303e25e33c"),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.3cc69160-e246-453d-bc38-835ad842fb0f"),
 )
 def compute(
     output_dataset: LightweightOutput,
