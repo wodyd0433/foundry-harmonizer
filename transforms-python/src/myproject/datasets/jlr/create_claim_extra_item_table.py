@@ -26,7 +26,7 @@ def _build_extra_items(
     extra_cols: list[str],
 ) -> pl.DataFrame:
     """Unpivot extra cost columns into rows, filtering out zero-cost entries."""
-    agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).first().alias(c) for c in extra_cols]
+    agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
     claim_extra = df.group_by(claim_id_col).agg(
         pl.first("VIN"),
