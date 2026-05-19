@@ -18,12 +18,10 @@ PERIOD_TF_RATES = {
     ),
     # Unified TFT_1 inputs (48V + C727 already merged)
     cost_table=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Cost Table",
+        "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17",
     ),
     basic_info=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Basic Info",
+        "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a",
     ),
     # Enriched claims: used only to determine mail_received_date (period) per claim
     enriched_claims=Input(

@@ -52,6 +52,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.first("Defect_code"),
             pl.first("Defect_description"),
             pl.col("Serial_part_number").alias("serial_number_agg"),
+            pl.first("_source_filename"),
         )
         .with_columns(
             pl.col("Labor_Cost").fill_null(0.0),
@@ -134,6 +135,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("Defect_description").alias(WarrantyClaim.voc),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+            pl.col("_source_filename").alias(WarrantyClaim.invoice_filename),
         )
     )
 

@@ -192,6 +192,7 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_filename),
     )
 
     result = result.with_columns(

@@ -44,6 +44,7 @@ class WarrantyClaim:
             "voc": pl.Utf8,
             "city": pl.Utf8,
             "state": pl.Utf8,
+            "invoice_filename": pl.Utf8,
         }
     )
 
@@ -86,6 +87,7 @@ class WarrantyClaim:
         voc,
         city,
         state,
+        invoice_filename,
     ) = SCHEMA.names()
 
     @staticmethod

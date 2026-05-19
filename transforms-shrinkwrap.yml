@@ -10,21 +10,18 @@ mappings:
     \ Claim Info JSON"
   modes:
   - "BUILD"
-  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.670a642f-a61c-47f9-ae02-40521227fb23"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/TFT_1/TFT_1\
     \ Ford Basic Info"
   modes:
   - "BUILD"
-  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/TFT_1/TFT_1\
     \ Ford Cost Table"
   modes:
   - "BUILD"
-  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Ford/Unified/TFT_3/TFT_3\
@@ -39,12 +36,6 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.60bc6602-f231-46b7-bc13-244d3cd4ae29"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ford/Harmonized/Ford\
-    \ Repair Event"
-  modes:
-  - "BUILD"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"
 - alias: "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"
   modes:
   - "BUILD"
@@ -82,6 +73,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.0a47b8fd-41e8-4bf7-aec6-863a223565ff"
+- alias: "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17"
 - alias: "ri.foundry.main.dataset.0bee6a53-46f8-4bfd-93f0-68c58f0cfdeb"
   modes:
   - "BUILD"
@@ -196,6 +192,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"
+- alias: "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a"
 - alias: "ri.foundry.main.dataset.26e5519e-187e-4782-a5f4-1bf80a342ff6"
   modes:
   - "READ"
@@ -732,6 +733,7 @@ mappings:
   rid: "ri.foundry.main.dataset.c9fba614-6005-4387-aeb5-e8c331aaf333"
 - alias: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"
   modes:
+  - "BUILD"
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"

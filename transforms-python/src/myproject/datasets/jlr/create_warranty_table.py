@@ -72,6 +72,7 @@ def compute(
             pl.first("serial_number"),
             pl.first("dtc"),
             pl.first("voc"),
+            pl.first("path").alias("invoice_filename"),
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -134,6 +135,7 @@ def compute(
             pl.col("voc").alias(WarrantyClaim.voc),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+            pl.col("invoice_filename").alias(WarrantyClaim.invoice_filename),
         )
     )
 
@@ -216,6 +218,7 @@ def compute(
             pl.col("issue_voc").alias(WarrantyClaim.voc),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+            pl.col("path").alias(WarrantyClaim.invoice_filename),
         )
     )
 

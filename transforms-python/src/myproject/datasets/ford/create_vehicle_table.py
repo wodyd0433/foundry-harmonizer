@@ -10,12 +10,10 @@ from ...schemas.vehicle import Vehicle
     ),
     # Unified inputs (48V + C727 already merged)
     basic_info=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Basic Info",
+        "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a",
     ),
     claim_info_json=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/Unified/GSAR/GSAR Claim Info JSON",
+        "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17",
     ),
 )
 def compute(

@@ -24,12 +24,10 @@ PERIOD_TF_RATES = {
     ),
     # Unified TFT_1 inputs (48V + C727 already merged)
     basic_info=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Basic Info",
+        "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a",
     ),
     cost_table=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Cost Table",
+        "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17",
     ),
     # Enriched claims: used to determine mail_received_date (period) per claim
     enriched_claims=Input(
@@ -149,6 +147,7 @@ def compute(
             pl.col("Claim_Key").alias("claim_id"),
             pl.col("mail_received_date"),
             pl.col("dtc_category"),
+            pl.col("source_filename"),
         )
         .unique(subset=["vin", "claim_id"])
     )
@@ -247,6 +246,7 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        pl.col("source_filename").alias(WarrantyClaim.invoice_filename),
     )
 
     result = result.with_columns(

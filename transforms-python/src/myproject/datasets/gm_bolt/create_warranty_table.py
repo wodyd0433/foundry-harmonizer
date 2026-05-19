@@ -152,6 +152,7 @@ def compute(output_dataset, source):
         pl.col("_voc").alias("voc"),
         pl.col("Repair_Dealer_City").alias("city"),
         pl.col("Repair_Dealer_State").alias("state"),
+        pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
 
     output_dataset.write_table(result)

@@ -229,6 +229,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         pl.col("service_date"),
         pl.col("warranty_costs_month"),
         pl.col("transaction_number"),
+        pl.col("filename").alias("invoice_filename"),
     ).unique(subset=["debit_note_number"])
     combined = combined.join(inv_df, on="debit_note_number", how="left")
 
@@ -402,6 +403,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         "wage_origin", "material_origin", "handling_origin", "landing_origin",
         "wage_sum_usd", "material_sum_usd", "handling_sum_usd", "landing_sum_usd", "total_sum_usd",
         "wage_origin_usd", "material_origin_usd", "handling_origin_usd", "landing_origin_usd",
+        "invoice_filename",
     ).sort(["vin", "claimNo", "debit_note_number"])
 
     output.write_table(result)

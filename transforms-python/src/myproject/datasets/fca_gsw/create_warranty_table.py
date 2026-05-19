@@ -147,6 +147,8 @@ def compute(
         pl.col("city_pamir").alias(WarrantyClaim.city),
         # (30) state: null 고정 — GSW는 유럽 인보이스, 미국 주 코드 없음
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # (31) invoice_filename: 원본 Excel 파일명
+        pl.col("path").alias(WarrantyClaim.invoice_filename),
     )
 
     # -----------------------------------------------------------
@@ -296,6 +298,7 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.col(WarrantyClaim.city),
         pl.col(WarrantyClaim.state),
+        pl.col(WarrantyClaim.invoice_filename),
     )
 
     result = result.with_columns(

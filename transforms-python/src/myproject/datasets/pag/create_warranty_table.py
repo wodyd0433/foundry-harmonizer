@@ -49,6 +49,8 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         pl.col("dtc").first(),
         # city from common table
         pl.col("city").first(),
+        # invoice filename from PDF invoice (via common table)
+        pl.col("invoice_filename").first(),
     )
 
     # ── 3. VOC from Job Documentation ──
@@ -151,6 +153,7 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         "labor_cost_usd_tf", "part_cost_usd_tf", "extra_cost_usd_tf", "total_cost_usd_tf",
         "serial_number", "dtc",
         "voc", "city", "state",
+        "invoice_filename",
     ).sort("claim_pk")
 
     output.write_table(result)

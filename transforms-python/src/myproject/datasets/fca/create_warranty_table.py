@@ -77,6 +77,7 @@ def compute(
         pl.col("Debit_#").alias(WarrantyClaim.invoice_id),
         pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
+        pl.col("path").alias(WarrantyClaim.invoice_filename),
     ).unique(subset=["vin", "claim_id"])
 
     # -----------------------------------------------------------
@@ -287,6 +288,7 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.col(WarrantyClaim.city),
         pl.col(WarrantyClaim.state),
+        pl.col(WarrantyClaim.invoice_filename),
     )
 
     result = result.with_columns(

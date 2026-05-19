@@ -6,7 +6,7 @@ from ...schemas.repair_event import RepairEvent
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ford/Harmonized/Ford Repair Event",
+        "ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0",
         checks=RepairEvent.checks(),
     ),
     ford_warranty_claim=Input("ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4"),
