@@ -27,16 +27,21 @@ def compute(
     gm_bolt_dataset: LightweightInput,
     gm_vitm_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat(
-        [
-            fca_dataset.polars(),
-            ford_dataset.polars(),
-            jlr_dataset.polars(),
-            fca_gsw_dataset.polars(),
-            pag_dataset.polars(),
-            bmw_dataset.polars(),
-            gm_bolt_dataset.polars(),
-            gm_vitm_dataset.polars(),
-        ]
-    ).cast(WarrantyClaim.SCHEMA)
+    result = (
+        pl.concat(
+            [
+                fca_dataset.polars(),
+                ford_dataset.polars(),
+                jlr_dataset.polars(),
+                fca_gsw_dataset.polars(),
+                pag_dataset.polars(),
+                bmw_dataset.polars(),
+                gm_bolt_dataset.polars(),
+                gm_vitm_dataset.polars(),
+            ],
+            how="diagonal",  # 고객별 추가 컬럼(e.g. JLR invoice_filename) 허용
+        )
+        .cast(WarrantyClaim.SCHEMA)
+        .select(WarrantyClaim.SCHEMA.names())  # 표준 스키마 컬럼만 최종 출력
+    )
     output_dataset.write_table(result)
