@@ -78,6 +78,28 @@ def compute(output_dataset, source):
         ).alias("_total_cost_tf"),
     )
 
+    # Verbatim → voc 합산 (NULL 항목은 스킵, \n으로 구분)
+    _verbatim_parts = [
+        ("Customer_Verbatim", "Customer"),
+        ("Causal_Verbatim", "Causal"),
+        ("Correction_Verbatim", "Correction"),
+        ("General_Verbatim", "General"),
+        ("Causal_Part_Verbatim", "Causal Part"),
+    ]
+    _voc_sections = [
+        pl.when(pl.col(col).is_not_null() & (pl.col(col) != ""))
+        .then(pl.lit(f"[{label}] ") + pl.col(col))
+        .otherwise(None)
+        for col, label in _verbatim_parts
+        if col in df.columns
+    ]
+    if _voc_sections:
+        df = df.with_columns(
+            pl.concat_str(_voc_sections, separator="\n", ignore_nulls=True).alias("_voc"),
+        )
+    else:
+        df = df.with_columns(pl.lit(None).cast(pl.Utf8).alias("_voc"))
+
     # 날짜 파싱
     df = df.with_columns(
         _safe_date("Repair_Date", "repair_date"),
@@ -127,7 +149,7 @@ def compute(output_dataset, source):
         pl.col("_total_cost_tf").alias("total_cost_usd_tf"),
         pl.col("old_serial_number").alias("serial_number"),
         pl.col("dtc_codes").alias("dtc"),
-        pl.lit(None).cast(pl.Utf8).alias("voc"),
+        pl.col("_voc").alias("voc"),
         pl.col("Repair_Dealer_City").alias("city"),
         pl.col("Repair_Dealer_State").alias("state"),
     )
