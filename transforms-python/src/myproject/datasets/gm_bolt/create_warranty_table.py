@@ -155,4 +155,6 @@ def compute(output_dataset, source):
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
 
+    result = result.with_columns(pl.lit("General").alias("claim_category"))
+
     output_dataset.write_table(result)

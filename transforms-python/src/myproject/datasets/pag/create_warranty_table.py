@@ -156,4 +156,6 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         "invoice_filename",
     ).sort("claim_pk")
 
+    result = result.with_columns(pl.lit("General").alias("claim_category"))
+
     output.write_table(result)

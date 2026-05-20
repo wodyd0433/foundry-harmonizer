@@ -143,4 +143,5 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
     result = result.with_columns(
         pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
     )
+    result = result.with_columns(pl.lit("General").alias("claim_category"))
     output_dataset.write_table(result)

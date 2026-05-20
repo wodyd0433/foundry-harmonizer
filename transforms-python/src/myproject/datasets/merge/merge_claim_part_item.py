@@ -39,5 +39,6 @@ def compute(
             gm_vitm_dataset.polars(),
         ],
         how="diagonal_relaxed",
-    ).select(ClaimPartItem.SCHEMA.names())
+    )
+    result = result.select(ClaimPartItem.SCHEMA.names())
     output_dataset.write_table(result)

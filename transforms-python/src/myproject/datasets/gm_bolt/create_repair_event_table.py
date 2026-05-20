@@ -75,4 +75,6 @@ def compute(output_dataset, source):
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title"),
     )
 
+    result = result.with_columns(pl.lit("General").alias("claim_category"))
+
     output_dataset.write_table(result)

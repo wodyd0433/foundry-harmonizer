@@ -89,4 +89,6 @@ def compute(
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title")
     )
 
+    repair_events = repair_events.with_columns(pl.lit("General").alias("claim_category"))
+
     output_dataset.write_table(repair_events)

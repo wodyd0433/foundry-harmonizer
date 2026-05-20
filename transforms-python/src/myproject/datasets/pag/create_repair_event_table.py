@@ -137,4 +137,6 @@ def compute(output_dataset, common):
         "title",
     ).sort("repair_event_pk")
 
+    result = result.with_columns(pl.lit("General").alias("claim_category"))
+
     output_dataset.write_table(result)
