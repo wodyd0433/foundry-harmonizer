@@ -106,6 +106,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.BMW).alias(WarrantyClaim.customer_id),
+            pl.lit("General").alias(WarrantyClaim.claim_category),
             pl.col(WarrantyClaim.repair_event_pk),
             pl.col("Mileage").alias(WarrantyClaim.mileage),
             pl.col("Mileage_type").alias(WarrantyClaim.mileage_type),
@@ -151,5 +152,4 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
 
     result = df.collect()
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
     output_dataset.write_table(result)

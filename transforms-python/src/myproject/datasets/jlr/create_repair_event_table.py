@@ -1,17 +1,23 @@
 """JLR Repair Event — Merge Quarterly + Sample Market repair events."""
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 from ..shared import MILEAGE_TYPE_MAP
 
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1",
         checks=RepairEvent.checks(),
     ),
-    qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched (구 quarterly_enriched_jw 대체)
-    sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched (구 samplemarket_enriched_jw 대체)
+    qtr_enriched=Input(
+        "ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"
+    ),  # quarterly_enriched (구 quarterly_enriched_jw 대체)
+    sm_enriched=Input(
+        "ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"
+    ),  # samplemarket_enriched (구 samplemarket_enriched_jw 대체)
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -32,17 +38,19 @@ def compute(
     _extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _EXTRA_COLS)
 
     qtr_claims = (
-        qtr_df
-        .group_by("Claim_ID")
+        qtr_df.group_by("Claim_ID")
         .agg(
             pl.first("VIN"),
             pl.first("repair_date"),
             pl.first("mileage"),
             pl.first("mileage_type"),
-            pl.col("Labor_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),  # Labour은 1개 행에만 존재 → sum = 해당 행 값
-            pl.col("Part_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),   # 부품별 합산
-            pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0).sum(),       # 행별 소계 합산 = 클레임 전체 합계
-            (_extra_sum).sum().alias("extra_cost_raw"),                                # Extra cost 항목 합산
+            pl.col("Labor_Cost")
+            .cast(pl.Float64, strict=False)
+            .fill_null(0.0)
+            .sum(),  # Labour은 1개 행에만 존재 → sum = 해당 행 값
+            pl.col("Part_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),  # 부품별 합산
+            pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0).sum(),  # 행별 소계 합산 = 클레임 전체 합계
+            (_extra_sum).sum().alias("extra_cost_raw"),  # Extra cost 항목 합산
             pl.first("technical_factor"),
             pl.first("vehicle_name"),
             pl.first("invoice_date"),
@@ -60,10 +68,16 @@ def compute(
             pl.lit(None).cast(pl.Date).alias("received_date"),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
-            (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
-            (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+            (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
+                "labor_cost_tf"
+            ),
+            (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
+                "part_cost_tf"
+            ),
             (pl.col("extra_cost_raw") * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
-            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
+            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
+                "total_cost_tf"
+            ),
         )
     )
 
@@ -73,10 +87,9 @@ def compute(
     if sm_df.is_empty():
         claims_base = qtr_claims
     else:
-        _sm_extra = (
-            pl.col("Handling").cast(pl.Float64, strict=False).fill_null(0.0)
-            + pl.col("Miscellaneous").cast(pl.Float64, strict=False).fill_null(0.0)
-        )
+        _sm_extra = pl.col("Handling").cast(pl.Float64, strict=False).fill_null(0.0) + pl.col("Miscellaneous").cast(
+            pl.Float64, strict=False
+        ).fill_null(0.0)
         sm_claims = sm_df.select(
             pl.col("VIN").alias("vin"),
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
@@ -90,25 +103,27 @@ def compute(
             pl.lit(None).cast(pl.Date).alias("received_date"),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
-            (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
-            (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+            (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
+                "labor_cost_tf"
+            ),
+            (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
+                "part_cost_tf"
+            ),
             (_sm_extra * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
-            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
+            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
+                "total_cost_tf"
+            ),
         )
         claims_base = pl.concat([qtr_claims, sm_claims])
 
     # -----------------------------------------------------------
     # 3. filter nulls, build PK, then aggregate
     # -----------------------------------------------------------
-    all_claims = (
-        claims_base
-        .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
-        .with_columns(
-            pl.concat_str(
-                [pl.col("customer_id"), pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
-                separator="-",
-            ).alias("repair_event_pk"),
-        )
+    all_claims = claims_base.filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null()).with_columns(
+        pl.concat_str(
+            [pl.col("customer_id"), pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
+            separator="-",
+        ).alias("repair_event_pk"),
     )
 
     repair_events = all_claims.group_by("repair_event_pk").agg(
@@ -138,6 +153,7 @@ def compute(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
+        pl.lit("General").alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.col("received_date").alias(RepairEvent.received_date),
@@ -167,10 +183,6 @@ def compute(
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias(RepairEvent.title),
     )
 
-    result = result.with_columns(
-        pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP)
-    )
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
+    result = result.with_columns(pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP))
 
     output_dataset.write_table(result)

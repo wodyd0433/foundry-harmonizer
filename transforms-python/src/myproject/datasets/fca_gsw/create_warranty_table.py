@@ -264,6 +264,7 @@ def compute(
         pl.col(WarrantyClaim.claim_id),
         pl.col(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
+        pl.lit("General").alias(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),
@@ -301,10 +302,6 @@ def compute(
         pl.col(WarrantyClaim.invoice_filename),
     )
 
-    result = result.with_columns(
-        pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
-    )
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
+    result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
 
     output_dataset.write_table(result)

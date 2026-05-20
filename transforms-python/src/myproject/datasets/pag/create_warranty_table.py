@@ -1,4 +1,5 @@
 """PAG Warranty Claim — from Common Table, grouped by vin+claimNo, with VOC from Job Doc."""
+
 import polars as pl
 from transforms.api import transform, Input, Output
 from ...schemas.warranty_claim import WarrantyClaim
@@ -39,7 +40,9 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         pl.col("wage_origin").sum().alias("labor_cost"),
         pl.col("material_origin").sum().alias("part_cost"),
         (pl.col("handling_origin") + pl.col("landing_origin")).sum().alias("extra_cost"),
-        (pl.col("wage_origin") + pl.col("material_origin") + pl.col("handling_origin") + pl.col("landing_origin")).sum().alias("total_cost"),
+        (pl.col("wage_origin") + pl.col("material_origin") + pl.col("handling_origin") + pl.col("landing_origin"))
+        .sum()
+        .alias("total_cost"),
         # costs: sum → _tf columns
         pl.col("wage_sum").sum().alias("labor_cost_tf"),
         pl.col("material_sum").sum().alias("part_cost_tf"),
@@ -55,30 +58,53 @@ def compute(output, common, dealer, doc_j1, doc_12v):
     )
 
     # ── 3. VOC from Job Documentation ──
-    _voc_cols = ["vin", "claimNo", "customerStatementId", "warrantyFlag",
-                 "cau_location_fes5Id", "cau_location_locationTextBezeichnung",
-                 "cau_symptom_schadensArtId", "cau_symptom_symptomTextBezeichnung"]
-    doc = pl.concat([
-        doc_j1.polars().select(_voc_cols),
-        doc_12v.polars().select(_voc_cols),
-    ], how="vertical_relaxed").filter(
-        pl.col("warrantyFlag").is_in(["RELEVANT_CREDITED", "RELEVANT"])
-    ).unique(subset=["vin", "claimNo", "customerStatementId"])
-
-    doc = doc.with_columns(
-        (pl.lit("Location: ") + pl.col("cau_location_fes5Id").fill_null("") + pl.lit(" ")
-         + pl.col("cau_location_locationTextBezeichnung").fill_null("")
-         + pl.lit(" \nSymptom: ")
-         + pl.col("cau_symptom_schadensArtId").fill_null("") + pl.lit(" ")
-         + pl.col("cau_symptom_symptomTextBezeichnung").fill_null("")
-        ).str.strip_chars().alias("_voc_entry"),
+    _voc_cols = [
+        "vin",
+        "claimNo",
+        "customerStatementId",
+        "warrantyFlag",
+        "cau_location_fes5Id",
+        "cau_location_locationTextBezeichnung",
+        "cau_symptom_schadensArtId",
+        "cau_symptom_symptomTextBezeichnung",
+    ]
+    doc = (
+        pl.concat(
+            [
+                doc_j1.polars().select(_voc_cols),
+                doc_12v.polars().select(_voc_cols),
+            ],
+            how="vertical_relaxed",
+        )
+        .filter(pl.col("warrantyFlag").is_in(["RELEVANT_CREDITED", "RELEVANT"]))
+        .unique(subset=["vin", "claimNo", "customerStatementId"])
     )
 
-    voc_agg = doc.group_by(["vin", "claimNo"]).agg(
-        pl.col("_voc_entry").unique().alias("_voc_list"),
-    ).with_columns(
-        pl.col("_voc_list").list.join(",\n").alias("voc"),
-    ).select("vin", "claimNo", "voc")
+    doc = doc.with_columns(
+        (
+            pl.lit("Location: ")
+            + pl.col("cau_location_fes5Id").fill_null("")
+            + pl.lit(" ")
+            + pl.col("cau_location_locationTextBezeichnung").fill_null("")
+            + pl.lit(" \nSymptom: ")
+            + pl.col("cau_symptom_schadensArtId").fill_null("")
+            + pl.lit(" ")
+            + pl.col("cau_symptom_symptomTextBezeichnung").fill_null("")
+        )
+        .str.strip_chars()
+        .alias("_voc_entry"),
+    )
+
+    voc_agg = (
+        doc.group_by(["vin", "claimNo"])
+        .agg(
+            pl.col("_voc_entry").unique().alias("_voc_list"),
+        )
+        .with_columns(
+            pl.col("_voc_list").list.join(",\n").alias("voc"),
+        )
+        .select("vin", "claimNo", "voc")
+    )
 
     agg = agg.join(voc_agg, on=["vin", "claimNo"], how="left")
 
@@ -102,33 +128,53 @@ def compute(output, common, dealer, doc_j1, doc_12v):
     # PK
     agg = agg.with_columns(
         pl.col("claimNo").alias("claim_id"),
-        (pl.lit("PAG-")
-         + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
-         + pl.lit("-") + pl.col("claimNo").fill_null("")
-         + pl.lit("-") + pl.col("debit_note_number").fill_null("")
+        (
+            pl.lit("PAG-")
+            + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
+            + pl.lit("-")
+            + pl.col("claimNo").fill_null("")
+            + pl.lit("-")
+            + pl.col("debit_note_number").fill_null("")
         ).alias("claim_pk"),
-        (pl.lit("PAG-")
-         + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
-         + pl.lit("-")
-         + pl.coalesce(pl.col("repair_date").cast(pl.Utf8), pl.col("claimNo"))
+        (
+            pl.lit("PAG-")
+            + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
+            + pl.lit("-")
+            + pl.coalesce(pl.col("repair_date").cast(pl.Utf8), pl.col("claimNo"))
         ).alias("repair_event_pk"),
         pl.lit(None).cast(pl.Utf8).alias("state"),
     )
 
     # Dealer → country, market
-    dl = dealer.polars().select(
-        pl.col("Dealer_ID").cast(pl.Utf8).alias("dealId"),
-        pl.col("Country").alias("country"),
-        pl.col("Region").alias("market"),
-    ).unique(subset=["dealId"])
+    dl = (
+        dealer.polars()
+        .select(
+            pl.col("Dealer_ID").cast(pl.Utf8).alias("dealId"),
+            pl.col("Country").alias("country"),
+            pl.col("Region").alias("market"),
+        )
+        .unique(subset=["dealId"])
+    )
     agg = agg.join(dl, on="dealId", how="left")
 
     # ── 5. Rounding ──
     _R4 = [
-        "labor_cost", "part_cost", "extra_cost", "total_cost",
-        "labor_cost_usd", "part_cost_usd", "extra_cost_usd", "total_cost_usd",
-        "labor_cost_tf", "part_cost_tf", "extra_cost_tf", "total_cost_tf",
-        "labor_cost_usd_tf", "part_cost_usd_tf", "extra_cost_usd_tf", "total_cost_usd_tf",
+        "labor_cost",
+        "part_cost",
+        "extra_cost",
+        "total_cost",
+        "labor_cost_usd",
+        "part_cost_usd",
+        "extra_cost_usd",
+        "total_cost_usd",
+        "labor_cost_tf",
+        "part_cost_tf",
+        "extra_cost_tf",
+        "total_cost_tf",
+        "labor_cost_usd_tf",
+        "part_cost_usd_tf",
+        "extra_cost_usd_tf",
+        "total_cost_usd_tf",
     ]
     agg = agg.with_columns([pl.col(c).round(4) for c in _R4])
     agg = agg.with_columns(pl.col("exchange_rate_to_usd").round(10))
@@ -141,22 +187,46 @@ def compute(output, common, dealer, doc_j1, doc_12v):
 
     # ── 6. Final select ──
     result = agg.select(
-        "claim_pk", "claim_id", "vin",
+        "claim_pk",
+        "claim_id",
+        "vin",
         pl.lit(Customer.PAG).alias("customer_id"),
+        pl.lit("General").alias("claim_category"),
         "repair_event_pk",
         pl.col("mileage").cast(pl.Int64),
-        "mileage_type", "repair_date", "occurrence_date", "received_date",
-        "country", "market", "invoice_id", "invoice_date", "project",
-        "labor_cost", "part_cost", "extra_cost", "total_cost",
-        "currency_code", "exchange_rate_to_usd",
-        "labor_cost_usd", "part_cost_usd", "extra_cost_usd", "total_cost_usd",
-        "labor_cost_tf", "part_cost_tf", "extra_cost_tf", "total_cost_tf",
-        "labor_cost_usd_tf", "part_cost_usd_tf", "extra_cost_usd_tf", "total_cost_usd_tf",
-        "serial_number", "dtc",
-        "voc", "city", "state",
+        "mileage_type",
+        "repair_date",
+        "occurrence_date",
+        "received_date",
+        "country",
+        "market",
+        "invoice_id",
+        "invoice_date",
+        "project",
+        "labor_cost",
+        "part_cost",
+        "extra_cost",
+        "total_cost",
+        "currency_code",
+        "exchange_rate_to_usd",
+        "labor_cost_usd",
+        "part_cost_usd",
+        "extra_cost_usd",
+        "total_cost_usd",
+        "labor_cost_tf",
+        "part_cost_tf",
+        "extra_cost_tf",
+        "total_cost_tf",
+        "labor_cost_usd_tf",
+        "part_cost_usd_tf",
+        "extra_cost_usd_tf",
+        "total_cost_usd_tf",
+        "serial_number",
+        "dtc",
+        "voc",
+        "city",
+        "state",
         "invoice_filename",
     ).sort("claim_pk")
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
 
     output.write_table(result)

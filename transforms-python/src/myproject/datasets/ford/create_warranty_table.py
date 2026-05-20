@@ -122,8 +122,7 @@ def compute(
             }
         )
         .with_columns(
-            (pl.col("Misc Expense").fill_null(0.0) - pl.col("VAT").fill_null(0.0))
-            .alias(WarrantyClaim.extra_cost),
+            (pl.col("Misc Expense").fill_null(0.0) - pl.col("VAT").fill_null(0.0)).alias(WarrantyClaim.extra_cost),
         )
         .drop(["Misc Expense", "VAT"])
     )
@@ -140,17 +139,13 @@ def compute(
     # -----------------------------------------------------------
     # 4c. Period lookup: VIN + Claim_Key → mail_received_date
     # -----------------------------------------------------------
-    period_lookup = (
-        tf_df
-        .select(
-            pl.col("VIN").alias("vin"),
-            pl.col("Claim_Key").alias("claim_id"),
-            pl.col("mail_received_date"),
-            pl.col("dtc_category"),
-            pl.col("source_filename"),
-        )
-        .unique(subset=["vin", "claim_id"])
-    )
+    period_lookup = tf_df.select(
+        pl.col("VIN").alias("vin"),
+        pl.col("Claim_Key").alias("claim_id"),
+        pl.col("mail_received_date"),
+        pl.col("dtc_category"),
+        pl.col("source_filename"),
+    ).unique(subset=["vin", "claim_id"])
 
     # -----------------------------------------------------------
     # 5. Join claims with cost data and period lookup
@@ -212,6 +207,7 @@ def compute(
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
+        pl.lit("General").alias(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),
@@ -249,10 +245,6 @@ def compute(
         pl.col("source_filename").alias(WarrantyClaim.invoice_filename),
     )
 
-    result = result.with_columns(
-        pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
-    )
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
+    result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
 
     output_dataset.write_table(result)

@@ -3,6 +3,7 @@
 Reuses the same RepairEvent schema and logic as the 48V pipeline,
 with C727-specific input/output datasets.
 """
+
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
 from ...schemas.customer import Customer
@@ -56,7 +57,7 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 2. Final select
+    # 2. Final select (column order must match RepairEvent.SCHEMA exactly)
     # -----------------------------------------------------------
     repair_events = repair_events.select(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
@@ -65,8 +66,8 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
-        pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("received_date").alias(RepairEvent.received_date),
+        pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("mileage").alias(RepairEvent.mileage),
         pl.col("mileage_type").alias(RepairEvent.mileage_type),
         pl.col("claim_count").alias(RepairEvent.claim_count),
@@ -89,10 +90,7 @@ def compute(
         pl.col("extra_cost_usd_tf").alias(RepairEvent.extra_cost_usd_tf),
         pl.col("total_cost_usd_tf").alias(RepairEvent.total_cost_usd_tf),
         pl.col("latest_invoice_date").alias(RepairEvent.latest_invoice_date),
-    )
-
-    repair_events = repair_events.with_columns(
-        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title")
+        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias(RepairEvent.title),
     )
 
     output_dataset.write_table(repair_events)

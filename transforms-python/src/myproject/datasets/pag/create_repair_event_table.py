@@ -1,4 +1,5 @@
 """PAG Repair Event — from Common Table, grouped by vin + repairStartDate."""
+
 import polars as pl
 from transforms.api import transform, Input, Output
 
@@ -51,7 +52,7 @@ def compute(output_dataset, common):
 
     # No-vin rows: each row is its own "group" — use claimNo as unique key
     # Remove claimNo from agg since it's already a groupby key
-    _novin_agg = [e for e in _AGG_EXPRS if not (hasattr(e, '_pyexpr') and 'claimNo' in str(e))]
+    _novin_agg = [e for e in _AGG_EXPRS if not (hasattr(e, "_pyexpr") and "claimNo" in str(e))]
     agg_novin = no_vin.group_by(["vin", "repairStartDate", "claimNo"]).agg(
         pl.col("repair_date").first(),
         pl.col("project").first(),
@@ -87,9 +88,14 @@ def compute(output_dataset, common):
     # ── 4. PK: vin present → PAG-{vin}-{repair_date}, vin null → PAG-NoVIN-{claimNo} ──
     agg = agg.with_columns(
         pl.when(pl.col("vin").is_not_null())
-          .then(pl.lit("PAG-") + pl.col("vin") + pl.lit("-") + pl.coalesce(pl.col("repair_date").cast(pl.Utf8), pl.col("claimNo")))
-          .otherwise(pl.lit("PAG-NoVIN-") + pl.col("claimNo"))
-          .alias("repair_event_pk"),
+        .then(
+            pl.lit("PAG-")
+            + pl.col("vin")
+            + pl.lit("-")
+            + pl.coalesce(pl.col("repair_date").cast(pl.Utf8), pl.col("claimNo"))
+        )
+        .otherwise(pl.lit("PAG-NoVIN-") + pl.col("claimNo"))
+        .alias("repair_event_pk"),
     )
 
     # ── 5. USD conversions ──
@@ -104,10 +110,22 @@ def compute(output_dataset, common):
 
     # ── 6. Rounding ──
     _R4 = [
-        "labor_cost", "part_cost", "extra_cost", "total_cost",
-        "labor_cost_usd", "part_cost_usd", "extra_cost_usd", "total_cost_usd",
-        "labor_cost_tf", "part_cost_tf", "extra_cost_tf", "total_cost_tf",
-        "labor_cost_usd_tf", "part_cost_usd_tf", "extra_cost_usd_tf", "total_cost_usd_tf",
+        "labor_cost",
+        "part_cost",
+        "extra_cost",
+        "total_cost",
+        "labor_cost_usd",
+        "part_cost_usd",
+        "extra_cost_usd",
+        "total_cost_usd",
+        "labor_cost_tf",
+        "part_cost_tf",
+        "extra_cost_tf",
+        "total_cost_tf",
+        "labor_cost_usd_tf",
+        "part_cost_usd_tf",
+        "extra_cost_usd_tf",
+        "total_cost_usd_tf",
     ]
     agg = agg.with_columns([pl.col(c).round(4) for c in _R4])
     agg = agg.with_columns(pl.col("exchange_rate_to_usd").round(10))
@@ -115,28 +133,44 @@ def compute(output_dataset, common):
     # ── 7. Title ──
     agg = agg.with_columns(
         pl.when(pl.col("vin").is_not_null())
-          .then(pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")"))
-          .otherwise(pl.lit("NoVIN (") + pl.col("claimNo").fill_null("") + pl.lit(")"))
-          .alias("title"),
+        .then(pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")"))
+        .otherwise(pl.lit("NoVIN (") + pl.col("claimNo").fill_null("") + pl.lit(")"))
+        .alias("title"),
     )
 
     # ── 8. Final select ──
     result = agg.select(
-        "repair_event_pk", "vin", "customer_id", "project",
+        "repair_event_pk",
+        "vin",
+        "customer_id",
+        pl.lit("General").alias("claim_category"),
+        "project",
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias("project_pk"),
-        "received_date", "repair_date",
+        "received_date",
+        "repair_date",
         pl.col("mileage").cast(pl.Int64),
         "mileage_type",
         pl.col("claim_count").cast(pl.Int64),
-        "labor_cost", "part_cost", "extra_cost", "total_cost",
-        "currency_code", "exchange_rate_to_usd",
-        "labor_cost_usd", "part_cost_usd", "extra_cost_usd", "total_cost_usd",
-        "labor_cost_tf", "part_cost_tf", "extra_cost_tf", "total_cost_tf",
-        "labor_cost_usd_tf", "part_cost_usd_tf", "extra_cost_usd_tf", "total_cost_usd_tf",
+        "labor_cost",
+        "part_cost",
+        "extra_cost",
+        "total_cost",
+        "currency_code",
+        "exchange_rate_to_usd",
+        "labor_cost_usd",
+        "part_cost_usd",
+        "extra_cost_usd",
+        "total_cost_usd",
+        "labor_cost_tf",
+        "part_cost_tf",
+        "extra_cost_tf",
+        "total_cost_tf",
+        "labor_cost_usd_tf",
+        "part_cost_usd_tf",
+        "extra_cost_usd_tf",
+        "total_cost_usd_tf",
         "latest_invoice_date",
         "title",
     ).sort("repair_event_pk")
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
 
     output_dataset.write_table(result)

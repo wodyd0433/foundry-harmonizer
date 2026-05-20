@@ -48,6 +48,7 @@ from ...schemas.repair_event import RepairEvent
 # I/O (RID only — path 사용 금지)
 # ---------------------------------------------------------------------------
 
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4",
@@ -102,6 +103,7 @@ def compute(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
+        pl.lit("General").alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.col("received_date").alias(RepairEvent.received_date),
@@ -133,7 +135,5 @@ def compute(
     repair_events = repair_events.with_columns(
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title")
     )
-
-    repair_events = repair_events.with_columns(pl.lit("General").alias("claim_category"))
 
     output_dataset.write_table(repair_events)

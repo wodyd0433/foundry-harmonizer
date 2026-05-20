@@ -1,4 +1,5 @@
 """GM Bolt Warranty Claim — Harmonize from Bolt Processed Verbatim."""
+
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.warranty_claim import WarrantyClaim
@@ -37,10 +38,16 @@ def compute(output_dataset, source):
 
     # 비용 컬럼 Float64 캐스트
     cost_cols = [
-        "Labor_Cost_USD", "Part_Cost_USD", "Total_Cost_USD",
-        "Misc_Cost_USD", "Towing_Cost_USD", "Alt_Transportation_Cost_USD",
-        "Admin_Cost_USD", "Tax_Cost_USD",
-        "OWT_Adjusted_Claim_Total", "Technical_Factor_pct",
+        "Labor_Cost_USD",
+        "Part_Cost_USD",
+        "Total_Cost_USD",
+        "Misc_Cost_USD",
+        "Towing_Cost_USD",
+        "Alt_Transportation_Cost_USD",
+        "Admin_Cost_USD",
+        "Tax_Cost_USD",
+        "OWT_Adjusted_Claim_Total",
+        "Technical_Factor_pct",
     ]
     df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
 
@@ -113,6 +120,7 @@ def compute(output_dataset, source):
         pl.col("Transaction_Id").alias("claim_id"),
         pl.col("VIN").alias("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
+        pl.lit("General").alias("claim_category"),
         (
             pl.lit("GM-")
             + pl.col("VIN").fill_null(pl.lit("UNKNOWN"))
@@ -154,7 +162,5 @@ def compute(output_dataset, source):
         pl.col("Repair_Dealer_State").alias("state"),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
 
     output_dataset.write_table(result)

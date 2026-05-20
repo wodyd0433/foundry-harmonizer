@@ -1,4 +1,5 @@
 """GM VITM Repair Event — Build repair event table from VITM Warranty Claim."""
+
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.repair_event import RepairEvent
@@ -46,6 +47,7 @@ def compute(output_dataset, source):
         pl.col("repair_event_pk"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
+        pl.lit("General").alias("claim_category"),
         pl.lit("VITM").alias("project"),
         pl.lit("GM-VITM").alias("project_pk"),
         pl.col("received_date"),
@@ -74,7 +76,5 @@ def compute(output_dataset, source):
         pl.col("latest_invoice_date"),
         (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title"),
     )
-
-    result = result.with_columns(pl.lit("General").alias("claim_category"))
 
     output_dataset.write_table(result)
