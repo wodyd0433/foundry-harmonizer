@@ -158,6 +158,7 @@ def compute(
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),
