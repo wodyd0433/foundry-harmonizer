@@ -150,7 +150,7 @@ def compute(
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Total").cast(pl.Float64, strict=False),
-            pl.col("issue_mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
+            pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
             *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS],
         )
@@ -159,21 +159,21 @@ def compute(
             (pl.col("Labor_Cost") * pl.col("_tf")).alias("labor_cost_tf"),
             (pl.col("Part_Cost") * pl.col("_tf")).alias("part_cost_tf"),
             (sm_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
-            pl.col("issue_repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
-            pl.col("issue_occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias("occurrence_date"),
-            pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
-            pl.col("issue_market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
-            pl.when(pl.col("issue_repair_date").is_not_null())
-            .then(pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("issue_repair_date")]))
+            pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
+            pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias("occurrence_date"),
+            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+            pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
+            pl.when(pl.col("repair_date").is_not_null())
+            .then(pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)]))
             .otherwise(None)
             .alias(WarrantyClaim.repair_event_pk),
-            pl.when(pl.col("issue_dtc").is_not_null() & (pl.col("issue_dtc") != ""))
-            .then(pl.col("issue_dtc").str.split(", "))
+            pl.when(pl.col("dtc").is_not_null() & (pl.col("dtc") != ""))
+            .then(pl.col("dtc").str.split(", "))
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
             # Convert serial_number to List(String)
-            pl.when(pl.col("issue_serial_number").is_not_null() & (pl.col("issue_serial_number") != ""))
-            .then(pl.col("issue_serial_number").str.split(",").list.eval(pl.element().str.strip_chars()))
+            pl.when(pl.col("serial_number").is_not_null() & (pl.col("serial_number") != ""))
+            .then(pl.col("serial_number").str.split(",").list.eval(pl.element().str.strip_chars()))
             .otherwise(pl.lit(None))
             .alias("serial_number_list"),
         )
@@ -185,16 +185,16 @@ def compute(
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
             pl.col(WarrantyClaim.repair_event_pk),
-            pl.col("issue_mileage").alias(WarrantyClaim.mileage),
-            pl.col("issue_mileage_type").alias(WarrantyClaim.mileage_type),
+            pl.col("mileage").alias(WarrantyClaim.mileage),
+            pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
             pl.col("repair_date").alias(WarrantyClaim.repair_date),
             pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
             pl.col("country").alias(WarrantyClaim.country),
-            pl.col("issue_market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
+            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
+            pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
@@ -215,7 +215,7 @@ def compute(
             ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * 1.30).alias(WarrantyClaim.total_cost_usd_tf),
             pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
-            pl.col("issue_voc").alias(WarrantyClaim.voc),
+            pl.col("voc").alias(WarrantyClaim.voc),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
             pl.col("path").alias(WarrantyClaim.invoice_filename),

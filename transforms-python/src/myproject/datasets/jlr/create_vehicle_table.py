@@ -58,18 +58,18 @@ def compute(
     # -----------------------------------------------------------
     sm_vehicles = (
         sm_enriched.polars(lazy=True)
-        .select("VIN", "issue_vehicle_name", "issue_vehicle_assembly_date", "issue_warranty_start_date", "issue_vehicle_sold_date")
+        .select("VIN", "vehicle_name", "vehicle_assembly_date", "warranty_start_date", "vehicle_sold_date")
         .unique(subset=["VIN"])
         .with_columns(
             pl.col("VIN").str.slice(9, 1).replace(MODEL_YEAR_MAP, default=None).alias(Vehicle.model_year),
-            pl.col("issue_vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.assembly_date),
-            pl.col("issue_warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.warranty_start_date),
-            pl.col("issue_vehicle_sold_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.sold_date),
+            pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.assembly_date),
+            pl.col("warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.warranty_start_date),
+            pl.col("vehicle_sold_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.sold_date),
         )
         .select(
             pl.col("VIN").alias(Vehicle.vin),
             pl.col(Vehicle.model_year),
-            pl.col("issue_vehicle_name").alias(Vehicle.model),
+            pl.col("vehicle_name").alias(Vehicle.model),
             pl.col(Vehicle.assembly_date),
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),

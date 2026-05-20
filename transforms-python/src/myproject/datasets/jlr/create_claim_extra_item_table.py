@@ -109,7 +109,7 @@ def compute(
         sm_result = _build_extra_items(
             sm_enriched.polars(lazy=True),
             "Wr_Label",
-            "issue_vehicle_name",
+            "vehicle_name",
             _SM_EXTRA_COLS,
         )
         result = pl.concat([qtr_result, sm_result])
