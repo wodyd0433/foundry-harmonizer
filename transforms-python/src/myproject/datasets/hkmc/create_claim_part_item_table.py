@@ -27,6 +27,11 @@ def compute(
     df = hkmc_intermediate.polars()
     fx = exchange_rate.polars()
 
+    # Create helper column for PK generation (null VIN → "Null" string); original vin stays unchanged
+    df = df.with_columns(
+        pl.col("vin").fill_null("Null").replace("", "Null").alias("_vin_for_pk"),
+    )
+
     # Replace null part_number with "Null" string to prevent PK from being null
     df = df.with_columns(
         pl.col("part_number").fill_null("Null").alias("part_number"),
@@ -54,7 +59,7 @@ def compute(
         pl.lit(Customer.HKMC).alias("customer_id"),
     )
     df = df.with_columns(
-        generate_claim_pk("customer_id", "vin", "claim_id").alias(ClaimPartItem.claim_pk),
+        generate_claim_pk("customer_id", "_vin_for_pk", "claim_id").alias(ClaimPartItem.claim_pk),
     )
 
     # Generate _group_idx: sequential index per (vin, claim_id, part_number) group (FCA pattern)
