@@ -27,8 +27,6 @@ def compute(
     # -----------------------------------------------------------
     # 1. Quarterly master data
     # -----------------------------------------------------------
-    # Invoice_ID, Dealer_Received_Date: 전체 100% NULL 확인 (v0.7)
-    # → 중간 표준화 데이터셋 없이 enriched에서 직접 처리
     qtr_df = (
         qtr_enriched.polars(lazy=True)
         .with_columns(
@@ -51,6 +49,7 @@ def compute(
             pl.first("dtc"),
             pl.first("voc"),
             pl.first("technician_comments"),
+            pl.first("inv_invoice_id"),
         )
         .with_columns(
             pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.assembly_date),
@@ -70,16 +69,16 @@ def compute(
             pl.col("vehicle_name").alias(MasterTable.vehicle_name),
             pl.col(MasterTable.assembly_date),
             pl.col(MasterTable.warranty_start_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),  # 100% NULL
+            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),
             pl.lit(Customer.JLR).alias(MasterTable.customer_id),
             pl.col("mileage").alias(MasterTable.mileage),
             pl.col("mileage_type").alias(MasterTable.mileage_type),
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),          # 100% NULL
+            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
             pl.col(MasterTable.country),
             pl.col("market").alias(MasterTable.market),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.invoice_id),             # 100% NULL
+            pl.col("inv_invoice_id").alias(MasterTable.invoice_id),               # v0.9: enriched에서 전달
             pl.col(MasterTable.invoice_date),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
@@ -96,50 +95,49 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 2. Sample Market master data
+    # 2. Sample Market master data (v0.9: samplemarket_enriched v2.2 컬럼명 사용 — issue_ prefix 제거)
     # -----------------------------------------------------------
-    # Invoice_ID, Dealer_Received_Date: 전체 100% NULL 확인 (v0.7)
     sm_df = (
         sm_enriched.polars(lazy=True)
         .with_columns(
-            pl.col("issue_mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
-            pl.col("issue_vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.assembly_date),
-            pl.col("issue_warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.warranty_start_date),
-            pl.col("issue_repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
-            pl.col("issue_occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
-            pl.col("issue_invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
-            pl.col("issue_market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(MasterTable.country),
-            pl.when(pl.col("issue_dtc").is_not_null())
-            .then(pl.col("issue_dtc").str.split(", "))
+            pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
+            pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.assembly_date),
+            pl.col("warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.warranty_start_date),
+            pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
+            pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
+            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
+            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(MasterTable.country),
+            pl.when(pl.col("dtc").is_not_null())
+            .then(pl.col("dtc").str.split(", "))
             .otherwise(pl.lit(None))
             .alias("dtc_list"),
         )
         .select(
             pl.col("Wr_Label").alias(MasterTable.claim_id),
             pl.col("VIN").alias(MasterTable.vin),
-            pl.col("issue_vehicle_name").alias(MasterTable.vehicle_name),
+            pl.col("vehicle_name").alias(MasterTable.vehicle_name),
             pl.col(MasterTable.assembly_date),
             pl.col(MasterTable.warranty_start_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),  # 100% NULL
+            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),
             pl.lit(Customer.JLR).alias(MasterTable.customer_id),
-            pl.col("issue_mileage").alias(MasterTable.mileage),
-            pl.col("issue_mileage_type").alias(MasterTable.mileage_type),
+            pl.col("mileage").alias(MasterTable.mileage),
+            pl.col("mileage_type").alias(MasterTable.mileage_type),
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),          # 100% NULL
+            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
             pl.col(MasterTable.country),
-            pl.col("issue_market").alias(MasterTable.market),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.invoice_id),             # 100% NULL
+            pl.col("market").alias(MasterTable.market),
+            pl.col("inv_invoice_id").alias(MasterTable.invoice_id),               # v0.9: enriched에서 전달
             pl.col(MasterTable.invoice_date),
-            pl.col("issue_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
-            pl.when(pl.col("issue_serial_number").is_not_null())
-            .then(pl.concat_list(pl.col("issue_serial_number")))
+            pl.when(pl.col("serial_number").is_not_null())
+            .then(pl.concat_list(pl.col("serial_number")))
             .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
             .alias(MasterTable.serial_number),
             pl.col("dtc_list").alias(MasterTable.dtc),
-            pl.col("issue_voc").alias(MasterTable.voc),
-            pl.col("issue_technician_comments").alias(MasterTable.comment),
+            pl.col("voc").alias(MasterTable.voc),
+            pl.col("technician_comments").alias(MasterTable.comment),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),
         )
