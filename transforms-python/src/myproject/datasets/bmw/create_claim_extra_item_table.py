@@ -7,6 +7,7 @@ BMW invoice extra cost columns (claim-level, repeated on every part line):
 One extra item row is generated per (Claim_ID, extra_type) where cost > 0.
 technical_factor = 0.50 (stored as fraction in enriched, not percentage).
 """
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -31,26 +32,30 @@ def _build_extra_items(
         pl.first("currency_code"),
         pl.first("technical_factor"),
         pl.first("exchange_rate_to_usd"),
-        pl.first("Model_code"),
+        pl.first("Project"),
         *agg_exprs,
     )
 
     frames = []
     for col_name in extra_cols:
         frame = claim_extra.select(
-            pl.concat_str([
-                pl.lit("BMW-"),
-                pl.col("VIN"),
-                pl.lit("-"),
-                pl.col("Claim_ID"),
-                pl.lit(f"-extra-{col_name}"),
-            ]).alias(ClaimExtraItem.claim_extra_item_pk),
-            pl.concat_str([
-                pl.lit("BMW-"),
-                pl.col("VIN"),
-                pl.lit("-"),
-                pl.col("Claim_ID"),
-            ]).alias(ClaimExtraItem.claim_pk),
+            pl.concat_str(
+                [
+                    pl.lit("BMW-"),
+                    pl.col("VIN"),
+                    pl.lit("-"),
+                    pl.col("Claim_ID"),
+                    pl.lit(f"-extra-{col_name}"),
+                ]
+            ).alias(ClaimExtraItem.claim_extra_item_pk),
+            pl.concat_str(
+                [
+                    pl.lit("BMW-"),
+                    pl.col("VIN"),
+                    pl.lit("-"),
+                    pl.col("Claim_ID"),
+                ]
+            ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.BMW).alias(ClaimExtraItem.customer_id),
             pl.lit(col_name).alias(ClaimExtraItem.extra_code),
@@ -62,12 +67,12 @@ def _build_extra_items(
             pl.col("Credit_note_date").alias(ClaimExtraItem.paid_date),
             pl.col("technical_factor").alias(ClaimExtraItem.technical_factor),
             (pl.col(col_name) * pl.col("technical_factor")).alias(ClaimExtraItem.extra_cost_tf),
-            (pl.col(col_name) * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(ClaimExtraItem.extra_cost_usd_tf),
-            pl.col("Model_code").alias(ClaimExtraItem.project),
+            (pl.col(col_name) * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(
+                ClaimExtraItem.extra_cost_usd_tf
+            ),
+            pl.col("Project").alias(ClaimExtraItem.project),
             pl.lit("Pack").alias(ClaimExtraItem.component),
-        ).filter(
-            pl.col(ClaimExtraItem.extra_cost) > 0.0
-        )
+        ).filter(pl.col(ClaimExtraItem.extra_cost) > 0.0)
         frames.append(frame.collect())
 
     return pl.concat(frames) if frames else pl.DataFrame(schema=ClaimExtraItem.SCHEMA)

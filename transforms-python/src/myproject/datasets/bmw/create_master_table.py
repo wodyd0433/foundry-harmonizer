@@ -2,6 +2,7 @@
 
 One row per Claim_ID with vehicle info, dates, part/serial/DTC info.
 """
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -34,7 +35,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.first("Repair_date"),
             pl.first("Application_number"),
             pl.first("Credit_note_date"),
-            pl.first("Model_code"),
+            pl.first("Project"),
             pl.first("Spare_part_number"),
             pl.col("Serial_part_number").alias("serial_number_agg"),
             pl.first("Defect_code"),
@@ -72,7 +73,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("Country").alias(MasterTable.market),
             pl.col("Application_number").alias(MasterTable.invoice_id),
             pl.col("Credit_note_date").alias(MasterTable.invoice_date),
-            pl.col("Model_code").alias(MasterTable.project),
+            pl.col("Project").alias(MasterTable.project),
             pl.col("Spare_part_number").alias(MasterTable.part_number),
             pl.col("serial_number_final").alias(MasterTable.serial_number),
             pl.col("dtc_list").alias(MasterTable.dtc),

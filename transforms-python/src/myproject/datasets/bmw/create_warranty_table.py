@@ -8,6 +8,7 @@ BMW invoice structure:
   - technical_factor = 0.50 (stored as fraction, not percentage like JLR).
   - currency_code = "EUR", exchange_rate_to_usd = 1.09 (from enriched).
 """
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -41,7 +42,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.first("Country"),
             pl.first("Application_number"),
             pl.first("Credit_note_date"),
-            pl.first("Model_code"),
+            pl.first("Project"),
             pl.first("Labor_Cost"),
             pl.col("Part_Cost").sum().alias("part_cost_sum"),
             pl.first("Handling_Charge"),
@@ -73,12 +74,14 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             # repair_event_pk: BMW-{VIN}-{Repair_date}
             pl.when(pl.col("Repair_date").is_not_null())
             .then(
-                pl.concat_str([
-                    pl.lit(Customer.BMW + "-"),
-                    pl.col("VIN"),
-                    pl.lit("-"),
-                    pl.col("Repair_date").cast(pl.Utf8),
-                ])
+                pl.concat_str(
+                    [
+                        pl.lit(Customer.BMW + "-"),
+                        pl.col("VIN"),
+                        pl.lit("-"),
+                        pl.col("Repair_date").cast(pl.Utf8),
+                    ]
+                )
             )
             .otherwise(None)
             .alias(WarrantyClaim.repair_event_pk),
@@ -97,7 +100,9 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             .alias("serial_number_final"),
         )
         .select(
-            pl.concat_str([pl.lit("BMW-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(WarrantyClaim.claim_pk),
+            pl.concat_str([pl.lit("BMW-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+                WarrantyClaim.claim_pk
+            ),
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.BMW).alias(WarrantyClaim.customer_id),
@@ -111,7 +116,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("Country").alias(WarrantyClaim.market),
             pl.col("Application_number").alias(WarrantyClaim.invoice_id),
             pl.col("Credit_note_date").alias(WarrantyClaim.invoice_date),
-            pl.col("Model_code").alias(WarrantyClaim.project),
+            pl.col("Project").alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost_sum").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
@@ -125,11 +130,16 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
             pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
             pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
-            (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(WarrantyClaim.total_cost_tf),
+            (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(
+                WarrantyClaim.total_cost_tf
+            ),
             (pl.col("labor_cost_tf") * pl.col("exchange_rate_to_usd")).alias(WarrantyClaim.labor_cost_usd_tf),
             (pl.col("part_cost_tf") * pl.col("exchange_rate_to_usd")).alias(WarrantyClaim.part_cost_usd_tf),
             (pl.col("extra_cost_tf") * pl.col("exchange_rate_to_usd")).alias(WarrantyClaim.extra_cost_usd_tf),
-            ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * pl.col("exchange_rate_to_usd")).alias(WarrantyClaim.total_cost_usd_tf),
+            (
+                (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf"))
+                * pl.col("exchange_rate_to_usd")
+            ).alias(WarrantyClaim.total_cost_usd_tf),
             pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
             pl.col("dtc_list").alias(WarrantyClaim.dtc),
             pl.col("Defect_description").alias(WarrantyClaim.voc),
@@ -140,8 +150,6 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
     )
 
     result = df.collect()
-    result = result.with_columns(
-        pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP)
-    )
+    result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
     result = result.with_columns(pl.lit("General").alias("claim_category"))
     output_dataset.write_table(result)

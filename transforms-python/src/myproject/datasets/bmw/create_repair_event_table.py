@@ -3,6 +3,7 @@
 Repair events are derived by grouping warranty claim lines by (VIN, Repair_date).
 Labor_Cost and extra costs are claim-level; Part_Cost is summed across lines.
 """
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -31,7 +32,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.first("Mileage"),
             pl.first("Mileage_type"),
             pl.first("Credit_note_date").alias("invoice_date"),
-            pl.first("Model_code"),
+            pl.first("Project"),
             pl.first("Labor_Cost"),
             pl.col("Part_Cost").sum().alias("part_cost_sum"),
             pl.first("Handling_Charge"),
@@ -55,9 +56,7 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             (pl.col("part_cost_sum") * pl.col("technical_factor")).alias("part_cost_tf"),
             (pl.col("extra_cost") * pl.col("technical_factor")).alias("extra_cost_tf"),
         )
-        .filter(
-            pl.col("VIN").is_not_null() & pl.col("Repair_date").is_not_null()
-        )
+        .filter(pl.col("VIN").is_not_null() & pl.col("Repair_date").is_not_null())
         .with_columns(
             pl.concat_str(
                 [pl.lit(Customer.BMW + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Repair_date").cast(pl.Utf8)]
@@ -69,14 +68,13 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
     # 2. Aggregate claim-level data to repair event level (VIN + Repair_date)
     # -----------------------------------------------------------
     repair_events = (
-        claim_df
-        .group_by("repair_event_pk")
+        claim_df.group_by("repair_event_pk")
         .agg(
             pl.first("VIN"),
             pl.first("Repair_date").alias("repair_date"),
             pl.first("Mileage").alias("mileage"),
             pl.first("Mileage_type").alias("mileage_type"),
-            pl.first("Model_code").alias("project"),
+            pl.first("Project").alias("project"),
             pl.first("currency_code"),
             pl.first("exchange_rate_to_usd"),
             pl.col("Labor_Cost").sum().alias("labor_cost"),
@@ -130,8 +128,6 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
         (pl.col("VIN") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias(RepairEvent.title),
     ).collect()
 
-    result = result.with_columns(
-        pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP)
-    )
+    result = result.with_columns(pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP))
     result = result.with_columns(pl.lit("General").alias("claim_category"))
     output_dataset.write_table(result)

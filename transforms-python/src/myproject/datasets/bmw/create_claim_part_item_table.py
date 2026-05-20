@@ -6,6 +6,7 @@ BMW invoice: each row in enriched is already a part line item.
   - Line_No: line identifier within the claim.
   - technical_factor = 0.50 (stored as fraction in enriched, not percentage).
 """
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -27,27 +28,29 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
     # -----------------------------------------------------------
     result = (
         bmw_enriched.polars(lazy=True)
-        .filter(
-            pl.col("Part_Cost").is_not_null() & (pl.col("Part_Cost") > 0.0)
-        )
+        .filter(pl.col("Part_Cost").is_not_null() & (pl.col("Part_Cost") > 0.0))
         .select(
-            pl.concat_str([
-                pl.lit("BMW-"),
-                pl.col("VIN"),
-                pl.lit("-"),
-                pl.col("Claim_ID"),
-                pl.lit("-"),
-                pl.col("Line_No").fill_null("0"),
-                pl.lit("-"),
-                pl.col("Spare_part_number").fill_null("unknown"),
-                pl.lit("-part"),
-            ]).alias(ClaimPartItem.claim_part_item_pk),
-            pl.concat_str([
-                pl.lit("BMW-"),
-                pl.col("VIN"),
-                pl.lit("-"),
-                pl.col("Claim_ID"),
-            ]).alias(ClaimPartItem.claim_pk),
+            pl.concat_str(
+                [
+                    pl.lit("BMW-"),
+                    pl.col("VIN"),
+                    pl.lit("-"),
+                    pl.col("Claim_ID"),
+                    pl.lit("-"),
+                    pl.col("Line_No").fill_null("0"),
+                    pl.lit("-"),
+                    pl.col("Spare_part_number").fill_null("unknown"),
+                    pl.lit("-part"),
+                ]
+            ).alias(ClaimPartItem.claim_part_item_pk),
+            pl.concat_str(
+                [
+                    pl.lit("BMW-"),
+                    pl.col("VIN"),
+                    pl.lit("-"),
+                    pl.col("Claim_ID"),
+                ]
+            ).alias(ClaimPartItem.claim_pk),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.BMW).alias(ClaimPartItem.customer_id),
             pl.col("Spare_part_number").alias(ClaimPartItem.part_number),
@@ -60,8 +63,10 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("Credit_note_date").alias(ClaimPartItem.paid_date),
             pl.col("technical_factor").alias(ClaimPartItem.technical_factor),
             (pl.col("Part_Cost") * pl.col("technical_factor")).alias(ClaimPartItem.part_cost_tf),
-            (pl.col("Part_Cost") * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(ClaimPartItem.part_cost_usd_tf),
-            pl.col("Model_code").alias(ClaimPartItem.project),
+            (pl.col("Part_Cost") * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(
+                ClaimPartItem.part_cost_usd_tf
+            ),
+            pl.col("Project").alias(ClaimPartItem.project),
             pl.lit("Pack").alias(ClaimPartItem.component),
         )
         .collect()

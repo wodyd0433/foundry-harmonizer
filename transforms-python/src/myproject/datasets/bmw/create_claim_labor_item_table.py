@@ -11,6 +11,7 @@ Notes:
   - labor_description: not available → NULL
   - technical_factor = 0.50 (stored as fraction in enriched, not percentage).
 """
+
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -40,11 +41,9 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.first("currency_code"),
             pl.first("technical_factor"),
             pl.first("exchange_rate_to_usd"),
-            pl.first("Model_code"),
+            pl.first("Project"),
         )
-        .filter(
-            pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0)
-        )
+        .filter(pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0))
         .with_columns(
             # BMW invoices have no labor code; use "labor" as a standard placeholder
             pl.lit("labor").alias(ClaimLaborItem.labor_code),
@@ -71,8 +70,10 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
             pl.col("Credit_note_date").alias(ClaimLaborItem.paid_date),
             pl.col("technical_factor").alias(ClaimLaborItem.technical_factor),
             (pl.col("Labor_Cost") * pl.col("technical_factor")).alias(ClaimLaborItem.labor_cost_tf),
-            (pl.col("Labor_Cost") * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(ClaimLaborItem.labor_cost_usd_tf),
-            pl.col("Model_code").alias(ClaimLaborItem.project),
+            (pl.col("Labor_Cost") * pl.col("exchange_rate_to_usd") * pl.col("technical_factor")).alias(
+                ClaimLaborItem.labor_cost_usd_tf
+            ),
+            pl.col("Project").alias(ClaimLaborItem.project),
             pl.lit("Pack").alias(ClaimLaborItem.component),
         )
         .collect()
