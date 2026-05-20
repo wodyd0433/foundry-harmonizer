@@ -60,18 +60,25 @@ def compute(
         .alias(WarrantyClaim.dtc),
     )
 
-    # ----- 3. Compute TF rate (technical_factor is stored as percentage, e.g. 45 → 0.45) -----
+    # ----- 3. Cast cost columns to Float64 (intermediate outputs Long) -----
+    claims = claims.with_columns(
+        pl.col("labor_cost").cast(pl.Float64),
+        pl.col("part_cost").cast(pl.Float64),
+        pl.col("extra_cost").cast(pl.Float64),
+    )
+
+    # ----- 4. Compute TF rate (technical_factor is stored as percentage, e.g. 45 → 0.45) -----
     claims = claims.with_columns(
         (pl.col("technical_factor") / 100.0).alias("_tf"),
     )
 
-    # ----- 4. Assign customer_id, mileage_type -----
+    # ----- 5. Assign customer_id, mileage_type -----
     claims = claims.with_columns(
         pl.lit(Customer.HKMC).alias(WarrantyClaim.customer_id),
         pl.lit(DEFAULT_MILEAGE_TYPE).alias(WarrantyClaim.mileage_type),
     )
 
-    # ----- 5. Assign repair_event_pk (fuzzy grouping by VIN + repair_date + mileage) -----
+    # ----- 6. Assign repair_event_pk (fuzzy grouping by VIN + repair_date + mileage) -----
     claims = assign_repair_event_groups(
         claims,
         customer_id=Customer.HKMC,
@@ -79,12 +86,15 @@ def compute(
         mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
     )
 
-    # ----- 6. Generate claim_pk -----
+    # ----- 7. Generate claim_pk -----
     claims = claims.with_columns(
         generate_claim_pk(WarrantyClaim.customer_id, WarrantyClaim.vin, "claim_id").alias(WarrantyClaim.claim_pk),
     )
 
-    # ----- 7. Join exchange rate (asof join: most recent rate on or before invoice_date) -----
+    # ----- 8. Deduplicate at claim level (FCA pattern: one row per vin+claim_id) -----
+    claims = claims.unique(subset=["vin", "claim_id"])
+
+    # ----- 9. Join exchange rate (asof join: most recent rate on or before invoice_date) -----
     claims = claims.sort(WarrantyClaim.invoice_date)
     claims = claims.join_asof(
         fx,
@@ -93,7 +103,7 @@ def compute(
         strategy="backward",
     )
 
-    # ----- 8. Recompute total_cost as sum of components (align with FCA/PAG pattern) -----
+    # ----- 10. Recompute total_cost as sum of components (align with FCA/PAG pattern) -----
     claims = claims.with_columns(
         (
             pl.col("labor_cost").fill_null(0)
@@ -102,7 +112,7 @@ def compute(
         ).alias("total_cost"),
     )
 
-    # ----- 9. Compute USD and TF cost columns -----
+    # ----- 11. Compute USD and TF cost columns -----
     claims = claims.with_columns(
         # USD costs
         (pl.col("labor_cost") * pl.col("_fx_rate")).alias(WarrantyClaim.labor_cost_usd),
@@ -121,14 +131,14 @@ def compute(
         (pl.col("total_cost") * pl.col("_tf") * pl.col("_fx_rate")).alias(WarrantyClaim.total_cost_usd_tf),
     )
 
-    # ----- 10. Final select matching WarrantyClaim.SCHEMA -----
+    # ----- 12. Final select matching WarrantyClaim.SCHEMA -----
     result = claims.select(
         pl.col(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
         pl.col(WarrantyClaim.repair_event_pk),
-        pl.col(WarrantyClaim.mileage),
+        pl.col(WarrantyClaim.mileage).cast(pl.Int64),
         pl.col(WarrantyClaim.mileage_type),
         pl.col(WarrantyClaim.repair_date),
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),

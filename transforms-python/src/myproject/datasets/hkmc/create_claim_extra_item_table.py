@@ -30,6 +30,11 @@ def compute(
     # Filter: only rows with extra_cost > 0
     df = df.filter(pl.col("extra_cost") > 0)
 
+    # Cast cost column to Float64 (intermediate outputs Long)
+    df = df.with_columns(
+        pl.col("extra_cost").cast(pl.Float64),
+    )
+
     # Prepare exchange rate
     fx = (
         fx.select(
@@ -48,9 +53,18 @@ def compute(
         generate_claim_pk("customer_id", "vin", "claim_id").alias(ClaimExtraItem.claim_pk),
     )
 
-    # Generate claim_extra_item_pk
+    # Generate _group_idx: sequential index per (vin, claim_id) group (FCA pattern)
     df = df.with_columns(
-        (pl.col(ClaimExtraItem.claim_pk) + pl.lit("-E")).alias(ClaimExtraItem.claim_extra_item_pk),
+        pl.lit(1).cum_sum().over("vin", "claim_id").cast(pl.Utf8).alias("_group_idx"),
+    )
+
+    # Generate claim_extra_item_pk (claim_pk + "E" + group_idx)
+    df = df.with_columns(
+        (
+            pl.col(ClaimExtraItem.claim_pk)
+            + pl.lit("-E-")
+            + pl.col("_group_idx")
+        ).alias(ClaimExtraItem.claim_extra_item_pk),
     )
 
     # Technical factor

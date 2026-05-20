@@ -27,8 +27,17 @@ def compute(
     df = hkmc_intermediate.polars()
     fx = exchange_rate.polars()
 
+    # Replace null part_number with "Null" string to prevent PK from being null
+    df = df.with_columns(
+        pl.col("part_number").fill_null("Null").alias("part_number"),
+    )
     # Filter: only rows with a part_number
-    df = df.filter(pl.col("part_number").is_not_null() & (pl.col("part_number") != ""))
+    df = df.filter(pl.col("part_number") != "")
+
+    # Cast cost column to Float64 (intermediate outputs Long)
+    df = df.with_columns(
+        pl.col("part_cost").cast(pl.Float64),
+    )
 
     # Prepare exchange rate
     fx = (
@@ -48,9 +57,20 @@ def compute(
         generate_claim_pk("customer_id", "vin", "claim_id").alias(ClaimPartItem.claim_pk),
     )
 
-    # Generate claim_part_item_pk (claim_pk + part_number)
+    # Generate _group_idx: sequential index per (vin, claim_id, part_number) group (FCA pattern)
     df = df.with_columns(
-        (pl.col(ClaimPartItem.claim_pk) + pl.lit("-P-") + pl.col("part_number")).alias(ClaimPartItem.claim_part_item_pk),
+        pl.lit(1).cum_sum().over("vin", "claim_id", "part_number").cast(pl.Utf8).alias("_group_idx"),
+    )
+
+    # Generate claim_part_item_pk (claim_pk + part_number + group_idx)
+    df = df.with_columns(
+        (
+            pl.col(ClaimPartItem.claim_pk)
+            + pl.lit("-P-")
+            + pl.col("part_number")
+            + pl.lit("-")
+            + pl.col("_group_idx")
+        ).alias(ClaimPartItem.claim_part_item_pk),
     )
 
     # Technical factor
