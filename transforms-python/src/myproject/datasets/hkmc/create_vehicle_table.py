@@ -22,6 +22,11 @@ def compute(
 ):
     df = hkmc_intermediate.polars()
 
+    # Replace null/empty VIN with "Null" string (VIN is the PK — must be non-null)
+    df = df.with_columns(
+        pl.col("vin").fill_null("Null").replace("", "Null"),
+    )
+
     # Deduplicate by VIN, keeping the first non-null values
     vehicles = (
         df.sort("repair_date", descending=True)

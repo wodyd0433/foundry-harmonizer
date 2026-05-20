@@ -64,7 +64,7 @@ def compute(
 
     # Generate _group_idx: sequential index per (vin, claim_id, part_number) group (FCA pattern)
     df = df.with_columns(
-        pl.lit(1).cum_sum().over("vin", "claim_id", "part_number").cast(pl.Utf8).alias("_group_idx"),
+        pl.lit(1).cum_sum().over("_vin_for_pk", "claim_id", "part_number").cast(pl.Utf8).alias("_group_idx"),
     )
 
     # Generate claim_part_item_pk (claim_pk + part_number + group_idx)

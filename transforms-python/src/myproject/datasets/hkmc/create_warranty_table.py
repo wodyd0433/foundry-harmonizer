@@ -31,9 +31,10 @@ def compute(
     claims = hkmc_intermediate.polars()
     fx = exchange_rate.polars()
 
-    # Create helper column for PK generation (null VIN → "Null" string); original vin stays unchanged
+    # Save original vin (preserves nulls for output), then override vin with non-null for all operations
     claims = claims.with_columns(
-        pl.col("vin").fill_null("Null").replace("", "Null").alias("_vin_for_pk"),
+        pl.col("vin").alias("_vin_original"),
+        pl.col("vin").fill_null("Null").replace("", "Null").alias("vin"),
     )
 
     # ----- 1. Prepare exchange rate lookup (most recent rate on or before invoice_date) -----
@@ -93,7 +94,7 @@ def compute(
 
     # ----- 7. Generate claim_pk -----
     claims = claims.with_columns(
-        generate_claim_pk(WarrantyClaim.customer_id, "_vin_for_pk", "claim_id").alias(WarrantyClaim.claim_pk),
+        generate_claim_pk(WarrantyClaim.customer_id, WarrantyClaim.vin, "claim_id").alias(WarrantyClaim.claim_pk),
     )
 
     # ----- 8. Deduplicate at claim level (FCA pattern: one row per vin+claim_id) -----
@@ -140,7 +141,7 @@ def compute(
     result = claims.select(
         pl.col(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
-        pl.col(WarrantyClaim.vin),
+        pl.col("_vin_original").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage).cast(pl.Int64),
