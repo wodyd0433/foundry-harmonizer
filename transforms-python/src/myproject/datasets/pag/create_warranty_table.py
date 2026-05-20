@@ -20,9 +20,10 @@ def compute(output, common, dealer, doc_j1, doc_12v):
     # ── 1. Load common table ──
     cm = common.polars()
 
-    # ── 2. Group by vin + claimNo ──
-    agg = cm.group_by(["vin", "claimNo"]).agg(
-        pl.col("debit_note_number").first(),
+    # ── 2. Group by vin + claimNo + debit_note_number ──
+    #   Rows with the same vin+claimNo but different debit_note_number
+    #   (e.g. analysed vs nonrequested) must remain separate warranty claims.
+    agg = cm.group_by(["vin", "claimNo", "debit_note_number"]).agg(
         pl.col("project").first(),
         pl.col("repairStartDate").first(),
         pl.col("currency").first().alias("currency_code"),
