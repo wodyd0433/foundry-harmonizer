@@ -73,6 +73,10 @@ def compute(
     if sm_df.is_empty():
         claims_base = qtr_claims
     else:
+        _sm_extra = (
+            pl.col("Handling").cast(pl.Float64, strict=False).fill_null(0.0)
+            + pl.col("Miscellaneous").cast(pl.Float64, strict=False).fill_null(0.0)
+        )
         sm_claims = sm_df.select(
             pl.col("VIN").alias("vin"),
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
@@ -80,6 +84,7 @@ def compute(
             pl.col("mileage_type").alias("mileage_type"),
             pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
             pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
+            _sm_extra.alias("extra_cost"),
             pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
@@ -87,6 +92,7 @@ def compute(
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
             (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
             (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+            (_sm_extra * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
             (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
         )
         claims_base = pl.concat([qtr_claims, sm_claims])
