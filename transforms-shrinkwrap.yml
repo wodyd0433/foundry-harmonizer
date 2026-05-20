@@ -911,11 +911,16 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.language-model-service..language-model.gpt-5-4-nano"
-- alias: "ri.mio.main.media-set.72f1a68c-09bc-48f5-8f8e-73eac916bf77"
+- alias: "ri.mio.main.media-set.25b7700a-c752-442d-aa01-74fc38696a2c"
   modes:
   - "READ"
   path: "/deprecated-field"
-  rid: "ri.mio.main.media-set.72f1a68c-09bc-48f5-8f8e-73eac916bf77"
+  rid: "ri.mio.main.media-set.25b7700a-c752-442d-aa01-74fc38696a2c"
+- alias: "ri.mio.main.media-set.e2411fb3-4a7c-4e27-91f2-e01d5953bbde"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.mio.main.media-set.e2411fb3-4a7c-4e27-91f2-e01d5953bbde"
 - alias: "ri.mio.main.media-set.f1402d35-566b-482c-b9e3-148c0378a1d7"
   modes:
   - "READ"
