@@ -73,6 +73,7 @@ def compute(
             pl.first("dtc"),
             pl.first("voc"),
             pl.first("path").alias("invoice_filename"),
+            pl.first("inv_invoice_id"),  # ClaimGuard Invoice ID 필터용
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -114,7 +115,7 @@ def compute(
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
             pl.col("country").alias(WarrantyClaim.country),
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
+            pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),  # 수정: null 고정 → inv_invoice_id 사용 (MRMAQTR...)
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
