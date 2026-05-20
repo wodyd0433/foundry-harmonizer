@@ -13,7 +13,7 @@ from ...schemas.vehicle import Vehicle
         "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a",
     ),
     claim_info_json=Input(
-        "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17",
+        "ri.foundry.main.dataset.670a642f-a61c-47f9-ae02-40521227fb23",
     ),
 )
 def compute(
