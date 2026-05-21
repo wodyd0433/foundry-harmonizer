@@ -54,6 +54,9 @@ def compute(
             pl.first("technical_factor"),
             pl.first("vehicle_name"),
             pl.first("invoice_date"),
+            # total_cost_tf: 행별 TF를 먼저 곱한 후 합산 → SUM(Total_i × TF_i)
+            # first(TF)를 전체 합산에 곱하면 행마다 TF가 다를 경우 오차 발생
+            (pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0) * (pl.col("technical_factor") / 100.0)).sum().alias("total_cost_tf"),
         )
         .select(
             pl.col("VIN").alias("vin"),
@@ -75,9 +78,7 @@ def compute(
                 "part_cost_tf"
             ),
             (pl.col("extra_cost_raw") * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
-            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
-                "total_cost_tf"
-            ),
+            pl.col("total_cost_tf"),  # .agg()에서 SUM(Total_i × TF_i)로 계산된 값 사용
         )
     )
 
