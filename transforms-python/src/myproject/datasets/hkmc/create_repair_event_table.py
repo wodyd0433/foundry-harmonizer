@@ -26,6 +26,7 @@ def compute(
     repair_events = claims_df.group_by("repair_event_pk").agg(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
+        pl.col("claim_category").first(),
         pl.col("project").first(),
         pl.col("repair_date").max().alias("repair_date"),
         pl.col("received_date").min().alias("received_date"),
