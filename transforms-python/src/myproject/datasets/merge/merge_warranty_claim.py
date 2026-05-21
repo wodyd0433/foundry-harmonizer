@@ -15,6 +15,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     bmw_dataset=Input("ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5"),
     gm_bolt_dataset=Input("ri.foundry.main.dataset.ad5c5cd9-61c3-449e-bc1b-a45a67bdecf5"),
     gm_vitm_dataset=Input("ri.foundry.main.dataset.8fad465e-315e-4418-b64c-73158dabe896"),
+    hkmc_dataset=Input("ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -26,6 +27,7 @@ def compute(
     bmw_dataset: LightweightInput,
     gm_bolt_dataset: LightweightInput,
     gm_vitm_dataset: LightweightInput,
+    hkmc_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -37,6 +39,7 @@ def compute(
             bmw_dataset.polars(),
             gm_bolt_dataset.polars(),
             gm_vitm_dataset.polars(),
+            hkmc_dataset.polars(),
         ],
         how="diagonal",  # 고객별 추가 컬럼(e.g. JLR invoice_filename) 허용
     )

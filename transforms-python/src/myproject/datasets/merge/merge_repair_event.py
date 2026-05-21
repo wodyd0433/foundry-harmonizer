@@ -13,6 +13,7 @@ from ...schemas.repair_event import RepairEvent
     bmw_dataset=Input("ri.foundry.main.dataset.490eb375-3f89-41ae-9ece-21e32f6e8b85"),
     gm_bolt_dataset=Input("ri.foundry.main.dataset.8788bce2-1f4d-400a-8d4d-079955733a04"),
     gm_vitm_dataset=Input("ri.foundry.main.dataset.b0eaf954-566e-4950-8e82-8fed18ef03ae"),
+    hkmc_dataset=Input("ri.foundry.main.dataset.e3867dcf-e2fc-4e16-9d05-820d4ef6ce47"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -24,6 +25,7 @@ def compute(
     bmw_dataset: LightweightInput,
     gm_bolt_dataset: LightweightInput,
     gm_vitm_dataset: LightweightInput,
+    hkmc_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -35,6 +37,7 @@ def compute(
             bmw_dataset.polars(),
             gm_bolt_dataset.polars(),
             gm_vitm_dataset.polars(),
+            hkmc_dataset.polars(),
         ],
         how="diagonal",
     )
