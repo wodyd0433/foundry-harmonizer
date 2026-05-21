@@ -80,7 +80,7 @@ def compute(
         pl.col(ClaimPartItem.part_description),
         pl.col(ClaimPartItem.quantity),
         pl.col(ClaimPartItem.part_cost),
-        pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.currency_code),
+        pl.lit("USD").alias(ClaimPartItem.currency_code),
         pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.exchange_rate_to_usd),
         pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.part_cost_usd),
         pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),

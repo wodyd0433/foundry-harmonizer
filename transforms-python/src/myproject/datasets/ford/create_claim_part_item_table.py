@@ -8,6 +8,7 @@ from ...schemas.claim_part_item import ClaimPartItem
 PERIOD_TF_RATES = {
     "2503": 0.68,
     "2511": 0.6864,
+    "2603": 0.6626,
 }
 
 
@@ -165,7 +166,7 @@ def compute(
         pl.col(ClaimPartItem.part_description),
         pl.col(ClaimPartItem.quantity),
         pl.col(ClaimPartItem.part_cost),
-        pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.currency_code),
+        pl.lit("USD").alias(ClaimPartItem.currency_code),
         pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.exchange_rate_to_usd),
         pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.part_cost_usd),
         pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
