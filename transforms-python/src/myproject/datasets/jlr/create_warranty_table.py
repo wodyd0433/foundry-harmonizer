@@ -74,13 +74,18 @@ def compute(
             pl.first("voc"),
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),  # ClaimGuard Invoice ID 필터용
+            pl.first("inv_country"),     # 인보이스 Country (ISO 3자리, e.g. GBR/FRA/ITA) → country 1순위
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False),
             pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
-            pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
+            # country 우선순위: 1. 인보이스 Country (GBR/FRA/ITA 등) → 2. market 추출값 폴백
+            pl.coalesce([
+                pl.col("inv_country"),
+                pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", ""),
+            ]).alias("country"),
             pl.when(pl.col("repair_date").is_not_null())
             .then(
                 pl.concat_str(
