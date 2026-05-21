@@ -1,7 +1,15 @@
-"""GM Bolt Vehicle — Build vehicle table from Bolt Processed Verbatim."""
+"""GM Bolt Vehicle — Build vehicle table from Bolt Processed Verbatim.
+
+NOTE: Temporarily excludes Volt D2 vehicles (VIN prefix 1G1R) that were
+misclassified under the BOLT invoice. These 11 VINs belong to VITM.
+Pending CS confirmation for permanent resolution.
+"""
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.vehicle import Vehicle
+
+# Volt VIN prefixes that should NOT be in Bolt Vehicle (PHEV, P2.7 platform)
+_VOLT_VIN_PREFIX = "1G1R"
 
 
 @transform.using(
@@ -15,6 +23,9 @@ def compute(output_dataset, source):
     df = source.polars()
 
     df = df.filter(pl.col("VIN").is_not_null())
+
+    # Exclude misclassified Volt D2 VINs (temporary fix pending CS resolution)
+    df = df.filter(~pl.col("VIN").str.starts_with(_VOLT_VIN_PREFIX))
 
     agg = df.group_by("VIN").agg(
         pl.col("Model_Year").drop_nulls().last(),
