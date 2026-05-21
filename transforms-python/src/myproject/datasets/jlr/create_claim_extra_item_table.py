@@ -3,7 +3,7 @@
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
-from ...schemas.claim_extra_item import ClaimExtraItem
+from ...schemas.claim_extra_item_jlr import ClaimExtraItemJLR as ClaimExtraItem
 
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
@@ -33,6 +33,8 @@ def _build_extra_items(
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
         pl.first("Replacement_Type").alias("_replacement_type"),
+        pl.first("Invoice_Type").alias("_invoice_type"),
+        pl.first("market").alias("_market"),
         *agg_exprs,
     )
 
@@ -72,6 +74,8 @@ def _build_extra_items(
             ),
             pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
             pl.col("_replacement_type").alias(ClaimExtraItem.component),
+            pl.col("_invoice_type").alias(ClaimExtraItem.invoice_type),
+            pl.col("_market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias(ClaimExtraItem.country),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)
 
