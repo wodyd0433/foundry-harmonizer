@@ -12,8 +12,7 @@ from ...schemas.claim_extra_item import ClaimExtraItem
     fca_gsw_dataset=Input("ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"),
     pag_dataset=Input("ri.foundry.main.dataset.3dc458c2-a999-4d24-a9f1-d8193a88253c"),
     bmw_dataset=Input("ri.foundry.main.dataset.84b04b6c-29fe-4c1b-a313-736ffada1437"),
-    gm_bolt_dataset=Input("ri.foundry.main.dataset.fde7f69e-d600-473d-ad00-c40002f60f3a"),
-    gm_vitm_dataset=Input("ri.foundry.main.dataset.0f9c05e1-439b-4801-aef6-5f9f82fce7d7"),
+    gm_dataset=Input("ri.foundry.main.dataset.a7a7914c-7dd2-4c39-b379-a84e00888a76"),
     hkmc_dataset=Input("ri.foundry.main.dataset.f0e98bb6-c496-4d00-b0c0-a1daac8d55df"),
 )
 def compute(
@@ -23,8 +22,7 @@ def compute(
     fca_gsw_dataset: LightweightInput,
     pag_dataset: LightweightInput,
     bmw_dataset: LightweightInput,
-    gm_bolt_dataset: LightweightInput,
-    gm_vitm_dataset: LightweightInput,
+    gm_dataset: LightweightInput,
     hkmc_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
@@ -34,8 +32,7 @@ def compute(
             fca_gsw_dataset.polars(),
             pag_dataset.polars(),
             bmw_dataset.polars(),
-            gm_bolt_dataset.polars(),
-            gm_vitm_dataset.polars(),
+            gm_dataset.polars(),
             hkmc_dataset.polars(),
         ],
         how="diagonal_relaxed",
