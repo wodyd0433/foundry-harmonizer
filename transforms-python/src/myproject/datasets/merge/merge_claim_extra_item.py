@@ -14,6 +14,7 @@ from ...schemas.claim_extra_item import ClaimExtraItem
     bmw_dataset=Input("ri.foundry.main.dataset.84b04b6c-29fe-4c1b-a313-736ffada1437"),
     gm_dataset=Input("ri.foundry.main.dataset.a7a7914c-7dd2-4c39-b379-a84e00888a76"),
     hkmc_dataset=Input("ri.foundry.main.dataset.f0e98bb6-c496-4d00-b0c0-a1daac8d55df"),
+    psa_dataset=Input("ri.foundry.main.dataset.1d43854e-8723-4b9c-aa54-9ece12b5ff96"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -24,6 +25,7 @@ def compute(
     bmw_dataset: LightweightInput,
     gm_dataset: LightweightInput,
     hkmc_dataset: LightweightInput,
+    psa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -34,6 +36,7 @@ def compute(
             bmw_dataset.polars(),
             gm_dataset.polars(),
             hkmc_dataset.polars(),
+            psa_dataset.polars(),
         ],
         how="diagonal_relaxed",
     )

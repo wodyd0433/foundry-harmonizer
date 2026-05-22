@@ -15,6 +15,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     bmw_dataset=Input("ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5"),
     gm_dataset=Input("ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"),
     hkmc_dataset=Input("ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9"),
+    psa_dataset=Input("ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -26,6 +27,7 @@ def compute(
     bmw_dataset: LightweightInput,
     gm_dataset: LightweightInput,
     hkmc_dataset: LightweightInput,
+    psa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -37,8 +39,9 @@ def compute(
             bmw_dataset.polars(),
             gm_dataset.polars(),
             hkmc_dataset.polars(),
+            psa_dataset.polars(),
         ],
-        how="diagonal",  # 고객별 추가 컬럼(e.g. JLR invoice_filename) 허용
+        how="diagonal",
     )
-    result = result.cast(WarrantyClaim.SCHEMA).select(WarrantyClaim.SCHEMA.names())  # 표준 스키마 컬럼만 최종 출력
+    result = result.cast(WarrantyClaim.SCHEMA).select(WarrantyClaim.SCHEMA.names())
     output_dataset.write_table(result)

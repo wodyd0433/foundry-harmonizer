@@ -36,6 +36,36 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.60bc6602-f231-46b7-bc13-244d3cd4ae29"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Claim Extra Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.1d43854e-8723-4b9c-aa54-9ece12b5ff96"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Claim Labor Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.5bdeda45-ec8f-424e-bae4-85f445627f29"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Claim Part Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Repair Event"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Warranty Claim"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"
 - alias: "ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"
   modes:
   - "BUILD"
@@ -149,6 +179,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.1d37051a-6765-4d4a-b4d3-4b42d6d613a7"
+- alias: "ri.foundry.main.dataset.1d43854e-8723-4b9c-aa54-9ece12b5ff96"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.1d43854e-8723-4b9c-aa54-9ece12b5ff96"
 - alias: "ri.foundry.main.dataset.1e2cd922-5b0e-4f50-b866-3d5a628313f4"
   modes:
   - "BUILD"
@@ -181,6 +216,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.243c801b-3372-42e4-bfb3-2d8cf86c4275"
+- alias: "ri.foundry.main.dataset.246bc94c-bc2e-4cfb-8dba-41c0748a4791"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.246bc94c-bc2e-4cfb-8dba-41c0748a4791"
 - alias: "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a"
   modes:
   - "READ"
@@ -313,6 +353,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.4a20fa4a-cf32-41d6-b13f-b672b1ff4bd3"
+- alias: "ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"
 - alias: "ri.foundry.main.dataset.4b9a580c-54ac-4b84-8738-e6af40a6053d"
   modes:
   - "READ"
@@ -377,6 +422,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.5bb980da-1a49-415d-8225-1a1c5c72546c"
+- alias: "ri.foundry.main.dataset.5bdeda45-ec8f-424e-bae4-85f445627f29"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.5bdeda45-ec8f-424e-bae4-85f445627f29"
 - alias: "ri.foundry.main.dataset.60126a64-6925-4fd5-a9c5-17d8978054d0"
   modes:
   - "BUILD"
@@ -559,6 +609,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.8ea1bf16-ff8e-4e0e-b023-e3d6419e43b6"
+- alias: "ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"
 - alias: "ri.foundry.main.dataset.8f0f75c7-8c84-4cb9-aaef-c936857d6d2a"
   modes:
   - "READ"
@@ -844,6 +899,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f"
+- alias: "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"
 - alias: "ri.foundry.main.dataset.f6afa037-424b-4d14-b931-21a1cf09670a"
   modes:
   - "BUILD"
