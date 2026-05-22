@@ -1,4 +1,11 @@
-"""GM Warranty Claim — Unified harmonizer for BOLT + VITM invoices."""
+"""GM Warranty Claim — Unified harmonizer for BOLT + VITM invoices (QDAP joined).
+
+변경:
+- Input: Invoice-QDAP Join 데이터셋 사용 (qdap_repair_date 포함)
+- Repair_Date → occurrence_date (발생일)
+- qdap_repair_date → repair_date (실제 수리일)
+- repair_event_pk: GM-{VIN}-{occurrence_date}
+"""
 
 import polars as pl
 from transforms.api import Input, Output, transform
@@ -8,9 +15,9 @@ from ...schemas.customer import Customer
 
 _OUTPUT_RID = "ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"
 
-# Input RIDs
-_BOLT_SOURCE_RID = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
-_VITM_SOURCE_RID = "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
+# Input RIDs (Invoice-QDAP Join datasets)
+_BOLT_SOURCE_RID = "ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"
+_VITM_SOURCE_RID = "ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"
 
 
 def _safe_float(col_name: str) -> pl.Expr:
@@ -108,11 +115,24 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         df = df.with_columns(pl.lit(None).cast(pl.Utf8).alias("_voc"))
 
     # 날짜 파싱
+    # Repair_Date → occurrence_date (발생/접수일, 항상 존재)
+    # repair_date = COALESCE(qdap_repair_date, Repair_Date) — QDAP 우선, 없으면 Invoice 날짜 fallback
     df = df.with_columns(
-        _safe_date("Repair_Date", "repair_date"),
+        _safe_date("Repair_Date", "occurrence_date"),
         _safe_date("Proc_Date", "received_date"),
         _safe_date("Bill_Approval_Date", "invoice_date"),
     )
+    if "qdap_repair_date" in df.columns:
+        df = df.with_columns(
+            _safe_date("qdap_repair_date", "_qdap_repair_date"),
+        )
+        df = df.with_columns(
+            pl.coalesce(pl.col("_qdap_repair_date"), pl.col("occurrence_date")).alias("repair_date"),
+        )
+    else:
+        df = df.with_columns(
+            pl.col("occurrence_date").alias("repair_date"),
+        )
 
     # serial_number — BOLT만 old_serial_number 컬럼 보유
     if "old_serial_number" in df.columns:
@@ -136,7 +156,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_mileage").alias("mileage"),
         pl.lit("mile").alias("mileage_type"),
         pl.col("repair_date"),
-        pl.lit(None).cast(pl.Date).alias("occurrence_date"),
+        pl.col("occurrence_date"),
         pl.col("received_date"),
         pl.col("Repair_Dealer_Country").alias("country"),
         pl.col("Repair_Dealer_Region").alias("market"),
