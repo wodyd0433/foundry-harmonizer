@@ -25,6 +25,7 @@ def compute(output_dataset, source):
         pl.col("vin").first(),
         pl.col("project").first(),
         pl.col("received_date").max(),
+        pl.col("occurrence_date").first(),
         pl.col("repair_date").first(),
         pl.col("mileage").max(),
         pl.len().cast(pl.Int64).alias("claim_count"),
@@ -55,6 +56,7 @@ def compute(output_dataset, source):
         pl.col("project"),
         (pl.lit("GM-") + pl.col("project")).alias("project_pk"),
         pl.col("received_date"),
+        pl.col("occurrence_date"),
         pl.col("repair_date"),
         pl.col("mileage"),
         pl.lit("mile").alias("mileage_type"),
@@ -78,7 +80,7 @@ def compute(output_dataset, source):
         pl.col("extra_cost_usd_tf"),
         pl.col("total_cost_usd_tf"),
         pl.col("latest_invoice_date"),
-        (pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")")).alias("title"),
+        (pl.col("vin") + pl.lit(" (") + pl.col("occurrence_date").cast(pl.Utf8) + pl.lit(")")).alias("title"),
     )
 
     output_dataset.write_table(result)

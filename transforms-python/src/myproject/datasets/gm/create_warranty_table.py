@@ -116,23 +116,13 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # 날짜 파싱
     # Repair_Date → occurrence_date (발생/접수일, 항상 존재)
-    # repair_date = COALESCE(qdap_repair_date, Repair_Date) — QDAP 우선, 없으면 Invoice 날짜 fallback
+    # qdap_repair_date → repair_date (QDAP 실제 수리일, NULL 가능)
     df = df.with_columns(
         _safe_date("Repair_Date", "occurrence_date"),
+        _safe_date("qdap_repair_date", "repair_date") if "qdap_repair_date" in df.columns else pl.lit(None).cast(pl.Date).alias("repair_date"),
         _safe_date("Proc_Date", "received_date"),
         _safe_date("Bill_Approval_Date", "invoice_date"),
     )
-    if "qdap_repair_date" in df.columns:
-        df = df.with_columns(
-            _safe_date("qdap_repair_date", "_qdap_repair_date"),
-        )
-        df = df.with_columns(
-            pl.coalesce(pl.col("_qdap_repair_date"), pl.col("occurrence_date")).alias("repair_date"),
-        )
-    else:
-        df = df.with_columns(
-            pl.col("occurrence_date").alias("repair_date"),
-        )
 
     # serial_number — BOLT만 old_serial_number 컬럼 보유
     if "old_serial_number" in df.columns:
