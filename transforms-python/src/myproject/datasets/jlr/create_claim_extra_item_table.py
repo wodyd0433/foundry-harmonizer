@@ -105,6 +105,70 @@ def _build_extra_items(
     return pl.concat([f.collect() for f in frames])
 
 
+def _build_pack_extra_items(
+    df: pl.LazyFrame,
+    claim_id_col: str,
+    vehicle_name_col: str,
+    extra_cols: list[str],
+) -> pl.DataFrame:
+    """Pack 전용: extra_code에 항상 '_pack' suffix 적용.
+
+    Pack은 전체 배터리 팩 교체이므로 module/part 구분 없이
+    별도의 '_pack' 카테고리로 분리하여 통계 왜곡 방지.
+    """
+    agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
+
+    claim_extra = df.group_by(claim_id_col).agg(
+        pl.first("VIN"),
+        pl.first(vehicle_name_col).alias("_vehicle_name"),
+        pl.first("technical_factor"),
+        pl.first("Replacement_Type").alias("_replacement_type"),
+        *agg_exprs,
+    )
+
+    frames = []
+    for col_name in extra_cols:
+        frame = claim_extra.select(
+            pl.concat_str(
+                [
+                    pl.lit(Customer.JLR + "-"),
+                    pl.col("VIN"),
+                    pl.lit("-"),
+                    pl.col(claim_id_col),
+                    pl.lit(f"-extra-{col_name}"),
+                ]
+            ).alias(ClaimExtraItem.claim_extra_item_pk),
+            pl.concat_str(
+                [
+                    pl.lit(Customer.JLR + "-"),
+                    pl.col("VIN"),
+                    pl.lit("-"),
+                    pl.col(claim_id_col),
+                ]
+            ).alias(ClaimExtraItem.claim_pk),
+            pl.col("VIN").alias(ClaimExtraItem.vin),
+            pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
+            # Pack → 항상 '{col}_pack'
+            pl.lit(col_name + "_pack").alias(ClaimExtraItem.extra_code),
+            pl.lit(col_name.replace("_", " ") + " (Pack Repair)").alias(ClaimExtraItem.extra_description),
+            pl.col(col_name).alias(ClaimExtraItem.extra_cost),
+            pl.lit("GBP").cast(pl.Utf8).alias(ClaimExtraItem.currency_code),
+            pl.lit(1.30).cast(pl.Float64).alias(ClaimExtraItem.exchange_rate_to_usd),
+            (pl.col(col_name) * pl.lit(1.30)).alias(ClaimExtraItem.extra_cost_usd),
+            pl.lit(None).cast(pl.Date).alias(ClaimExtraItem.paid_date),
+            (pl.col("technical_factor") / 100.0).alias(ClaimExtraItem.technical_factor),
+            (pl.col(col_name) * (pl.col("technical_factor") / 100.0)).alias(ClaimExtraItem.extra_cost_tf),
+            (pl.col(col_name) * pl.lit(1.30) * (pl.col("technical_factor") / 100.0)).alias(
+                ClaimExtraItem.extra_cost_usd_tf
+            ),
+            pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
+            pl.col("_replacement_type").alias(ClaimExtraItem.component),
+        ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
+        frames.append(frame)
+
+    return pl.concat([f.collect() for f in frames])
+
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.31f5192f-d641-4d48-a9c1-80a8de048148",
@@ -112,11 +176,13 @@ def _build_extra_items(
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched,
     sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched,
+    pack_enriched=Input("ri.foundry.main.dataset.8a97528e-967b-4731-ae91-3b47c91fe8d7"),  # pack_enriched
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
     sm_enriched: LightweightInput,
+    pack_enriched: LightweightInput,
 ):
     # -----------------------------------------------------------
     # 1. Quarterly extra items (Claim_ID based)
@@ -132,6 +198,7 @@ def compute(
     # 2. Sample Market extra items (Wr_Label based) — SM 없으면 스킵
     # SM Part_Code = 431123460 (BATTERY MODULE) → 항상 Large → '_module' suffix
     # -----------------------------------------------------------
+    frames = [qtr_result]
     sm_collected = sm_enriched.polars()
     if not sm_collected.is_empty():
         sm_result = _build_extra_items(
@@ -140,7 +207,21 @@ def compute(
             "vehicle_name",
             _SM_EXTRA_COLS,
         )
-        result = pl.concat([qtr_result, sm_result])
-    else:
-        result = qtr_result
+        frames.append(sm_result)
+
+    # -----------------------------------------------------------
+    # 3. Pack extra items (Claim_ID based, always '_pack' suffix)
+    # Pack은 전체 배터리 팩 교체 → module/part 구분 불필요 → 고정 '_pack' suffix
+    # -----------------------------------------------------------
+    pack_collected = pack_enriched.polars()
+    if not pack_collected.is_empty():
+        pack_result = _build_pack_extra_items(
+            pack_enriched.polars(lazy=True),
+            "Claim_ID",
+            "vehicle_name",
+            _QTR_EXTRA_COLS,
+        )
+        frames.append(pack_result)
+
+    result = pl.concat(frames) if len(frames) > 1 else frames[0]
     output_dataset.write_table(result)

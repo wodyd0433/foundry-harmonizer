@@ -27,11 +27,13 @@ _SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
     ),
     qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched
     sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched
+    pack_enriched=Input("ri.foundry.main.dataset.8a97528e-967b-4731-ae91-3b47c91fe8d7"),  # pack_enriched
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
     sm_enriched: LightweightInput,
+    pack_enriched: LightweightInput,
 ):
     # -----------------------------------------------------------
     # 1. Quarterly warranty claims
@@ -247,15 +249,136 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Merge QTR + SM
+    # 3. Pack warranty claims (same extra cols as QTR)
     # -----------------------------------------------------------
-    # SM 데이터가 없으면 (samplemarket_enriched 빈 경우) QTR만 사용
-    sm_collected = sm_enriched.polars()
-    if sm_collected.is_empty():
-        result = qtr_df.collect()
-    else:
-        result = pl.concat([qtr_df.collect(), sm_df.collect()])
+    pack_extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS)
 
+    pack_df = (
+        pack_enriched.polars(lazy=True)
+        .with_columns(
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False),
+            pl.col("Part_Cost").cast(pl.Float64, strict=False),
+            pl.col("Total").cast(pl.Float64, strict=False),
+            (pl.col("technical_factor") / 100.0).alias("_tf"),
+            *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS],
+        )
+        .with_columns(
+            (pl.col("Labor_Cost") * pl.col("_tf")).alias("labor_cost_tf"),
+            (pl.col("Part_Cost") * pl.col("_tf")).alias("part_cost_tf"),
+            (pack_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
+        )
+        .group_by("Claim_ID")
+        .agg(
+            pl.first("VIN"),
+            pl.first("repair_date"),
+            pl.first("occurrence_date"),
+            pl.first("market"),
+            pl.first("invoice_date"),
+            pl.first("vehicle_name"),
+            pl.first("mileage"),
+            pl.first("mileage_type"),
+            pl.col("Labor_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum().alias("labor_cost"),
+            pl.col("Part_Cost").sum().alias("part_cost"),
+            (pack_extra_sum).sum().alias("extra_cost"),
+            pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0).sum().alias("total_cost"),
+            pl.col("labor_cost_tf").sum(),
+            pl.col("part_cost_tf").sum(),
+            pl.col("extra_cost_tf").sum(),
+            pl.first("serial_number"),
+            pl.first("dtc"),
+            pl.first("voc"),
+            pl.first("path").alias("invoice_filename"),
+            pl.first("inv_invoice_id"),
+            pl.first("inv_country"),
+        )
+        .with_columns(
+            pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
+            pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False),
+            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False),
+            pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
+            pl.coalesce([
+                pl.col("inv_country"),
+                pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", ""),
+            ]).alias("country"),
+            pl.when(pl.col("repair_date").is_not_null())
+            .then(
+                pl.concat_str(
+                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)]
+                )
+            )
+            .otherwise(None)
+            .alias(WarrantyClaim.repair_event_pk),
+            pl.when(pl.col("dtc").is_not_null() & (pl.col("dtc") != ""))
+            .then(pl.col("dtc").str.split(", "))
+            .otherwise(pl.lit(None))
+            .alias("dtc_list"),
+            pl.when(pl.col("serial_number").is_not_null() & (pl.col("serial_number") != ""))
+            .then(pl.col("serial_number").str.split(",").list.eval(pl.element().str.strip_chars()))
+            .otherwise(pl.lit(None))
+            .alias("serial_number_list"),
+        )
+        .select(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+                WarrantyClaim.claim_pk
+            ),
+            pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
+            pl.col("VIN").alias(WarrantyClaim.vin),
+            pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
+            pl.lit("General").alias(WarrantyClaim.claim_category),
+            pl.col(WarrantyClaim.repair_event_pk),
+            pl.col("mileage").alias(WarrantyClaim.mileage),
+            pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
+            pl.col("repair_date").alias(WarrantyClaim.repair_date),
+            pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
+            pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
+            pl.col("country").alias(WarrantyClaim.country),
+            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
+            pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
+            pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
+            pl.col("part_cost").alias(WarrantyClaim.part_cost),
+            pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
+            pl.col("total_cost").alias(WarrantyClaim.total_cost),
+            pl.lit("GBP").cast(pl.Utf8).alias(WarrantyClaim.currency_code),
+            pl.lit(1.30).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
+            (pl.col("labor_cost") * 1.30).alias(WarrantyClaim.labor_cost_usd),
+            (pl.col("part_cost") * 1.30).alias(WarrantyClaim.part_cost_usd),
+            (pl.col("extra_cost") * 1.30).alias(WarrantyClaim.extra_cost_usd),
+            (pl.col("total_cost") * 1.30).alias(WarrantyClaim.total_cost_usd),
+            pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
+            pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
+            pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
+            (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(
+                WarrantyClaim.total_cost_tf
+            ),
+            (pl.col("labor_cost_tf") * 1.30).alias(WarrantyClaim.labor_cost_usd_tf),
+            (pl.col("part_cost_tf") * 1.30).alias(WarrantyClaim.part_cost_usd_tf),
+            (pl.col("extra_cost_tf") * 1.30).alias(WarrantyClaim.extra_cost_usd_tf),
+            ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * 1.30).alias(
+                WarrantyClaim.total_cost_usd_tf
+            ),
+            pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
+            pl.col("dtc_list").alias(WarrantyClaim.dtc),
+            pl.col("voc").alias(WarrantyClaim.voc),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+            pl.col("invoice_filename").alias(WarrantyClaim.invoice_filename),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 4. Merge QTR + SM + Pack
+    # -----------------------------------------------------------
+    frames = [qtr_df.collect()]
+    sm_collected = sm_enriched.polars()
+    if not sm_collected.is_empty():
+        frames.append(sm_df.collect())
+    pack_collected = pack_enriched.polars()
+    if not pack_collected.is_empty():
+        frames.append(pack_df.collect())
+
+    result = pl.concat(frames) if len(frames) > 1 else frames[0]
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
 
     output_dataset.write_table(result)

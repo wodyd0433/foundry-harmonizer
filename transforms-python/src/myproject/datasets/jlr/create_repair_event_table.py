@@ -14,15 +14,19 @@ from ..shared import MILEAGE_TYPE_MAP
     ),
     qtr_enriched=Input(
         "ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"
-    ),  # quarterly_enriched (구 quarterly_enriched_jw 대체)
+    ),  # quarterly_enriched
     sm_enriched=Input(
         "ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"
-    ),  # samplemarket_enriched (구 samplemarket_enriched_jw 대체)
+    ),  # samplemarket_enriched
+    pack_enriched=Input(
+        "ri.foundry.main.dataset.8a97528e-967b-4731-ae91-3b47c91fe8d7"
+    ),  # pack_enriched
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
     sm_enriched: LightweightInput,
+    pack_enriched: LightweightInput,
 ):
     qtr_df = qtr_enriched.polars()
     sm_df = sm_enriched.polars()
@@ -83,7 +87,51 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 2. Sample Market claims — normalise columns (SM 없으면 스킵)
+    # 2. Pack claims — same extra cols as QTR
+    # -----------------------------------------------------------
+    pack_df = pack_enriched.polars()
+    _EXTRA_COLS_PACK = _EXTRA_COLS  # Pack uses same extra columns as QTR
+    _pack_extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _EXTRA_COLS_PACK)
+
+    if not pack_df.is_empty():
+        pack_claims = (
+            pack_df.group_by("Claim_ID")
+            .agg(
+                pl.first("VIN"),
+                pl.first("repair_date"),
+                pl.first("mileage"),
+                pl.first("mileage_type"),
+                pl.col("Labor_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),
+                pl.col("Part_Cost").cast(pl.Float64, strict=False).fill_null(0.0).sum(),
+                pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0).sum(),
+                (_pack_extra_sum).sum().alias("extra_cost_raw"),
+                pl.first("technical_factor"),
+                pl.first("vehicle_name"),
+                pl.first("invoice_date"),
+                (pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0) * (pl.col("technical_factor") / 100.0)).sum().alias("total_cost_tf"),
+            )
+            .select(
+                pl.col("VIN").alias("vin"),
+                pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
+                pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False).alias("mileage"),
+                pl.col("mileage_type"),
+                pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
+                pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
+                pl.col("extra_cost_raw").alias("extra_cost"),
+                pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+                pl.lit(Customer.JLR).alias("customer_id"),
+                pl.lit(None).cast(pl.Date).alias("received_date"),
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
+                pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+                (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
+                (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
+                (pl.col("extra_cost_raw") * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
+                pl.col("total_cost_tf"),
+            )
+        )
+
+    # -----------------------------------------------------------
+    # 3. Sample Market claims — normalise columns (SM 없으면 스킵)
     # -----------------------------------------------------------
     if sm_df.is_empty():
         claims_base = qtr_claims
@@ -116,6 +164,10 @@ def compute(
             ),
         )
         claims_base = pl.concat([qtr_claims, sm_claims])
+
+    # Add Pack claims if available
+    if not pack_df.is_empty():
+        claims_base = pl.concat([claims_base, pack_claims])
 
     # -----------------------------------------------------------
     # 3. filter nulls, build PK, then aggregate
