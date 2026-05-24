@@ -3,7 +3,7 @@
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
-from ...schemas.claim_extra_item_jlr import ClaimExtraItemJLR as ClaimExtraItem
+from ...schemas.claim_extra_item import ClaimExtraItem
 
 # Large Repair 분류 기준 Part Number 목록
 # 해당 파트가 포함된 클레임의 extra_code에 '_module' suffix 적용, 그 외는 '_part'
@@ -51,8 +51,6 @@ def _build_extra_items(
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
         pl.first("Replacement_Type").alias("_replacement_type"),
-        pl.first("Invoice_Type").alias("_invoice_type"),
-        pl.first("market").alias("_market"),
         # 클레임 내 Part_Code 중 하나라도 Large Part이면 True → extra_code suffix 결정
         pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large"),
         *agg_exprs,
@@ -101,8 +99,6 @@ def _build_extra_items(
             ),
             pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
             pl.col("_replacement_type").alias(ClaimExtraItem.component),
-            pl.col("_invoice_type").alias(ClaimExtraItem.invoice_type),
-            pl.col("_market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias(ClaimExtraItem.country),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)
 
