@@ -5,6 +5,18 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
 
+# Large Repair 분류 기준 Part Number 목록
+# 해당 파트가 포함된 클레임은 'labor_module', 그 외는 'labor_part'
+# 목적: Extra Cost Outlier / Total Labor Cost Outlier 통계를 대형/소형 수리로 분리
+_LARGE_PART_NUMBERS = [
+    "T4K8155",   # BASE AND FRAME ASSEMBLY- HIGH VOLTAGE BATTERY
+    "T4K14339",  # BASE PLATE ASSEMBLY - BATTERY ELECTRICAL MODULE
+    "T4K14338",  # BATTERY ELECTRICAL MODULE ASSEMBLY
+    "T4K14340",  # BATTERY ELECTRICAL MODULE
+    "T4K8506",   # BATTERY ELECTRICAL MODULE (구형 PN)
+    "431123460", # BATTERY MODULE - BATTERY ELECTRIC VEHICLE
+]
+
 
 @transform.using(
     output_dataset=Output(
@@ -21,8 +33,8 @@ def compute(
 ):
     # -----------------------------------------------------------
     # 1. Quarterly: Claim_ID-based labor items
-    # LOP_Code / LOP_Description are not available in the JLR invoice;
-    # labor_code defaults to "labor" as a standard placeholder.
+    # LOP_Code / LOP_Description are not available in the JLR invoice.
+    # labor_code: "labor_module" if claim contains a Large Repair part, else "labor_part"
     # -----------------------------------------------------------
     qtr_df = (
         qtr_enriched.polars(lazy=True)
@@ -38,6 +50,8 @@ def compute(
             pl.first("Labor_Cost"),
             pl.first("technical_factor"),
             pl.first("Replacement_Type"),
+            # 클레임 내 Part_Code 중 하나라도 Large Part이면 True
+            pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large"),
         )
         .with_columns(
             pl.when(
@@ -47,8 +61,11 @@ def compute(
             .otherwise(None)
             .alias("cost_per_hour"),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
-            # JLR invoices have no labor code; use "labor" as a standard placeholder
-            pl.lit("labor").alias(ClaimLaborItem.labor_code),
+            # Large Repair → labor_module, Small Repair → labor_part
+            pl.when(pl.col("_claim_has_large"))
+            .then(pl.lit("labor_module"))
+            .otherwise(pl.lit("labor_part"))
+            .alias(ClaimLaborItem.labor_code),
         )
         .select(
             pl.concat_str(
@@ -80,6 +97,7 @@ def compute(
 
     # -----------------------------------------------------------
     # 2. Sample Market: Wr_Label-based labor items
+    # SM Part_Code = 431123460 (BATTERY MODULE) → 항상 Large → labor_module
     # -----------------------------------------------------------
     sm_df = (
         sm_enriched.polars(lazy=True)
@@ -95,8 +113,11 @@ def compute(
             .otherwise(None)
             .alias("cost_per_hour"),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
-            # JLR invoices have no labor code; use "labor" as a standard placeholder
-            pl.lit("labor").alias(ClaimLaborItem.labor_code),
+            # SM은 항상 배터리 모듈 교체 → labor_module
+            pl.when(pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS))
+            .then(pl.lit("labor_module"))
+            .otherwise(pl.lit("labor_part"))
+            .alias(ClaimLaborItem.labor_code),
         )
         .select(
             pl.concat_str(

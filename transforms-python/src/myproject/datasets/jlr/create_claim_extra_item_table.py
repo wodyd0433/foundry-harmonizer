@@ -5,6 +5,18 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.claim_extra_item_jlr import ClaimExtraItemJLR as ClaimExtraItem
 
+# Large Repair 분류 기준 Part Number 목록
+# 해당 파트가 포함된 클레임의 extra_code에 '_module' suffix 적용, 그 외는 '_part'
+# 목적: Extra Cost Outlier 통계를 대형/소형 수리로 분리하여 임계값 왜곡 방지
+_LARGE_PART_NUMBERS = [
+    "T4K8155",   # BASE AND FRAME ASSEMBLY- HIGH VOLTAGE BATTERY
+    "T4K14339",  # BASE PLATE ASSEMBLY - BATTERY ELECTRICAL MODULE
+    "T4K14338",  # BATTERY ELECTRICAL MODULE ASSEMBLY
+    "T4K14340",  # BATTERY ELECTRICAL MODULE
+    "T4K8506",   # BATTERY ELECTRICAL MODULE (구형 PN)
+    "431123460", # BATTERY MODULE - BATTERY ELECTRIC VEHICLE
+]
+
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
     "Logistic",
@@ -25,7 +37,13 @@ def _build_extra_items(
     vehicle_name_col: str,
     extra_cols: list[str],
 ) -> pl.DataFrame:
-    """Unpivot extra cost columns into rows, filtering out zero-cost entries."""
+    """Unpivot extra cost columns into rows, filtering out zero-cost entries.
+
+    extra_code suffix 규칙:
+      - 클레임 내 Large Repair Part(_LARGE_PART_NUMBERS) 포함 → '{col}_module'
+      - 그 외 → '{col}_part'
+    예) Handling → 'Handling_module' or 'Handling_part'
+    """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
     claim_extra = df.group_by(claim_id_col).agg(
@@ -35,6 +53,8 @@ def _build_extra_items(
         pl.first("Replacement_Type").alias("_replacement_type"),
         pl.first("Invoice_Type").alias("_invoice_type"),
         pl.first("market").alias("_market"),
+        # 클레임 내 Part_Code 중 하나라도 Large Part이면 True → extra_code suffix 결정
+        pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large"),
         *agg_exprs,
     )
 
@@ -60,8 +80,15 @@ def _build_extra_items(
             ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
-            pl.lit(col_name).alias(ClaimExtraItem.extra_code),
-            pl.lit(col_name.replace("_", " ")).alias(ClaimExtraItem.extra_description),
+            # Large Repair → '{col}_module', Small Repair → '{col}_part'
+            pl.when(pl.col("_claim_has_large"))
+            .then(pl.lit(col_name + "_module"))
+            .otherwise(pl.lit(col_name + "_part"))
+            .alias(ClaimExtraItem.extra_code),
+            pl.when(pl.col("_claim_has_large"))
+            .then(pl.lit(col_name.replace("_", " ") + " (Module Repair)"))
+            .otherwise(pl.lit(col_name.replace("_", " ") + " (Part Repair)"))
+            .alias(ClaimExtraItem.extra_description),
             pl.col(col_name).alias(ClaimExtraItem.extra_cost),
             pl.lit("GBP").cast(pl.Utf8).alias(ClaimExtraItem.currency_code),
             pl.lit(1.30).cast(pl.Float64).alias(ClaimExtraItem.exchange_rate_to_usd),
@@ -107,6 +134,7 @@ def compute(
 
     # -----------------------------------------------------------
     # 2. Sample Market extra items (Wr_Label based) — SM 없으면 스킵
+    # SM Part_Code = 431123460 (BATTERY MODULE) → 항상 Large → '_module' suffix
     # -----------------------------------------------------------
     sm_collected = sm_enriched.polars()
     if not sm_collected.is_empty():
