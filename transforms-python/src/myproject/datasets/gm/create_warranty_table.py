@@ -1,9 +1,9 @@
 """GM Warranty Claim — Unified harmonizer for BOLT + VITM invoices (QDAP joined).
 
 변경:
-- Input: Invoice-QDAP Join 데이터셋 사용 (qdap_repair_date 포함)
-- Repair_Date → occurrence_date (발생일)
-- qdap_repair_date → repair_date (실제 수리일)
+- Input: Invoice-QDAP Join 데이터셋 사용
+- Job_Card_Date → occurrence_date (접수/발생일, 항상 존재)
+- Repair_Date → repair_date (QDAP 실제 수리일, NULL 가능)
 - repair_event_pk: GM-{VIN}-{occurrence_date}
 """
 
@@ -115,11 +115,11 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         df = df.with_columns(pl.lit(None).cast(pl.Utf8).alias("_voc"))
 
     # 날짜 파싱
-    # Repair_Date → occurrence_date (발생/접수일, 항상 존재)
-    # qdap_repair_date → repair_date (QDAP 실제 수리일, NULL 가능)
+    # Job_Card_Date → occurrence_date (접수/발생일, 항상 존재)
+    # Repair_Date → repair_date (QDAP 실제 수리일, NULL 가능 — NO COALESCE)
     df = df.with_columns(
-        _safe_date("Repair_Date", "occurrence_date"),
-        _safe_date("qdap_repair_date", "repair_date") if "qdap_repair_date" in df.columns else pl.lit(None).cast(pl.Date).alias("repair_date"),
+        _safe_date("Job_Card_Date", "occurrence_date"),
+        _safe_date("Repair_Date", "repair_date") if "Repair_Date" in df.columns else pl.lit(None).cast(pl.Date).alias("repair_date"),
         _safe_date("Proc_Date", "received_date"),
         _safe_date("Bill_Approval_Date", "invoice_date"),
     )
@@ -141,7 +141,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
             pl.lit("GM-")
             + pl.col("VIN").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-")
-            + pl.col("Repair_Date").fill_null(pl.lit("")).str.slice(0, 10)
+            + pl.col("Job_Card_Date").fill_null(pl.lit("")).str.slice(0, 10)
         ).alias("repair_event_pk"),
         pl.col("_mileage").alias("mileage"),
         pl.lit("mile").alias("mileage_type"),
