@@ -970,11 +970,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.fd4b29a7-a492-4eae-99c0-9977a96ead0a"
-- alias: "ri.foundry.main.dataset.fdd5f4a3-3ca2-4132-ae42-57687e11f6c0"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.fdd5f4a3-3ca2-4132-ae42-57687e11f6c0"
 - alias: "ri.language-model-service..language-model.gpt-5-4-nano"
   modes:
   - "READ"

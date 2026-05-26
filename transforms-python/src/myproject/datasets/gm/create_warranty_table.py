@@ -179,60 +179,6 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
-def _harmonize_action_vitm_recall(df: pl.DataFrame) -> pl.DataFrame:
-    """Harmonize VITM Recall VIN List (Field Action) into WarrantyClaim schema.
-
-    VIN만 존재하는 데이터 — 비용/날짜 정보 없음.
-    PK: GM-{VIN}-Action
-    """
-    df = df.filter(pl.col("VEH_IDENT_NBR").is_not_null())
-
-    result = df.select(
-        (pl.lit("GM-") + pl.col("VEH_IDENT_NBR") + pl.lit("-Action")).alias("claim_pk"),
-        pl.lit(None).cast(pl.Utf8).alias("claim_id"),
-        pl.col("VEH_IDENT_NBR").alias("vin"),
-        pl.lit(Customer.GM).alias("customer_id"),
-        pl.lit("Action").alias("claim_category"),
-        (pl.lit("GM-") + pl.col("VEH_IDENT_NBR") + pl.lit("-Action")).alias("repair_event_pk"),
-        pl.lit(None).cast(pl.Int64).alias("mileage"),
-        pl.lit("mile").alias("mileage_type"),
-        pl.lit(None).cast(pl.Date).alias("repair_date"),
-        pl.lit(None).cast(pl.Date).alias("occurrence_date"),
-        pl.lit(None).cast(pl.Date).alias("received_date"),
-        pl.lit(None).cast(pl.Utf8).alias("country"),
-        pl.lit(None).cast(pl.Utf8).alias("market"),
-        pl.lit(None).cast(pl.Utf8).alias("invoice_id"),
-        pl.lit(None).cast(pl.Date).alias("invoice_date"),
-        pl.lit("VITM").alias("project"),
-        pl.lit(None).cast(pl.Float64).alias("labor_cost"),
-        pl.lit(None).cast(pl.Float64).alias("part_cost"),
-        pl.lit(None).cast(pl.Float64).alias("extra_cost"),
-        pl.lit(None).cast(pl.Float64).alias("total_cost"),
-        pl.lit("USD").alias("currency_code"),
-        pl.lit(1.0).alias("exchange_rate_to_usd"),
-        pl.lit(None).cast(pl.Float64).alias("labor_cost_usd"),
-        pl.lit(None).cast(pl.Float64).alias("part_cost_usd"),
-        pl.lit(None).cast(pl.Float64).alias("extra_cost_usd"),
-        pl.lit(None).cast(pl.Float64).alias("total_cost_usd"),
-        pl.lit(None).cast(pl.Float64).alias("labor_cost_tf"),
-        pl.lit(None).cast(pl.Float64).alias("part_cost_tf"),
-        pl.lit(None).cast(pl.Float64).alias("extra_cost_tf"),
-        pl.lit(None).cast(pl.Float64).alias("total_cost_tf"),
-        pl.lit(None).cast(pl.Float64).alias("labor_cost_usd_tf"),
-        pl.lit(None).cast(pl.Float64).alias("part_cost_usd_tf"),
-        pl.lit(None).cast(pl.Float64).alias("extra_cost_usd_tf"),
-        pl.lit(None).cast(pl.Float64).alias("total_cost_usd_tf"),
-        pl.lit(None).cast(pl.List(pl.Utf8)).alias("serial_number"),
-        pl.lit(None).cast(pl.List(pl.Utf8)).alias("dtc"),
-        pl.lit(None).cast(pl.Utf8).alias("voc"),
-        pl.lit(None).cast(pl.Utf8).alias("city"),
-        pl.lit(None).cast(pl.Utf8).alias("state"),
-        pl.lit(None).cast(pl.Utf8).alias("invoice_filename"),
-    )
-
-    return result
-
-
 def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Harmonize Battery Part Replacement (Field Action) into WarrantyClaim schema."""
 
@@ -323,13 +269,11 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),
     vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),
     bolt_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),
-    vitm_recall_vin=Input("ri.foundry.main.dataset.fdd5f4a3-3ca2-4132-ae42-57687e11f6c0"),
 )
-def compute(output_dataset, bolt_source, vitm_source, bolt_battery, vitm_recall_vin):
+def compute(output_dataset, bolt_source, vitm_source, bolt_battery):
     bolt_df = _harmonize(bolt_source.polars(), project="BOLT")
     vitm_df = _harmonize(vitm_source.polars(), project="VITM")
     battery_df = _harmonize_action_battery(bolt_battery.polars(), project="BOLT")
-    vitm_recall_df = _harmonize_action_vitm_recall(vitm_recall_vin.polars())
 
-    result = pl.concat([bolt_df, vitm_df, battery_df, vitm_recall_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, battery_df], how="diagonal")
     output_dataset.write_table(result)
