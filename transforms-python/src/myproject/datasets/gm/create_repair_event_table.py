@@ -17,6 +17,7 @@ def compute(output_dataset, source):
 
     agg = df.group_by("repair_event_pk").agg(
         pl.col("vin").first(),
+        pl.col("claim_category").first(),
         pl.col("project").first(),
         pl.col("received_date").max(),
         pl.col("occurrence_date").first(),
@@ -46,7 +47,7 @@ def compute(output_dataset, source):
         pl.col("repair_event_pk"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
-        pl.lit("General").alias("claim_category"),
+        pl.col("claim_category"),
         pl.col("project"),
         (pl.lit("GM-") + pl.col("project")).alias("project_pk"),
         pl.col("received_date"),
@@ -73,7 +74,10 @@ def compute(output_dataset, source):
         pl.col("extra_cost_usd_tf"),
         pl.col("total_cost_usd_tf"),
         pl.col("latest_invoice_date"),
-        (pl.col("vin") + pl.lit(" (") + pl.col("occurrence_date").cast(pl.Utf8) + pl.lit(")")).alias("title"),
+        pl.when(pl.col("occurrence_date").is_not_null())
+        .then(pl.col("vin") + pl.lit(" (") + pl.col("occurrence_date").cast(pl.Utf8) + pl.lit(")"))
+        .otherwise(pl.col("vin"))
+        .alias("title"),
     )
 
     output_dataset.write_table(result)
