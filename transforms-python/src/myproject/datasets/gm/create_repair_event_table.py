@@ -56,7 +56,6 @@ def compute(output_dataset, source):
         pl.col("project"),
         (pl.lit("GM-") + pl.col("project")).alias("project_pk"),
         pl.col("received_date"),
-        pl.col("occurrence_date"),
         pl.col("repair_date"),
         pl.col("mileage"),
         pl.lit("mile").alias("mileage_type"),
