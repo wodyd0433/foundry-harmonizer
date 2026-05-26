@@ -50,7 +50,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # Prepare common columns
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("_claim_pk"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-General")).alias("_claim_pk"),
         _safe_float("Technical_Factor_pct").alias("_tf_pct"),
         pl.col("Labor_VPPS").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
     )
