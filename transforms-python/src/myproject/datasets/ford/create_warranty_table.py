@@ -164,18 +164,18 @@ def compute(
 
     # -----------------------------------------------------------
     # 5b. Apply TF rates by period + dtc_category
-    #     BECM  → period rate (2503: 68%, 2511: 68.64%)
+    #     BECM     → period rate (2503: 68%, 2511: 68.64%, 2603: 66.26%)
+    #     NO_DTC   → period rate (same as BECM; DTC 미확인이라도 기간 고정율 적용)
     #     PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
-    #     NO_DTC   → forced 0.0 (no DTC scan data available)
     # -----------------------------------------------------------
     _period_tf = pl.lit(None).cast(pl.Float64)
     for period, rate in PERIOD_TF_RATES.items():
         _period_tf = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(_period_tf)
 
     result = result.with_columns(
-        pl.when(pl.col("dtc_category") == "BECM")
+        pl.when(pl.col("dtc_category").is_in(["BECM", "NO_DTC"]))
         .then(_period_tf)
-        .when(pl.col("dtc_category").is_in(["PCM_ONLY", "NO_DTC"]))
+        .when(pl.col("dtc_category") == "PCM_ONLY")
         .then(pl.lit(0.0))
         .otherwise(pl.lit(None).cast(pl.Float64))
         .alias("_tf"),
