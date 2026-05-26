@@ -12,7 +12,7 @@ _SHARED_COLS = [
     "wage", "material", "handling", "landing", "total",
 ]
 _NR_EXTRA = ["share", "factorOfAcceptance", "quantityOfParts"]
-_AN_EXTRA = ["barcode"]
+_AN_EXTRA = ["barcode", "deliveryOrderNo"]
 _CURRENCY_COL_MAP = {
     "KRW": ("KRW_USD_1000", 1000.0), "EUR": ("EUR_USD", 1.0),
     "PLN": ("PLN_USD", 1.0), "CNY": ("CNY_USD", 1.0), "GBP": ("GBP_USD", 1.0),
@@ -131,7 +131,10 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         pl.col("handling_origin").mean(), pl.col("landing_origin").mean(),
         pl.col("_tf_row").sum().alias("technical_factor"),
     )
-    nr_agg = nr_agg.with_columns(pl.lit(None).cast(pl.List(pl.Utf8)).alias("barcode"))
+    nr_agg = nr_agg.with_columns(
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias("barcode"),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias("deliveryOrderNo"),
+    )
 
     # ── 2. Analysed ──
     an = pl.concat([
@@ -159,6 +162,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         pl.col("dateOfSaleFormatted").first(),
         pl.col("customerDeliveryDateFormatted").first(),
         pl.col("barcode"),
+        pl.col("deliveryOrderNo"),
         pl.col("partNo").alias("part_removed"),
         pl.col("partNoBuildin").unique().alias("part_installed"),
         (pl.count() - (pl.col("material") == 0).sum()).cast(pl.Float64).alias("result_parts_cnt"),
@@ -181,7 +185,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         "repairStartDateFormatted", "currency", "dealId", "dealerCountry",
         "mileage", "mileageType", "modelYear", "model",
         "dateOfManufactureFormatted", "dateOfSaleFormatted", "customerDeliveryDateFormatted",
-        "barcode", "part_removed", "part_installed", "result_parts_cnt",
+        "barcode", "deliveryOrderNo", "part_removed", "part_installed", "result_parts_cnt",
         "share", "factorOfAcceptance",
         "wage_sum", "material_sum", "handling_sum", "landing_sum", "total_sum",
         "wage_origin", "material_origin", "handling_origin", "landing_origin",
@@ -261,7 +265,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         .group_by(["vin", "claimNo", "debit_note_number", "cor_part_partNo"]) \
         .agg(pl.col("cor_part_amount").sum().alias("job_parts_cnt"))
     # Explode part_installed list to join, then re-aggregate
-    _list_cols = {"part_installed", "barcode", "part_removed", "share", "factorOfAcceptance"}
+    _list_cols = {"part_installed", "barcode", "deliveryOrderNo", "part_removed", "share", "factorOfAcceptance"}
     comb_exp = combined.with_row_index("_idx").explode("part_installed")
     comb_exp = comb_exp.join(doc_job, left_on=["vin", "claimNo", "debit_note_number", "part_installed"],
                              right_on=["vin", "claimNo", "debit_note_number", "cor_part_partNo"], how="left")
@@ -397,7 +401,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         "currency", "exchange_rate_to_usd",
         "dealId", "country", "region", "dealer_country", "city",
         "mileage", "mileageType", "modelYear", "model",
-        "barcode", "part_removed", "part_installed",
+        "barcode", "deliveryOrderNo", "part_removed", "part_installed",
         "removed_serial", "serial_number", "ecu", "dtc", "dtc_description", "voc",
         "result_parts_cnt", "job_parts_cnt", "dtc_cnt", "removed_serial_cnt",
         "share", "factorOfAcceptance", "technical_factor",

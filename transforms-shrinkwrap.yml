@@ -36,6 +36,12 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.60bc6602-f231-46b7-bc13-244d3cd4ae29"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PAG/Email/PDF\
+    \ Invoice PPN Exist"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.94135fe1-74b6-4ef2-8796-cd06fb394dcb"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
     \ Claim Extra Item"
   modes:
@@ -518,6 +524,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.7688d212-bda0-41a9-9cb5-0b6ca84d2091"
+- alias: "ri.foundry.main.dataset.76a9bc16-4d86-424d-9f22-f811ccacbf47"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.76a9bc16-4d86-424d-9f22-f811ccacbf47"
 - alias: "ri.foundry.main.dataset.76b494e2-8fbf-4d09-a122-7d3b2c735eed"
   modes:
   - "BUILD"
