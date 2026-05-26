@@ -163,17 +163,19 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 5b. Apply TF rates by period + dtc_category
-    #     BECM     → period rate (2503: 68%, 2511: 68.64%, 2603: 66.26%)
-    #     NO_DTC   → period rate (same as BECM; DTC 미확인이라도 기간 고정율 적용)
-    #     PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
+    # 5b. Apply TF rates by project + period + dtc_category
+    #     C727     → TF = 1.0 (100%, 전액 귀책)
+    #     48V BECM/NO_DTC → period rate (2503: 68%, 2511: 68.64%, 2603: 66.26%)
+    #     48V PCM_ONLY    → forced 0.0 (not eligible for TF negotiation)
     # -----------------------------------------------------------
     _period_tf = pl.lit(None).cast(pl.Float64)
     for period, rate in PERIOD_TF_RATES.items():
         _period_tf = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(_period_tf)
 
     result = result.with_columns(
-        pl.when(pl.col("dtc_category").is_in(["BECM", "NO_DTC"]))
+        pl.when(pl.col(WarrantyClaim.project) == "C727")
+        .then(pl.lit(1.0))
+        .when(pl.col("dtc_category").is_in(["BECM", "NO_DTC"]))
         .then(_period_tf)
         .when(pl.col("dtc_category") == "PCM_ONLY")
         .then(pl.lit(0.0))
