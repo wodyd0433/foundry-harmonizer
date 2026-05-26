@@ -12,10 +12,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 from ...schemas.customer import Customer
 
 
-_OUTPUT_RID = "ri.foundry.main.dataset.1ed42ee2-8e5a-44b9-b14c-7c60f831f981"
 
-_BOLT_SOURCE_RID = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
-_VITM_SOURCE_RID = "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
 
 _RATE_TOLERANCE = 0.5  # USD — rates within this are considered identical
 
@@ -235,9 +232,9 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
 
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=ClaimLaborItem.checks()),
-    bolt_source=Input(_BOLT_SOURCE_RID),
-    vitm_source=Input(_VITM_SOURCE_RID),
+    output_dataset=Output("ri.foundry.main.dataset.1ed42ee2-8e5a-44b9-b14c-7c60f831f981", checks=ClaimLaborItem.checks()),
+    bolt_source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
+    vitm_source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
 )
 def compute(output_dataset, bolt_source, vitm_source):
     bolt_df = _process_source(bolt_source.polars(), project="BOLT")

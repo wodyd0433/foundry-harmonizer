@@ -6,15 +6,9 @@ from ...schemas.repair_event import RepairEvent
 from ...schemas.customer import Customer
 
 
-_OUTPUT_RID = "ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb"
-
-# Input: unified GM Warranty Claim (output of create_warranty_table.py in this folder)
-_WARRANTY_CLAIM_RID = "ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"
-
-
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=RepairEvent.checks()),
-    source=Input(_WARRANTY_CLAIM_RID),
+    output_dataset=Output("ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb", checks=RepairEvent.checks()),
+    source=Input("ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"),
 )
 def compute(output_dataset, source):
     df = source.polars()

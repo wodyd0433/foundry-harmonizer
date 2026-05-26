@@ -4,7 +4,7 @@
 - Input: Invoice-QDAP Join 데이터셋 사용
 - Job_Card_Date → occurrence_date (접수/발생일, 항상 존재)
 - Repair_Date → repair_date (QDAP 실제 수리일, NULL 가능)
-- repair_event_pk: GM-{VIN}-{occurrence_date}
+- repair_event_pk: GM-{VIN}-{occurrence_date}-{claim_category}
 """
 
 import polars as pl
@@ -13,11 +13,7 @@ from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 
 
-_OUTPUT_RID = "ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"
 
-# Input RIDs (Invoice-QDAP Join datasets)
-_BOLT_SOURCE_RID = "ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"
-_VITM_SOURCE_RID = "ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"
 
 
 def _safe_float(col_name: str) -> pl.Expr:
@@ -132,7 +128,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # 표준 스키마 매핑
     result = df.select(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id")).alias("claim_pk"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-General")).alias("claim_pk"),
         pl.col("Transaction_Id").alias("claim_id"),
         pl.col("VIN").alias("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
@@ -142,6 +138,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
             + pl.col("VIN").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-")
             + pl.col("Job_Card_Date").fill_null(pl.lit("")).str.slice(0, 10)
+            + pl.lit("-General")
         ).alias("repair_event_pk"),
         pl.col("_mileage").alias("mileage"),
         pl.lit("mile").alias("mileage_type"),
@@ -182,14 +179,101 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
+def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
+    """Harmonize Battery Part Replacement (Field Action) into WarrantyClaim schema."""
+
+    # VIN null 제거
+    df = df.filter(pl.col("vin").is_not_null())
+
+    # 비용 컬럼 Float64 캐스트
+    cost_cols = ["battery_cost", "processing_fee", "freight", "middle_east_tax",
+                 "total_costs", "total_labor_amt"]
+    df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
+
+    # Extra cost 합산 (freight + processing_fee + middle_east_tax)
+    df = df.with_columns(
+        (
+            pl.col("freight").fill_null(0.0)
+            + pl.col("processing_fee").fill_null(0.0)
+            + pl.col("middle_east_tax").fill_null(0.0)
+        ).alias("_extra_cost")
+    )
+
+    # 날짜 파싱
+    df = df.with_columns(
+        _safe_date("job_card_date", "occurrence_date"),
+        _safe_date("process_date", "received_date"),
+    )
+
+    result = df.select(
+        (
+            pl.lit("GM-")
+            + pl.col("vin")
+            + pl.lit("-")
+            + pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10)
+            + pl.lit("-Action")
+        ).alias("claim_pk"),
+        pl.lit(None).cast(pl.Utf8).alias("claim_id"),
+        pl.col("vin"),
+        pl.lit(Customer.GM).alias("customer_id"),
+        pl.lit("Action").alias("claim_category"),
+        (
+            pl.lit("GM-")
+            + pl.col("vin").fill_null(pl.lit("UNKNOWN"))
+            + pl.lit("-")
+            + pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10)
+            + pl.lit("-Action")
+        ).alias("repair_event_pk"),
+        pl.lit(None).cast(pl.Int64).alias("mileage"),
+        pl.lit("mile").alias("mileage_type"),
+        pl.lit(None).cast(pl.Date).alias("repair_date"),
+        pl.col("occurrence_date"),
+        pl.col("received_date"),
+        pl.lit(None).cast(pl.Utf8).alias("country"),
+        pl.col("business_unit_desc").alias("market"),
+        pl.lit(None).cast(pl.Utf8).alias("invoice_id"),
+        pl.col("received_date").alias("invoice_date"),
+        pl.lit(project).alias("project"),
+        pl.col("total_labor_amt").alias("labor_cost"),
+        pl.col("battery_cost").alias("part_cost"),
+        pl.col("_extra_cost").alias("extra_cost"),
+        pl.col("total_costs").alias("total_cost"),
+        pl.lit("USD").alias("currency_code"),
+        pl.lit(1.0).alias("exchange_rate_to_usd"),
+        pl.col("total_labor_amt").alias("labor_cost_usd"),
+        pl.col("battery_cost").alias("part_cost_usd"),
+        pl.col("_extra_cost").alias("extra_cost_usd"),
+        pl.col("total_costs").alias("total_cost_usd"),
+        # TF 없음 — 원가 동일
+        pl.col("total_labor_amt").alias("labor_cost_tf"),
+        pl.col("battery_cost").alias("part_cost_tf"),
+        pl.col("_extra_cost").alias("extra_cost_tf"),
+        pl.col("total_costs").alias("total_cost_tf"),
+        pl.col("total_labor_amt").alias("labor_cost_usd_tf"),
+        pl.col("battery_cost").alias("part_cost_usd_tf"),
+        pl.col("_extra_cost").alias("extra_cost_usd_tf"),
+        pl.col("total_costs").alias("total_cost_usd_tf"),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias("serial_number"),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias("dtc"),
+        pl.lit(None).cast(pl.Utf8).alias("voc"),
+        pl.lit(None).cast(pl.Utf8).alias("city"),
+        pl.lit(None).cast(pl.Utf8).alias("state"),
+        pl.col("source_file").alias("invoice_filename"),
+    )
+
+    return result
+
+
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=WarrantyClaim.checks()),
-    bolt_source=Input(_BOLT_SOURCE_RID),
-    vitm_source=Input(_VITM_SOURCE_RID),
+    output_dataset=Output("ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d", checks=WarrantyClaim.checks()),
+    bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),
+    vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),
+    bolt_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),
 )
-def compute(output_dataset, bolt_source, vitm_source):
+def compute(output_dataset, bolt_source, vitm_source, bolt_battery):
     bolt_df = _harmonize(bolt_source.polars(), project="BOLT")
     vitm_df = _harmonize(vitm_source.polars(), project="VITM")
+    battery_df = _harmonize_action_battery(bolt_battery.polars(), project="BOLT")
 
-    result = pl.concat([bolt_df, vitm_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, battery_df], how="diagonal")
     output_dataset.write_table(result)

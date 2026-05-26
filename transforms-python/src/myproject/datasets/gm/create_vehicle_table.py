@@ -8,16 +8,10 @@ from transforms.api import Input, Output, transform
 from ...schemas.vehicle import Vehicle
 
 
-_OUTPUT_RID = "ri.foundry.main.dataset.97c3882e-59b4-43ef-b126-f242a87a458e"
-
-_BOLT_SOURCE_RID = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
-_VITM_SOURCE_RID = "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
-
-
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=Vehicle.checks()),
-    bolt_source=Input(_BOLT_SOURCE_RID),
-    vitm_source=Input(_VITM_SOURCE_RID),
+    output_dataset=Output("ri.foundry.main.dataset.97c3882e-59b4-43ef-b126-f242a87a458e", checks=Vehicle.checks()),
+    bolt_source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
+    vitm_source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
 )
 def compute(output_dataset, bolt_source, vitm_source):
     bolt_df = bolt_source.polars().select("VIN", "Model_Year", "Model")

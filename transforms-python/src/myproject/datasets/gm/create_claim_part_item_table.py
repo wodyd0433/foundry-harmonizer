@@ -5,10 +5,7 @@ from ...schemas.claim_part_item import ClaimPartItem
 from ...schemas.customer import Customer
 
 
-_OUTPUT_RID = "ri.foundry.main.dataset.7085b332-7a83-4aa2-b262-3998e075d3df"
 
-_BOLT_SOURCE_RID = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
-_VITM_SOURCE_RID = "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
 
 # Unified component mapping (superset of BOLT + VITM)
 _COMPONENT_MAP = {
@@ -130,9 +127,9 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
 
 @transform.using(
-    output_dataset=Output(_OUTPUT_RID, checks=ClaimPartItem.checks()),
-    bolt_source=Input(_BOLT_SOURCE_RID),
-    vitm_source=Input(_VITM_SOURCE_RID),
+    output_dataset=Output("ri.foundry.main.dataset.7085b332-7a83-4aa2-b262-3998e075d3df", checks=ClaimPartItem.checks()),
+    bolt_source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
+    vitm_source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
 )
 def compute(output_dataset, bolt_source, vitm_source):
     bolt_df = _process_source(bolt_source.polars(), project="BOLT")
