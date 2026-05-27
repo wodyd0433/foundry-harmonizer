@@ -201,16 +201,114 @@ def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
+# Action Dealer extra cost categories: (column, code, description)
+_ACTION_DEALER_EXTRA_CATEGORIES = [
+    ("misc_cost", "MISC", "Miscellaneous Cost"),
+    ("towing_cost", "TOWING", "Towing Cost"),
+    ("alt_transportation_cost", "ALT_TRANSPORT", "Alternate Transportation Cost"),
+    ("admin_cost", "ADMIN", "Administrative Cost"),
+]
+
+
+def _process_action_dealer_extra(df: pl.DataFrame, project: str) -> pl.DataFrame:
+    """Process Action-Dealer (Exhibit D) into ClaimExtraItem schema.
+
+    Mapping (same codes as General):
+    - misc_cost → MISC
+    - towing_cost → TOWING
+    - alt_transportation_cost → ALT_TRANSPORT
+    - admin_cost → ADMIN
+    """
+    # VIN null 제거
+    df = df.filter(pl.col("vin").is_not_null())
+
+    # claim_pk (matches WarrantyClaim PK)
+    df = df.with_columns(
+        (
+            pl.lit("GM-")
+            + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
+            + pl.lit("-Action-Dealer")
+        ).alias("_claim_pk"),
+    )
+
+    frames = []
+    for cost_col, code, description in _ACTION_DEALER_EXTRA_CATEGORIES:
+        if cost_col not in df.columns:
+            continue
+        cat = (
+            df.with_columns(_safe_float(cost_col).alias("_extra_cost"))
+            .filter(pl.col("_extra_cost").is_not_null() & (pl.col("_extra_cost") > 0))
+            .select(
+                pl.col("_claim_pk"),
+                pl.col("vin"),
+                pl.lit(code).alias("_extra_code"),
+                pl.lit(description).alias("_extra_description"),
+                pl.col("_extra_cost"),
+                pl.lit(1.0).alias("_tf"),
+                pl.lit("Pack").alias("_component"),
+            )
+        )
+        frames.append(cat)
+
+    if not frames:
+        return pl.DataFrame(schema={
+            ClaimExtraItem.claim_extra_item_pk: pl.Utf8,
+            ClaimExtraItem.claim_pk: pl.Utf8,
+            ClaimExtraItem.vin: pl.Utf8,
+            ClaimExtraItem.customer_id: pl.Utf8,
+            ClaimExtraItem.extra_code: pl.Utf8,
+            ClaimExtraItem.extra_description: pl.Utf8,
+            ClaimExtraItem.extra_cost: pl.Float64,
+            ClaimExtraItem.currency_code: pl.Utf8,
+            ClaimExtraItem.exchange_rate_to_usd: pl.Float64,
+            ClaimExtraItem.extra_cost_usd: pl.Float64,
+            ClaimExtraItem.paid_date: pl.Date,
+            ClaimExtraItem.technical_factor: pl.Float64,
+            ClaimExtraItem.extra_cost_tf: pl.Float64,
+            ClaimExtraItem.extra_cost_usd_tf: pl.Float64,
+            ClaimExtraItem.project: pl.Utf8,
+            ClaimExtraItem.component: pl.Utf8,
+        })
+
+    stacked = pl.concat(frames, how="vertical")
+
+    result = stacked.select(
+        pl.concat_str(
+            [pl.col("_claim_pk"), pl.col("_extra_code")],
+            separator="-",
+        ).alias(ClaimExtraItem.claim_extra_item_pk),
+        pl.col("_claim_pk").alias(ClaimExtraItem.claim_pk),
+        pl.col("vin").alias(ClaimExtraItem.vin),
+        pl.lit(Customer.GM).alias(ClaimExtraItem.customer_id),
+        pl.col("_extra_code").alias(ClaimExtraItem.extra_code),
+        pl.col("_extra_description").alias(ClaimExtraItem.extra_description),
+        pl.col("_extra_cost").alias(ClaimExtraItem.extra_cost),
+        pl.lit("USD").alias(ClaimExtraItem.currency_code),
+        pl.lit(1.0).alias(ClaimExtraItem.exchange_rate_to_usd),
+        pl.col("_extra_cost").alias(ClaimExtraItem.extra_cost_usd),
+        pl.lit(None).cast(pl.Date).alias(ClaimExtraItem.paid_date),
+        pl.col("_tf").alias(ClaimExtraItem.technical_factor),
+        (pl.col("_extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_tf),
+        (pl.col("_extra_cost") * pl.col("_tf")).alias(ClaimExtraItem.extra_cost_usd_tf),
+        pl.lit(project).alias(ClaimExtraItem.project),
+        pl.col("_component").alias(ClaimExtraItem.component),
+    )
+
+    return result
+
+
 @transform.using(
     output_dataset=Output("ri.foundry.main.dataset.a7a7914c-7dd2-4c39-b379-a84e00888a76", checks=ClaimExtraItem.checks()),
     bolt_source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
     vitm_source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
     bolt_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),
+    bolt_dealer=Input("ri.foundry.main.dataset.21a6149e-291a-453d-bd5b-f03360d6d38f"),
 )
-def compute(output_dataset, bolt_source, vitm_source, bolt_battery):
+def compute(output_dataset, bolt_source, vitm_source, bolt_battery, bolt_dealer):
     bolt_df = _process_source(bolt_source.polars(), project="BOLT")
     vitm_df = _process_source(vitm_source.polars(), project="VITM")
     battery_df = _process_action_battery(bolt_battery.polars(), project="BOLT")
+    dealer_df = _process_action_dealer_extra(bolt_dealer.polars(), project="BOLT")
 
-    result = pl.concat([bolt_df, vitm_df, battery_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, battery_df, dealer_df], how="diagonal")
     output_dataset.write_table(result)
