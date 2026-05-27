@@ -1,4 +1,5 @@
-from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
+from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output, Check
+from transforms import expectations as E
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
@@ -8,19 +9,11 @@ from ..shared import MILEAGE_TYPE_MAP
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7  # days tolerance for grouping repair events
 REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair events
 
-# 기간(mail_received_date)별 고정 TF율
-# 2503: 68%, 2511: 68.64%
-PERIOD_TF_RATES = {
-    "2503": 0.68,
-    "2511": 0.6864,
-    "2603": 0.6626,
-}
-
 
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4",
-        checks=WarrantyClaim.checks(),
+        checks=[Check(E.primary_key("claim_pk"), "Primary key", on_error="FAIL")],
     ),
     # Unified TFT_1 inputs (48V + C727 already merged)
     basic_info=Input(
@@ -29,9 +22,13 @@ PERIOD_TF_RATES = {
     cost_table=Input(
         "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17",
     ),
-    # Enriched claims: used to determine mail_received_date (period) per claim
+    # Enriched claims: provides mail_received_date + dtc_category per claim
     enriched_claims=Input(
         "ri.foundry.main.dataset.61433e81-fab0-4b67-bb69-f58b8384ff11",
+    ),
+    # Period TF Rate 마스터 테이블: 확정/임시 TF율 모두 관리
+    period_tf_master=Input(
+        "ri.foundry.main.dataset.9eceabe7-ab64-45f3-944d-00a746ec8316"
     ),
 )
 def compute(
@@ -39,10 +36,29 @@ def compute(
     basic_info: LightweightInput,
     cost_table: LightweightInput,
     enriched_claims: LightweightInput,
+    period_tf_master: LightweightInput,
 ):
     basic_df = basic_info.polars()
     cost_df = cost_table.polars()
     tf_df = enriched_claims.polars()
+    master_df = period_tf_master.polars()
+
+    # ═══════════════════════════════════════════════════════════════════
+    # 0. Period TF Rate: 마스터 테이블에서 확정/임시 TF율 읽기
+    # ═══════════════════════════════════════════════════════════════════
+    period_tf_lookup = master_df.select(
+        pl.col("period").alias("mail_received_date"),
+        pl.col("temporary_tf_rate").alias("tf_rate_temporary"),
+        # 확정된 경우만 confirmed rate 사용, 미확정이면 null
+        pl.when(pl.col("is_confirmed") == True)  # noqa: E712
+        .then(pl.col("confirmed_tf_rate"))
+        .otherwise(pl.lit(None).cast(pl.Float64))
+        .alias("tf_rate_confirmed"),
+        pl.col("is_confirmed").alias("is_tf_confirmed"),
+    ).with_columns(
+        # 적용 TF율: 확정 있으면 확정, 없으면 임시
+        pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]).alias("tf_rate_applied"),
+    )
 
     # -----------------------------------------------------------
     # 1. Parse country and market from Market column
@@ -137,7 +153,7 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 4c. Period lookup: VIN + Claim_Key → mail_received_date
+    # 4c. Period lookup: VIN + Claim_Key → mail_received_date + dtc_category
     # -----------------------------------------------------------
     period_lookup = tf_df.select(
         pl.col("VIN").alias("vin"),
@@ -163,20 +179,26 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 5b. Apply TF rates by project + period + dtc_category
-    #     C727     → TF = 1.0 (100%, 전액 귀책)
-    #     48V BECM/NO_DTC → period rate (2503: 68%, 2511: 68.64%, 2603: 66.26%)
-    #     48V PCM_ONLY    → forced 0.0 (not eligible for TF negotiation)
+    # 5a. Join period TF rate lookup (확정/임시 TF율)
     # -----------------------------------------------------------
-    _period_tf = pl.lit(None).cast(pl.Float64)
-    for period, rate in PERIOD_TF_RATES.items():
-        _period_tf = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(_period_tf)
+    result = result.join(
+        period_tf_lookup,
+        on="mail_received_date",
+        how="left",
+    )
 
+    # -----------------------------------------------------------
+    # 5b. Apply TF rates by project + period + dtc_category
+    #     C727        → TF = 1.0 (100%, 전액 귀책)
+    #     48V BECM    → period rate (확정 or 임시)
+    #     48V NO_DTC  → period rate (확정 or 임시)
+    #     48V PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
+    # -----------------------------------------------------------
     result = result.with_columns(
         pl.when(pl.col(WarrantyClaim.project) == "C727")
         .then(pl.lit(1.0))
         .when(pl.col("dtc_category").is_in(["BECM", "NO_DTC"]))
-        .then(_period_tf)
+        .then(pl.col("tf_rate_applied"))
         .when(pl.col("dtc_category") == "PCM_ONLY")
         .then(pl.lit(0.0))
         .otherwise(pl.lit(None).cast(pl.Float64))
@@ -245,6 +267,12 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("source_filename").alias(WarrantyClaim.invoice_filename),
+        # ─── TF Rate 추적 컬럼 ───────────────────────────────────
+        pl.col("tf_rate_confirmed"),       # Ford 협의 확정 TF율 (미확정 시 null)
+        pl.col("tf_rate_temporary"),       # 임시 TF율 (마스터 테이블에서 관리)
+        pl.col("tf_rate_applied"),         # 실제 적용된 기간 TF율 (확정 ?? 임시)
+        pl.col("is_tf_confirmed"),         # Ford 협의 완료 여부 (true/false)
+        pl.col("_tf").alias("tf_rate_claim"),  # Claim-level 최종 적용 TF (C727=1.0, PCM=0.0 등 포함)
     )
 
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
