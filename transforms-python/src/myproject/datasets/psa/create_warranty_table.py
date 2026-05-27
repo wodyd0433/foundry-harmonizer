@@ -22,7 +22,7 @@ from ...schemas.warranty_claim import WarrantyClaim
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA Warranty Claim",
         checks=WarrantyClaim.checks(),
     ),
-    psa_unified=Input("ri.foundry.main.dataset.246bc94c-bc2e-4cfb-8dba-41c0748a4791"),
+    psa_unified=Input("ri.foundry.main.dataset.c4e3fbd0-859f-42aa-85d0-a70dc23e776a"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, exchange_rate: LightweightInput) -> None:
@@ -46,13 +46,13 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("accounting_date_parsed"),
         # Mileage
         pl.col("mileage").cast(pl.Float64, strict=False).round(0).cast(pl.Int64, strict=False).alias("mileage_parsed"),
-        # Costs: String → Float64, null → 0.0
-        pl.col("labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("labor_cost_f"),
-        pl.col("part_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("part_cost_f"),
-        pl.col("courtesy_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("courtesy_f"),
-        pl.col("other_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("other_f"),
-        pl.col("handling_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("handling_f"),
-        pl.col("total_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("total_cost_f"),
+        # Costs: corrected 사용 (handling만 fallback), null → 0.0
+        pl.col("corrected_labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("labor_cost_f"),
+        pl.col("corrected_part_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("part_cost_f"),
+        pl.coalesce(pl.col("corrected_courtesy_cost"), pl.col("courtesy_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("courtesy_f"),
+        pl.col("corrected_other_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("other_f"),
+        pl.coalesce(pl.col("corrected_handling_cost"), pl.col("handling_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("handling_f"),
+        pl.col("corrected_total_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("total_cost_f"),
         # TF: applicable_tf (String → Float64, default 1.0)
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
     )

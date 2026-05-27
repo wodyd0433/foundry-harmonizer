@@ -20,7 +20,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA Claim Labor Item",
         checks=ClaimLaborItem.checks(),
     ),
-    psa_unified=Input("ri.foundry.main.dataset.246bc94c-bc2e-4cfb-8dba-41c0748a4791"),
+    psa_unified=Input("ri.foundry.main.dataset.c4e3fbd0-859f-42aa-85d0-a70dc23e776a"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, exchange_rate: LightweightInput) -> None:
@@ -41,7 +41,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
 
     # ── 타입 변환 ────────────────────────────────────────────────────────────
     df = df.with_columns(
-        pl.col("labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_labor_cost"),
+        pl.col("corrected_labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_labor_cost"),
         pl.col("labor_time").cast(pl.Float64, strict=False).alias("_labor_hours"),
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("_paid_date"),
