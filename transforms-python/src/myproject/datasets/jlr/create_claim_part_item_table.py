@@ -33,11 +33,21 @@ def compute(
         .with_columns(
             (pl.col("technical_factor") / 100.0).alias("_tf"),
         )
+        .with_row_index("_row_idx")
+        .with_columns(
+            # 동일 VIN+Claim_ID+Part_Code 내 순서 (0-based)
+            # 인보이스에 동일 부품이 2번 기재된 경우 (e.g. Claim 7717728)
+            # → 첫 번째: suffix 없음, 두 번째: suffix "-1"
+            (pl.col("_row_idx") - pl.col("_row_idx").min().over(["VIN", "Claim_ID", "Part_Code"])).alias("_part_seq")
+        )
         .select(
             pl.concat_str(
                 [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"),
-                 pl.lit("-"), pl.col("Part_Code"), pl.lit("-part")]
-            ).alias(ClaimPartItem.claim_part_item_pk),  # v1.0: Part_Code 추가로 다중 부품 PK 중복 방지
+                 pl.lit("-"), pl.col("Part_Code"), pl.lit("-part"),
+                 pl.when(pl.col("_part_seq") > 0)
+                 .then(pl.lit("-") + pl.col("_part_seq").cast(pl.Utf8))
+                 .otherwise(pl.lit(""))]
+            ).alias(ClaimPartItem.claim_part_item_pk),  # v1.1: 동일 부품 복수 행 PK 충돌 방지 (seq suffix)
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
                 ClaimPartItem.claim_pk
             ),
