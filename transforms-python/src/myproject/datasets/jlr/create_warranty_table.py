@@ -178,7 +178,12 @@ def compute(
             (sm_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias("occurrence_date"),
-            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+            # SM invoice_date: issue_table JOIN 실패(Claim_ID=null)로 null → inv_invoice_id 파싱
+            # 예: MRMASM251203 → 마지막 6자리 "251203" → 2025-12-03
+            pl.coalesce([
+                pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False),
+                pl.col("inv_invoice_id").str.slice(-6).str.to_date("%y%m%d", strict=False),
+            ]).alias("invoice_date"),
             pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
             pl.when(pl.col("repair_date").is_not_null())
             .then(

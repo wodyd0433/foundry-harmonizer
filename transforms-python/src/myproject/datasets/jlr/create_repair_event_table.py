@@ -151,7 +151,12 @@ def compute(
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
-            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
+            # SM invoice_date: issue_table JOIN 실패(Claim_ID=null)로 null → inv_invoice_id 파싱
+            # 예: MRMASM251203 → 마지막 6자리 "251203" → 2025-12-03
+            pl.coalesce([
+                pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False),
+                pl.col("inv_invoice_id").str.slice(-6).str.to_date("%y%m%d", strict=False),
+            ]).alias("invoice_date"),
             (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
                 "labor_cost_tf"
             ),
