@@ -150,7 +150,12 @@ def compute(
             pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
+            # SM 미등록 VIN: vehicle_name=null → project=null → ClaimGuard X590 필터 누락
+            # → X590 폴백 (모든 JLR SM 클레임은 X590 프로젝트)
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit("X590"),
+            ]).alias("project"),
             # SM invoice_date: issue_table JOIN 실패(Claim_ID=null)로 null → inv_invoice_id 파싱
             # 예: MRMASM251203 → 마지막 6자리 "251203" → 2025-12-03
             pl.coalesce([

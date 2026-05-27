@@ -221,7 +221,11 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            # SM 미등록 VIN: vehicle_name=null → project=null → X590 폴백
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit("X590"),
+            ]).alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
