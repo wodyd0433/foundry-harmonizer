@@ -131,7 +131,7 @@ def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
             + pl.when(pl.col("job_card_date").is_null() | (pl.col("job_card_date") == ""))
             .then(pl.lit(""))
             .otherwise(pl.col("job_card_date").str.slice(0, 10))
-            + pl.lit("-Action")
+            + pl.lit("-Action-Battery")
         ).alias("_claim_pk"),
     )
 
