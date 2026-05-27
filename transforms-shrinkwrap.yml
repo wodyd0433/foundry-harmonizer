@@ -61,6 +61,12 @@ mappings:
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Vehicle"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
     \ Warranty Claim"
   modes:
   - "BUILD"
