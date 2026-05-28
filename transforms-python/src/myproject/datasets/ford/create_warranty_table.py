@@ -154,28 +154,70 @@ def compute(
 
     # -----------------------------------------------------------
     # 4c. Period lookup: VIN + Claim_Key → mail_received_date + dtc_category
+    #
+    # 또한 invoice 기반 cost (Total_Cost_Gross / Labor_Cost / Material_Cost /
+    # Misc_Amt_total / VAT_Amount) 도 함께 가져와 cost_table (GSAR JSON 기반)
+    # 값이 0/null 인 경우의 fallback 으로 사용한다.
+    #
+    # 배경: cost_table 은 Ford GSAR claim_info JSON 의 tot_cost_gross 등을
+    # 그대로 사용하는데, 일부 VIN(예: WF0YXXTTGYPD84345, WF0AXXTTRANM76931 등)
+    # 은 GSAR 시스템에 비용이 .00 으로 등록되어 있는 반면, 실제 청구 invoice
+    # excel 에서는 정상 금액(2,165.78 등)이 기재되어 있다. 이런 경우
+    # cost_table 만 사용하면 ClaimGuard 의 Total Cost 가 0 으로 표시된다.
     # -----------------------------------------------------------
-    period_lookup = tf_df.select(
+    invoice_cost_lookup = tf_df.select(
         pl.col("VIN").alias("vin"),
         pl.col("Claim_Key").alias("claim_id"),
         pl.col("mail_received_date"),
         pl.col("dtc_category"),
         pl.col("source_filename"),
+        pl.col("Total_Cost_Gross").cast(pl.Float64, strict=False).alias("_inv_total_cost"),
+        pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("_inv_labor_cost"),
+        pl.col("Material_Cost").cast(pl.Float64, strict=False).alias("_inv_part_cost"),
+        pl.col("Misc_Amt_total").cast(pl.Float64, strict=False).alias("_inv_misc"),
+        pl.col("VAT_Amount").cast(pl.Float64, strict=False).alias("_inv_vat"),
     ).unique(subset=["vin", "claim_id"])
+    invoice_cost_lookup = invoice_cost_lookup.with_columns(
+        (pl.col("_inv_misc").fill_null(0.0) - pl.col("_inv_vat").fill_null(0.0)).alias("_inv_extra_cost"),
+    )
+    period_lookup = invoice_cost_lookup.select(
+        "vin", "claim_id", "mail_received_date", "dtc_category", "source_filename",
+        "_inv_total_cost", "_inv_labor_cost", "_inv_part_cost", "_inv_extra_cost",
+    )
 
     # -----------------------------------------------------------
     # 5. Join claims with cost data and period lookup
+    #
+    # cost 우선순위: invoice (enriched_claims) > GSAR JSON (cost_table)
+    #   - invoice 값이 존재하고 0 이 아니면 invoice 값 사용
+    #   - 그 외 (C727 등 invoice 데이터 없는 경우)에는 cost_table 값 사용
     # -----------------------------------------------------------
     result = (
         claims.join(claim_totals, on=["vin", "claim_id"], how="left")
         .join(part_costs, on=["vin", "claim_id"], how="left")
         .join(period_lookup, on=["vin", "claim_id"], how="left")
-        .with_columns(
-            pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
-            pl.col(WarrantyClaim.part_cost).fill_null(0.0),
-            pl.col(WarrantyClaim.extra_cost).fill_null(0.0),
-            pl.col(WarrantyClaim.total_cost).fill_null(0.0),
+    )
+
+    # invoice 값이 의미 있는 경우(non-null & non-zero) 우선 사용
+    def _prefer_invoice(invoice_col: str, fallback_col: str) -> pl.Expr:
+        return (
+            pl.when(pl.col(invoice_col).is_not_null() & (pl.col(invoice_col) != 0.0))
+            .then(pl.col(invoice_col))
+            .otherwise(pl.col(fallback_col))
         )
+
+    result = result.with_columns(
+        _prefer_invoice("_inv_total_cost", WarrantyClaim.total_cost).alias(WarrantyClaim.total_cost),
+        _prefer_invoice("_inv_labor_cost", WarrantyClaim.labor_cost).alias(WarrantyClaim.labor_cost),
+        _prefer_invoice("_inv_part_cost", WarrantyClaim.part_cost).alias(WarrantyClaim.part_cost),
+        _prefer_invoice("_inv_extra_cost", WarrantyClaim.extra_cost).alias(WarrantyClaim.extra_cost),
+    ).drop("_inv_total_cost", "_inv_labor_cost", "_inv_part_cost", "_inv_extra_cost")
+
+    result = result.with_columns(
+        pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost).fill_null(0.0),
+        pl.col(WarrantyClaim.extra_cost).fill_null(0.0),
+        pl.col(WarrantyClaim.total_cost).fill_null(0.0),
     )
 
     # -----------------------------------------------------------
