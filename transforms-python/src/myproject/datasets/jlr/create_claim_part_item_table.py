@@ -111,7 +111,7 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Pack: Claim_ID-based part items (same structure as QTR)
+    # 3. Pack: Claim_ID-based part items (same structure as QTR, v1.1 seq suffix 적용)
     # -----------------------------------------------------------
     pack_df = (
         pack_enriched.polars(lazy=True)
@@ -122,11 +122,20 @@ def compute(
         .with_columns(
             (pl.col("technical_factor") / 100.0).alias("_tf"),
         )
+        .with_row_index("_row_idx")
+        .with_columns(
+            # 동일 VIN+Claim_ID+Part_Code 내 순서 (0-based)
+            # QTR v1.1 패턴 적용: Pack 내 동일 부품 복수 행 PK 충돌 방지
+            (pl.col("_row_idx") - pl.col("_row_idx").min().over(["VIN", "Claim_ID", "Part_Code"])).alias("_part_seq")
+        )
         .select(
             pl.concat_str(
                 [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"),
-                 pl.lit("-"), pl.col("Part_Code"), pl.lit("-part")]
-            ).alias(ClaimPartItem.claim_part_item_pk),
+                 pl.lit("-"), pl.col("Part_Code"), pl.lit("-part"),
+                 pl.when(pl.col("_part_seq") > 0)
+                 .then(pl.lit("-") + pl.col("_part_seq").cast(pl.Utf8))
+                 .otherwise(pl.lit(""))]
+            ).alias(ClaimPartItem.claim_part_item_pk),  # v1.1: seq suffix for Pack (동일 부품 복수 행 PK 충돌 방지)
             pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
                 ClaimPartItem.claim_pk
             ),
@@ -151,14 +160,22 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 4. Merge QTR + SM + Pack
+    # 4. Merge QTR + SM + Pack (Pack takes priority for overlapping claim_pks)
     # -----------------------------------------------------------
-    frames = [qtr_df.collect()]
+    pack_collected = pack_enriched.polars()
+    if not pack_collected.is_empty():
+        pack_df_collected = pack_df.collect()
+        # Pack 우선 처리: QTR에서 Pack과 동일한 claim_pk(VIN+Claim_ID)의 파트 아이템 제거
+        # Warranty Claim과 일관성 유지 (동일 클레임은 Pack 버전만 유지)
+        pack_claim_pks = pack_df_collected[ClaimPartItem.claim_pk].unique().to_list()
+        qtr_deduped = qtr_df.collect().filter(~pl.col(ClaimPartItem.claim_pk).is_in(pack_claim_pks))
+        frames = [qtr_deduped, pack_df_collected]
+    else:
+        frames = [qtr_df.collect()]
+
     sm_collected = sm_enriched.polars()
     if not sm_collected.is_empty():
         frames.append(sm_df.collect())
-    pack_collected = pack_enriched.polars()
-    if not pack_collected.is_empty():
-        frames.append(pack_df.collect())
+
     result = pl.concat(frames) if len(frames) > 1 else frames[0]
     output_dataset.write_table(result)

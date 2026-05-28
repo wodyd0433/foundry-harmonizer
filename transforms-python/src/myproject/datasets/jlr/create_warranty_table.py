@@ -377,15 +377,22 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 4. Merge QTR + SM + Pack
+    # 4. Merge QTR + SM + Pack (Pack takes priority for overlapping claim_pks)
     # -----------------------------------------------------------
-    frames = [qtr_df.collect()]
+    pack_collected = pack_enriched.polars()
+    if not pack_collected.is_empty():
+        pack_df_collected = pack_df.collect()
+        # Pack 우선 처리: QTR에서 Pack과 동일한 claim_pk(VIN+Claim_ID) 제거
+        # (2024 QTR 추가 후 PRMAPACK250101과 5건 claim_pk 충돌 방지)
+        pack_claim_pks = pack_df_collected[WarrantyClaim.claim_pk].to_list()
+        qtr_deduped = qtr_df.collect().filter(~pl.col(WarrantyClaim.claim_pk).is_in(pack_claim_pks))
+        frames = [qtr_deduped, pack_df_collected]
+    else:
+        frames = [qtr_df.collect()]
+
     sm_collected = sm_enriched.polars()
     if not sm_collected.is_empty():
         frames.append(sm_df.collect())
-    pack_collected = pack_enriched.polars()
-    if not pack_collected.is_empty():
-        frames.append(pack_df.collect())
 
     result = pl.concat(frames) if len(frames) > 1 else frames[0]
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
