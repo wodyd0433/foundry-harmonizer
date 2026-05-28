@@ -221,6 +221,12 @@ def compute(
             "vehicle_name",
             _QTR_EXTRA_COLS,
         )
+        # Pack 우선 처리: QTR에서 Pack과 동일한 claim_pk(VIN+Claim_ID)의 extra 아이템 제거
+        # claim_extra_item_pk = JLR-{VIN}-{Claim_ID}-extra-{col} 형식이므로
+        # 동일 Claim_ID+VIN이 QTR과 Pack에 모두 있으면 PK 충돌 발생
+        # Warranty Claim/Claim Part Item과 동일하게 Pack 버전 우선 유지
+        pack_claim_pks = pack_result[ClaimExtraItem.claim_pk].unique().to_list()
+        frames[0] = frames[0].filter(~pl.col(ClaimExtraItem.claim_pk).is_in(pack_claim_pks))
         frames.append(pack_result)
 
     result = pl.concat(frames) if len(frames) > 1 else frames[0]
