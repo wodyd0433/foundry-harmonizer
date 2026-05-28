@@ -190,17 +190,21 @@ def compute(
     # -----------------------------------------------------------
     # 5b. Apply TF rates by project + period + dtc_category
     #     C727        → TF = 1.0 (100%, 전액 귀책)
-    #     48V BECM    → period rate (확정 or 임시)
-    #     48V NO_DTC  → period rate (확정 or 임시)
-    #     48V PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
+    #     48V (모든 dtc_category) → period rate (확정 or 임시)
+    #
+    #  비즈니스 로직: 동일 invoice 내 모든 claim은 동일 TF율을 가져간다.
+    #     - 임시 TF율 산정 단계 (master 등록 시 사전 계산):
+    #         BECM non-OoW: 개별 DTC TF / OoW·NO_DTC·PCM_ONLY: 0
+    #         → temporary_tf_rate = sum(개별 TFs) / total_claim_count
+    #     - 적용 단계 (이 transform):
+    #         confirmed_tf_rate (없으면 temporary_tf_rate)을 모든 claim에 일괄 적용.
+    #         BECM / NO_DTC / PCM_ONLY 구분 없이 동일 rate.
     # -----------------------------------------------------------
     result = result.with_columns(
         pl.when(pl.col(WarrantyClaim.project) == "C727")
         .then(pl.lit(1.0))
-        .when(pl.col("dtc_category").is_in(["BECM", "NO_DTC"]))
+        .when(pl.col("dtc_category").is_in(["BECM", "NO_DTC", "PCM_ONLY"]))
         .then(pl.col("tf_rate_applied"))
-        .when(pl.col("dtc_category") == "PCM_ONLY")
-        .then(pl.lit(0.0))
         .otherwise(pl.lit(None).cast(pl.Float64))
         .alias("_tf"),
     )
