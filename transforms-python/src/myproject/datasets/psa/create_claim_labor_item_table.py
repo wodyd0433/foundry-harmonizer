@@ -3,7 +3,7 @@
 PSA는 claim당 labor 항목 1건 (세부 labor code 없음).
 - claim_labor_item_pk: {claim_pk}-L
 - labor_code: "LABOR" (generic)
-- labor_hours: labor_time 컬럼
+- labor_hours: corrected_labor_time 컬럼 (PSA 보정값)
 - TF: applicable_tf 컬럼 (campaign=1.0, RMA=가변)
 - 환율: exchange rate table (EUR_USD, accounting_date 기준 asof join)
 """
@@ -42,7 +42,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
     # ── 타입 변환 ────────────────────────────────────────────────────────────
     df = df.with_columns(
         pl.col("corrected_labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_labor_cost"),
-        pl.col("labor_time").cast(pl.Float64, strict=False).alias("_labor_hours"),
+        pl.col("corrected_labor_time").cast(pl.Float64, strict=False).alias("_labor_hours"),
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("_paid_date"),
     )
