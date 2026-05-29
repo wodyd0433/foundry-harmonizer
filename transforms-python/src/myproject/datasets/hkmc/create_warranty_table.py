@@ -178,6 +178,11 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        pl.col("vehicle_code").alias("vehicle_code"),
+        pl.col("part_number").alias("part_number"),
+        pl.col("camapaign_issue").alias("camapaign_issue"),
+        pl.col("camapaign_details").alias("camapaign_details"),
+        pl.col("labor_code").alias("labor_code"),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
 
