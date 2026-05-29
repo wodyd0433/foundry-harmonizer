@@ -20,7 +20,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA Claim Labor Item",
         checks=ClaimLaborItem.checks(),
     ),
-    psa_unified=Input("ri.foundry.main.dataset.c4e3fbd0-859f-42aa-85d0-a70dc23e776a"),
+    psa_unified=Input("ri.foundry.main.dataset.c067f526-567a-4ef9-b8fd-b7cc9197213f"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, exchange_rate: LightweightInput) -> None:

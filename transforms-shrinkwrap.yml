@@ -784,6 +784,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"
+- alias: "ri.foundry.main.dataset.c067f526-567a-4ef9-b8fd-b7cc9197213f"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.c067f526-567a-4ef9-b8fd-b7cc9197213f"
 - alias: "ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"
   modes:
   - "READ"
@@ -799,11 +804,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"
-- alias: "ri.foundry.main.dataset.c4e3fbd0-859f-42aa-85d0-a70dc23e776a"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.c4e3fbd0-859f-42aa-85d0-a70dc23e776a"
 - alias: "ri.foundry.main.dataset.c58efd31-2f74-484d-a8d9-6ddbd18c0d5c"
   modes:
   - "BUILD"
