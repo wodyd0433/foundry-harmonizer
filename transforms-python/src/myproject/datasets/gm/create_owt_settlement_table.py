@@ -130,16 +130,23 @@ def compute(
                 pl.col(col).cast(pl.Float64, strict=False).alias(col)
             )
 
-    # ── Create PK ─────────────────────────────────────────────────────────────
+    # ── Create PK (same format as Warranty Claim) ────────────────────────────
+    # claim_pk = "GM-{bill_number}-{Transaction_Id}-General"
     combined = combined.with_columns(
-        (pl.col("project") + pl.lit("-") + pl.col("Transaction_Id")).alias("owt_settlement_pk")
+        (
+            pl.lit("GM-")
+            + pl.col("bill_number")
+            + pl.lit("-")
+            + pl.col("Transaction_Id")
+            + pl.lit("-General")
+        ).alias("claim_pk")
     )
 
-    # ── Deduplicate: keep latest bill per transaction ─────────────────────────
+    # ── Deduplicate: keep latest bill per claim ───────────────────────────────
     combined = (
         combined
         .sort("bill_number", descending=True)
-        .unique(subset=["owt_settlement_pk"], keep="first")
+        .unique(subset=["claim_pk"], keep="first")
     )
 
     # ── Rename to snake_case ──────────────────────────────────────────────────
@@ -147,7 +154,7 @@ def compute(
 
     # ── Final column order ────────────────────────────────────────────────────
     final_cols = [
-        "owt_settlement_pk", "transaction_id", "project",
+        "claim_pk", "transaction_id", "project",
         "bill_number", "bill_status", "bill_approval_date",
         "vin", "model", "model_year", "repair_date", "job_card_date",
         "repair_dealer_name", "repair_dealer_country", "repair_dealer_state",
