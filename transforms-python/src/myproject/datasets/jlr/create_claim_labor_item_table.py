@@ -5,7 +5,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
 
-# Large Repair 분류 기준 Part Number 목록
+# Large Repair 분류 기준 Part Number 목록 (2025 이전 인보이스 기준)
 # 해당 파트가 포함된 클레임은 'labor_module', 그 외는 'labor_part'
 # 목적: Extra Cost Outlier / Total Labor Cost Outlier 통계를 대형/소형 수리로 분리
 _LARGE_PART_NUMBERS = [
@@ -16,6 +16,13 @@ _LARGE_PART_NUMBERS = [
     "T4K8506",   # BATTERY ELECTRICAL MODULE (구형 PN)
     "431123460", # BATTERY MODULE - BATTERY ELECTRIC VEHICLE
 ]
+
+# 2026+ 인보이스: Part Description 기반 대형수리 기준 키워드
+# 기존 Part Code 목록은 배터리 서브 부품(BASE PLATE 등)을 포함하여 분류 왜곡 발생.
+# 2026 Q1 GHTNC 포맷부터: 'BATTERY ELECTRIC VEHICLE' 포함 파트만 labor_module (대형수리)
+# 검증: avg £3,506(대형) vs £1,034(소형) → 3.4× 분리 (기존 기준: median 역전 현상)
+_LARGE_PART_DESC_KEYWORD_2026 = "BATTERY ELECTRIC VEHICLE"
+_LARGE_PART_INVOICE_YEAR_THRESHOLD = "26"  # inv_invoice_id[7:9] >= "26" → 2026+
 
 
 @transform.using(
@@ -52,8 +59,14 @@ def compute(
             pl.first("Labor_Cost"),
             pl.first("technical_factor"),
             pl.first("Replacement_Type"),
-            # 클레임 내 Part_Code 중 하나라도 Large Part이면 True
-            pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large"),
+            # 클레임 내 Part_Code 중 하나라도 Large Part이면 True (2025 이전 기준)
+            pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large_old"),
+            # 2026+ 기준: Part_Description 'BATTERY ELECTRIC VEHICLE' 포함 여부
+            pl.col("Part_Description").str.to_uppercase().str.contains(
+                _LARGE_PART_DESC_KEYWORD_2026
+            ).any().alias("_claim_has_large_new"),
+            # 인보이스 연도 판별 (inv_invoice_id[7:9]: e.g. MRMAQTR260331 → "26")
+            pl.first("inv_invoice_id").alias("_inv_invoice_id"),
         )
         .with_columns(
             pl.when(
@@ -64,6 +77,16 @@ def compute(
             .alias("cost_per_hour"),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
             # Large Repair → labor_module, Small Repair → labor_part
+            # 2026+ 인보이스: Part Description 기반 (더 정확한 분류)
+            # 2025- 인보이스: Part Code 기반 (기존 동작 유지)
+            pl.when(
+                pl.col("_inv_invoice_id").str.slice(7, 2) >= _LARGE_PART_INVOICE_YEAR_THRESHOLD
+            )
+            .then(pl.col("_claim_has_large_new"))
+            .otherwise(pl.col("_claim_has_large_old"))
+            .alias("_claim_has_large"),
+        )
+        .with_columns(
             pl.when(pl.col("_claim_has_large"))
             .then(pl.lit("labor_module"))
             .otherwise(pl.lit("labor_part"))
