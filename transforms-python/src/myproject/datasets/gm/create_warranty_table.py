@@ -49,7 +49,6 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         "Alt_Transportation_Cost_USD",
         "Admin_Cost_USD",
         "Tax_Cost_USD",
-        "OWT_Adjusted_Claim_Total",
         "Technical_Factor_pct",
     ]
     df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
@@ -76,16 +75,14 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).alias("_extra_cost")
     )
 
-    # TF 적용 비용
-    tf_ratio = pl.col("Technical_Factor_pct").fill_null(100.0) / 100.0
+    # TF × 50% 적용 비용 (= LG 최종 분담분)
+    # TF NULL → 96% (역산 확인: BOLT 초기 빌 186989/190088/193166)
+    tf_50pct = pl.col("Technical_Factor_pct").fill_null(96.0) / 100.0 * 0.5
     df = df.with_columns(
-        (pl.col("Labor_Cost_USD").fill_null(0.0) * tf_ratio).alias("_labor_cost_tf"),
-        (pl.col("Part_Cost_USD").fill_null(0.0) * tf_ratio).alias("_part_cost_tf"),
-        (pl.col("_extra_cost") * tf_ratio).alias("_extra_cost_tf"),
-        pl.coalesce(
-            pl.col("OWT_Adjusted_Claim_Total"),
-            pl.col("Total_Cost_USD").fill_null(0.0) * tf_ratio,
-        ).alias("_total_cost_tf"),
+        (pl.col("Labor_Cost_USD").fill_null(0.0) * tf_50pct).alias("_labor_cost_tf"),
+        (pl.col("Part_Cost_USD").fill_null(0.0) * tf_50pct).alias("_part_cost_tf"),
+        (pl.col("_extra_cost") * tf_50pct).alias("_extra_cost_tf"),
+        (pl.col("Total_Cost_USD").fill_null(0.0) * tf_50pct).alias("_total_cost_tf"),
     )
 
     # Verbatim → voc 합산
