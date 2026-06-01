@@ -1,13 +1,16 @@
-"""GM OWT Settlement harmonization (v1).
+"""GM OWT Settlement harmonization (v2).
 
 Unions BOLT and VITM warranty invoice data into a single OWT Settlement dataset.
-This backs the OWT Settlement Object Type.
+This backs the OWT Settlement Object Type, linked 1:1 to Warranty Claim via claim_pk.
 
 Cost flow: Total_Cost_USD → OWT_Claim_Total → Adjustment → OWT_Adjusted_Claim_Total
 Cost sharing: OWT_Adjusted × TF% = Shareable → ÷2 = 50% Supplier Allocation (LG)
 
 - adjustment: 조정분 (0=미반영, negative=차감 반영)
 - supplier_allocation_50pct = 0 → 우리 실제 분담금 없음 (이미 해결된 건)
+
+v2: Removed duplicate columns available via Warranty Claim link (vin, model, dealer,
+    individual cost breakdowns, labor codes, etc.). Kept only OWT-specific fields.
 """
 
 import polars as pl
@@ -22,44 +25,20 @@ SELECT_COLS = [
     "bill_number",
     "Bill_Status",
     "Bill_Approval_Date",
-    "VIN",
-    "Model",
-    "Model_Year",
-    "Repair_Date",
-    "Job_Card_Date",
-    "Repair_Dealer_Name",
-    "Repair_Dealer_Country",
-    "Repair_Dealer_State",
+    "Adjustment_Reason",
     # Cost flow
     "Total_Cost_USD",
-    "Part_Cost_USD",
-    "Labor_Cost_USD",
-    "Admin_Cost_USD",
-    "Misc_Cost_USD",
-    "Alt_Transportation_Cost_USD",
-    "Towing_Cost_USD",
-    # OWT billing
     "OWT_Claim_Total",
     "Adjustment",
-    "Adjustment_Reason",
     "OWT_Adjusted_Claim_Total",
     # Cost sharing
     "Technical_Factor_pct",
     "Shareable_Amount",
     "50pct_Supplier_Allocation_Amount",
-    # Metadata
-    "Global_Labor_Code",
-    "Global_Labor_Code_Desc",
-    "Labor_VPPS",
-    "Labor_VPPS_Desc",
-    "Transaction_Category",
-    "source_file",
 ]
 
 NUMERIC_COLS = [
-    "Total_Cost_USD", "Part_Cost_USD", "Labor_Cost_USD",
-    "Admin_Cost_USD", "Misc_Cost_USD", "Alt_Transportation_Cost_USD",
-    "Towing_Cost_USD", "OWT_Claim_Total", "Adjustment",
+    "Total_Cost_USD", "OWT_Claim_Total", "Adjustment",
     "OWT_Adjusted_Claim_Total", "Technical_Factor_pct",
     "Shareable_Amount", "50pct_Supplier_Allocation_Amount",
 ]
@@ -68,33 +47,14 @@ RENAME_MAP = {
     "Transaction_Id": "transaction_id",
     "Bill_Status": "bill_status",
     "Bill_Approval_Date": "bill_approval_date",
-    "VIN": "vin",
-    "Model": "model",
-    "Model_Year": "model_year",
-    "Repair_Date": "repair_date",
-    "Job_Card_Date": "job_card_date",
-    "Repair_Dealer_Name": "repair_dealer_name",
-    "Repair_Dealer_Country": "repair_dealer_country",
-    "Repair_Dealer_State": "repair_dealer_state",
+    "Adjustment_Reason": "adjustment_reason",
     "Total_Cost_USD": "total_cost_usd",
-    "Part_Cost_USD": "part_cost_usd",
-    "Labor_Cost_USD": "labor_cost_usd",
-    "Admin_Cost_USD": "admin_cost_usd",
-    "Misc_Cost_USD": "misc_cost_usd",
-    "Alt_Transportation_Cost_USD": "alt_transportation_cost_usd",
-    "Towing_Cost_USD": "towing_cost_usd",
     "OWT_Claim_Total": "owt_claim_total",
     "Adjustment": "adjustment",
-    "Adjustment_Reason": "adjustment_reason",
     "OWT_Adjusted_Claim_Total": "owt_adjusted_claim_total",
     "Technical_Factor_pct": "technical_factor_pct",
     "Shareable_Amount": "shareable_amount",
     "50pct_Supplier_Allocation_Amount": "supplier_allocation_50pct",
-    "Global_Labor_Code": "global_labor_code",
-    "Global_Labor_Code_Desc": "global_labor_code_desc",
-    "Labor_VPPS": "labor_vpps",
-    "Labor_VPPS_Desc": "labor_vpps_desc",
-    "Transaction_Category": "transaction_category",
 }
 
 
@@ -156,14 +116,10 @@ def compute(
     final_cols = [
         "claim_pk", "transaction_id", "project",
         "bill_number", "bill_status", "bill_approval_date",
-        "vin", "model", "model_year", "repair_date", "job_card_date",
-        "repair_dealer_name", "repair_dealer_country", "repair_dealer_state",
-        "total_cost_usd", "part_cost_usd", "labor_cost_usd",
-        "admin_cost_usd", "misc_cost_usd", "alt_transportation_cost_usd", "towing_cost_usd",
-        "owt_claim_total", "adjustment", "adjustment_reason", "owt_adjusted_claim_total",
-        "technical_factor_pct", "shareable_amount", "supplier_allocation_50pct",
-        "global_labor_code", "global_labor_code_desc", "labor_vpps", "labor_vpps_desc",
-        "transaction_category", "source_file",
+        "adjustment_reason",
+        "total_cost_usd", "owt_claim_total", "adjustment",
+        "owt_adjusted_claim_total", "technical_factor_pct",
+        "shareable_amount", "supplier_allocation_50pct",
     ]
     combined = combined.select([c for c in final_cols if c in combined.columns])
     combined = combined.sort("project", "transaction_id")
