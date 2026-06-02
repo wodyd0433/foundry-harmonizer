@@ -5,7 +5,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.claim_extra_item import ClaimExtraItem
 
-# Large Repair 분류 기준 Part Number 목록 (2025- 인보이스 적용)
+# Large Repair 분류 기준 Part Number 목록 (2025- 인보이스 기준)
 # 해당 파트가 포함된 클레임의 extra_code에 '_module' suffix 적용, 그 외는 '_part'
 # 목적: Extra Cost Outlier 통계를 대형/소형 수리로 분리하여 임계값 왜곡 방지
 _LARGE_PART_NUMBERS = [
@@ -17,11 +17,14 @@ _LARGE_PART_NUMBERS = [
     "431123460", # BATTERY MODULE - BATTERY ELECTRIC VEHICLE
 ]
 
-# 2026+ 인보이스 Large Repair 판별 키워드 (v2.6.5 labor item 기준과 동일)
-# Part_Code 리스트 대신 Part_Description 기준 사용:
-# - T4K17608 등 신규 PN이 _LARGE_PART_NUMBERS에 미포함 → Handling_part 과탐지 69건 확인
-# - create_claim_labor_item_table.py v2.6.5와 동일 기준으로 통일
-_BEV_DESCRIPTION_KEYWORD = "BATTERY ELECTRIC VEHICLE"
+# 2026+ 인보이스 확장 PN 목록 (기존 목록 + 신규 PN)
+# T4K17608/T4K4888: NAS/유럽 신규 포맷에서 등장한 BATTERY MODULE PN → 과탐지 방지
+# Labor item 과 동일 기준 (옵션 B 통일)
+_LARGE_PART_NUMBERS_2026 = _LARGE_PART_NUMBERS + [
+    "T4K17608",  # BATTERY MODULE - BATTERY ELECTRIC VEHICLE (NAS 신규 PN)
+    "T4K4888",   # BATTERY MODULE - BATTERY ELECTRIC VEHICLE (유럽 신규 PN)
+]
+_INVOICE_YEAR_2026 = "26"  # inv_invoice_id[7:9] >= "26"
 
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
@@ -56,16 +59,16 @@ def _build_extra_items(
     """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
-    # 2026+ 인보이스 여부 판단: inv_invoice_id 7~8번째 자리(0-indexed) >= '26'
-    # 예) MRMAQTR260331 → slice(7,2) = "26"  /  MRMAQTR251231 → "25"
-    # row별 large repair 여부를 먼저 계산한 뒤 any()로 클레임 단위로 집계
-    # (LazyFrame에서 .with_columns() post-agg 체이닝 대신 agg 내부 row별 조건 사용 — 더 안정적)
+    # 2026+ 인보이스 여부 판단: inv_invoice_id[7:9] >= '26'
+    # 예) MRMAQTR260331 → "26" / MRMAQTR251231 → "25"
+    # 2026+: 확장 PN 목록 (_LARGE_PART_NUMBERS_2026 = 기존 + T4K17608/T4K4888)
+    # 2025-: 기존 PN 목록 (_LARGE_PART_NUMBERS)
     _is_2026_plus = (
         pl.col("inv_invoice_id").is_not_null()
-        & (pl.col("inv_invoice_id").str.slice(7, 2).fill_null("00") >= "26")
+        & (pl.col("inv_invoice_id").str.slice(7, 2).fill_null("00") >= _INVOICE_YEAR_2026)
     )
-    _large_by_desc = pl.col("Part_Description").str.contains(_BEV_DESCRIPTION_KEYWORD).fill_null(False)
-    _large_by_pn   = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS)
+    _large_by_pn_2026 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS_2026)
+    _large_by_pn_2025 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS)
 
     claim_extra = df.group_by(claim_id_col).agg(
         pl.first("VIN"),
@@ -74,8 +77,8 @@ def _build_extra_items(
         pl.first("Replacement_Type").alias("_replacement_type"),
         # row별 조건으로 large repair 여부 계산 → 클레임 내 하나라도 True면 True
         pl.when(_is_2026_plus)
-          .then(_large_by_desc)
-          .otherwise(_large_by_pn)
+          .then(_large_by_pn_2026)
+          .otherwise(_large_by_pn_2025)
           .any()
           .alias("_claim_has_large"),
         *agg_exprs,
