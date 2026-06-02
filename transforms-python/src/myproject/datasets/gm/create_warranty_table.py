@@ -44,6 +44,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         "Labor_Cost_USD",
         "Part_Cost_USD",
         "Total_Cost_USD",
+        "OWT_Claim_Total",
         "Misc_Cost_USD",
         "Towing_Cost_USD",
         "Alt_Transportation_Cost_USD",
@@ -82,7 +83,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         (pl.col("Labor_Cost_USD").fill_null(0.0) * tf_50pct).alias("_labor_cost_tf"),
         (pl.col("Part_Cost_USD").fill_null(0.0) * tf_50pct).alias("_part_cost_tf"),
         (pl.col("_extra_cost") * tf_50pct).alias("_extra_cost_tf"),
-        (pl.col("Total_Cost_USD").fill_null(0.0) * tf_50pct).alias("_total_cost_tf"),
+        (pl.coalesce(pl.col("OWT_Claim_Total"), pl.col("Total_Cost_USD")).fill_null(0.0) * tf_50pct).alias("_total_cost_tf"),
     )
 
     # Verbatim → voc 합산
@@ -150,13 +151,13 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("Labor_Cost_USD").alias("labor_cost"),
         pl.col("Part_Cost_USD").alias("part_cost"),
         pl.col("_extra_cost").alias("extra_cost"),
-        pl.col("Total_Cost_USD").alias("total_cost"),
+        pl.coalesce(pl.col("OWT_Claim_Total"), pl.col("Total_Cost_USD")).alias("total_cost"),
         pl.lit("USD").alias("currency_code"),
         pl.lit(1.0).alias("exchange_rate_to_usd"),
         pl.col("Labor_Cost_USD").alias("labor_cost_usd"),
         pl.col("Part_Cost_USD").alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
-        pl.col("Total_Cost_USD").alias("total_cost_usd"),
+        pl.coalesce(pl.col("OWT_Claim_Total"), pl.col("Total_Cost_USD")).alias("total_cost_usd"),
         pl.col("_labor_cost_tf").alias("labor_cost_tf"),
         pl.col("_part_cost_tf").alias("part_cost_tf"),
         pl.col("_extra_cost_tf").alias("extra_cost_tf"),
