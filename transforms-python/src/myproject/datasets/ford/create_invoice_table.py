@@ -61,6 +61,7 @@ def compute(
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.FORD).alias(Invoice.customer_id),
         pl.col("project").alias(Invoice.project),
+        (pl.lit(Customer.FORD) + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),
