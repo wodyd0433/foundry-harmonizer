@@ -16,6 +16,48 @@ from ...schemas.customer import Customer
 
 
 
+def _extract_invoice_id_from_filename(col: str = "source_file") -> pl.Expr:
+    """Extract invoice_id (e.g. '2024-Q1') from the invoice filename.
+
+    Supported filename patterns:
+      - Q{quarter}'{2-digit year}  →  e.g. Q2'24 → 2024-Q2
+      - Q{quarter}{4-digit year}   →  e.g. Q12022 → 2022-Q1
+      - ThruDec{4-digit year}      →  e.g. ThruDec2021 → 2021-Q4
+    """
+    src = pl.col(col)
+
+    # Pattern 1: Q{d}'{dd} — e.g. "Q2'24"
+    quarter_short = src.str.extract(r"Q(\d)'(\d{2})", 1)
+    year_short = src.str.extract(r"Q(\d)'(\d{2})", 2)
+    pat1 = (
+        pl.lit("20") + year_short + pl.lit("-Q") + quarter_short
+    )
+
+    # Pattern 2: Q{d}{dddd} — e.g. "Q12022"
+    quarter_long = src.str.extract(r"Q(\d)(20\d{2})", 1)
+    year_long = src.str.extract(r"Q(\d)(20\d{2})", 2)
+    pat2 = (
+        year_long + pl.lit("-Q") + quarter_long
+    )
+
+    # Pattern 3: ThruDec{dddd} — e.g. "ThruDec2021" → treat as Q4 of that year
+    year_thru = src.str.extract(r"ThruDec(\d{4})", 1)
+    pat3 = (
+        year_thru + pl.lit("-Q4")
+    )
+
+    return (
+        pl.when(quarter_short.is_not_null())
+        .then(pat1)
+        .when(quarter_long.is_not_null())
+        .then(pat2)
+        .when(year_thru.is_not_null())
+        .then(pat3)
+        .otherwise(pl.lit(None).cast(pl.Utf8))
+        .alias("invoice_id")
+    )
+
+
 def _safe_float(col_name: str) -> pl.Expr:
     return (
         pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
@@ -203,6 +245,9 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_date("process_date", "received_date"),
     )
 
+    # invoice_id 추출 from filename
+    df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
+
     result = df.select(
         (
             pl.lit("GM-")
@@ -229,7 +274,7 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("received_date"),
         pl.lit(None).cast(pl.Utf8).alias("country"),
         pl.col("business_unit_desc").alias("market"),
-        pl.lit(None).cast(pl.Utf8).alias("invoice_id"),
+        pl.col("invoice_id"),
         pl.col("received_date").alias("invoice_date"),
         pl.lit(project).alias("project"),
         pl.col("total_labor_amt").alias("labor_cost"),
@@ -293,6 +338,9 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_date("repair_date", "occurrence_date"),
     )
 
+    # invoice_id 추출 from filename
+    df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
+
     result = df.select(
         (
             pl.lit("GM-")
@@ -317,7 +365,7 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.lit(None).cast(pl.Date).alias("received_date"),
         pl.col("country"),
         pl.col("make").alias("market"),
-        pl.lit(None).cast(pl.Utf8).alias("invoice_id"),
+        pl.col("invoice_id"),
         pl.lit(None).cast(pl.Date).alias("invoice_date"),
         pl.lit(project).alias("project"),
         pl.col("lbrcost").alias("labor_cost"),
