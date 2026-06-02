@@ -56,26 +56,29 @@ def _build_extra_items(
     """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
+    # 2026+ 인보이스 여부 판단: inv_invoice_id 7~8번째 자리(0-indexed) >= '26'
+    # 예) MRMAQTR260331 → slice(7,2) = "26"  /  MRMAQTR251231 → "25"
+    # row별 large repair 여부를 먼저 계산한 뒤 any()로 클레임 단위로 집계
+    # (LazyFrame에서 .with_columns() post-agg 체이닝 대신 agg 내부 row별 조건 사용 — 더 안정적)
+    _is_2026_plus = (
+        pl.col("inv_invoice_id").is_not_null()
+        & (pl.col("inv_invoice_id").str.slice(7, 2).fill_null("00") >= "26")
+    )
+    _large_by_desc = pl.col("Part_Description").str.contains(_BEV_DESCRIPTION_KEYWORD).fill_null(False)
+    _large_by_pn   = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS)
+
     claim_extra = df.group_by(claim_id_col).agg(
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
         pl.first("Replacement_Type").alias("_replacement_type"),
-        pl.first("inv_invoice_id").alias("_inv_invoice_id"),
-        # 2026+ 기준: Part_Description에 BEV 키워드 포함
-        pl.col("Part_Description").str.contains(_BEV_DESCRIPTION_KEYWORD).any().alias("_claim_has_bev_desc"),
-        # 2025- 기준: Part_Code 리스트 매칭
-        pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large_pn"),
+        # row별 조건으로 large repair 여부 계산 → 클레임 내 하나라도 True면 True
+        pl.when(_is_2026_plus)
+          .then(_large_by_desc)
+          .otherwise(_large_by_pn)
+          .any()
+          .alias("_claim_has_large"),
         *agg_exprs,
-    ).with_columns(
-        # 2026+ 인보이스 여부: inv_invoice_id[7:9] >= '26' (예: MRMAQTR260331 → '26')
-        pl.when(
-            pl.col("_inv_invoice_id").is_not_null()
-            & (pl.col("_inv_invoice_id").str.slice(7, 2) >= "26")
-        )
-        .then(pl.col("_claim_has_bev_desc"))
-        .otherwise(pl.col("_claim_has_large_pn"))
-        .alias("_claim_has_large")
     )
 
     frames = []
