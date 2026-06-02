@@ -5,7 +5,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.claim_extra_item import ClaimExtraItem
 
-# Large Repair 분류 기준 Part Number 목록
+# Large Repair 분류 기준 Part Number 목록 (2025- 인보이스 적용)
 # 해당 파트가 포함된 클레임의 extra_code에 '_module' suffix 적용, 그 외는 '_part'
 # 목적: Extra Cost Outlier 통계를 대형/소형 수리로 분리하여 임계값 왜곡 방지
 _LARGE_PART_NUMBERS = [
@@ -16,6 +16,12 @@ _LARGE_PART_NUMBERS = [
     "T4K8506",   # BATTERY ELECTRICAL MODULE (구형 PN)
     "431123460", # BATTERY MODULE - BATTERY ELECTRIC VEHICLE
 ]
+
+# 2026+ 인보이스 Large Repair 판별 키워드 (v2.6.5 labor item 기준과 동일)
+# Part_Code 리스트 대신 Part_Description 기준 사용:
+# - T4K17608 등 신규 PN이 _LARGE_PART_NUMBERS에 미포함 → Handling_part 과탐지 69건 확인
+# - create_claim_labor_item_table.py v2.6.5와 동일 기준으로 통일
+_BEV_DESCRIPTION_KEYWORD = "BATTERY ELECTRIC VEHICLE"
 
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
@@ -40,8 +46,12 @@ def _build_extra_items(
     """Unpivot extra cost columns into rows, filtering out zero-cost entries.
 
     extra_code suffix 규칙:
-      - 클레임 내 Large Repair Part(_LARGE_PART_NUMBERS) 포함 → '{col}_module'
-      - 그 외 → '{col}_part'
+      - 2026+ 인보이스 (inv_invoice_id 7~8번째 자리 >= '26'):
+          클레임 내 Part_Description에 'BATTERY ELECTRIC VEHICLE' 포함 → '_module'
+          (labor item v2.6.5와 동일 기준 — T4K17608 등 신규 PN 과탐지 방지)
+      - 2025- 인보이스:
+          클레임 내 Part_Code 중 하나라도 _LARGE_PART_NUMBERS 포함 → '_module'
+      - 그 외 → '_part'
     예) Handling → 'Handling_module' or 'Handling_part'
     """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
@@ -51,9 +61,21 @@ def _build_extra_items(
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
         pl.first("Replacement_Type").alias("_replacement_type"),
-        # 클레임 내 Part_Code 중 하나라도 Large Part이면 True → extra_code suffix 결정
-        pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large"),
+        pl.first("inv_invoice_id").alias("_inv_invoice_id"),
+        # 2026+ 기준: Part_Description에 BEV 키워드 포함
+        pl.col("Part_Description").str.contains(_BEV_DESCRIPTION_KEYWORD).any().alias("_claim_has_bev_desc"),
+        # 2025- 기준: Part_Code 리스트 매칭
+        pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS).any().alias("_claim_has_large_pn"),
         *agg_exprs,
+    ).with_columns(
+        # 2026+ 인보이스 여부: inv_invoice_id[7:9] >= '26' (예: MRMAQTR260331 → '26')
+        pl.when(
+            pl.col("_inv_invoice_id").is_not_null()
+            & (pl.col("_inv_invoice_id").str.slice(7, 2) >= "26")
+        )
+        .then(pl.col("_claim_has_bev_desc"))
+        .otherwise(pl.col("_claim_has_large_pn"))
+        .alias("_claim_has_large")
     )
 
     frames = []
