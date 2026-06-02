@@ -1,0 +1,50 @@
+"""Merge Invoice — Combines all customer-specific Invoice datasets into a single unified table."""
+
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...schemas.invoice import Invoice
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.6da62128-0253-4c98-908b-64df7014d9e9",
+        checks=Invoice.checks(),
+    ),
+    fca_dataset=Input("ri.foundry.main.dataset.84d65926-2211-4456-ac42-adc2831b2fa4"),
+    ford_dataset=Input("ri.foundry.main.dataset.67225c25-c409-44b6-8367-d88603376426"),
+    jlr_dataset=Input("ri.foundry.main.dataset.3d22479b-36e0-4cab-b6de-07dc9cc53c51"),
+    fca_gsw_dataset=Input("ri.foundry.main.dataset.227802fb-a874-4cdb-8a03-07db66b8ad68"),
+    pag_dataset=Input("ri.foundry.main.dataset.5eedaef2-3d25-4fbb-a45e-921237d7940f"),
+    bmw_dataset=Input("ri.foundry.main.dataset.317acf2f-ce9b-4be7-a653-7db114afd98b"),
+    gm_dataset=Input("ri.foundry.main.dataset.5fd1defc-a17b-48e7-be4d-f199ee7229fd"),
+    hkmc_dataset=Input("ri.foundry.main.dataset.608e0a92-0eb3-47f3-9807-ca6b06340d02"),
+    psa_dataset=Input("ri.foundry.main.dataset.8a6310a5-8949-4c60-b888-16097e27fbd5"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    fca_dataset: LightweightInput,
+    ford_dataset: LightweightInput,
+    jlr_dataset: LightweightInput,
+    fca_gsw_dataset: LightweightInput,
+    pag_dataset: LightweightInput,
+    bmw_dataset: LightweightInput,
+    gm_dataset: LightweightInput,
+    hkmc_dataset: LightweightInput,
+    psa_dataset: LightweightInput,
+) -> None:
+    result = pl.concat(
+        [
+            fca_dataset.polars(),
+            ford_dataset.polars(),
+            jlr_dataset.polars(),
+            fca_gsw_dataset.polars(),
+            pag_dataset.polars(),
+            bmw_dataset.polars(),
+            gm_dataset.polars(),
+            hkmc_dataset.polars(),
+            psa_dataset.polars(),
+        ],
+        how="diagonal",
+    )
+    result = result.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
+    output_dataset.write_table(result)

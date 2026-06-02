@@ -1,0 +1,50 @@
+"""Merge Invoice Claim Link — Combines all customer-specific link datasets into a single bridge table."""
+
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...schemas.invoice import InvoiceClaimLink
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.1c85ab39-8b01-43b5-9f29-6c52eb2e645e",
+        checks=InvoiceClaimLink.checks(),
+    ),
+    fca_link=Input("ri.foundry.main.dataset.308582c6-45da-4c87-b568-a67c5dc3ad9a"),
+    ford_link=Input("ri.foundry.main.dataset.3f1d225d-2c42-498a-8a03-a7ef9e5d9e40"),
+    jlr_link=Input("ri.foundry.main.dataset.afb24dbd-1d66-4c00-9f67-3e6b2746feb5"),
+    fca_gsw_link=Input("ri.foundry.main.dataset.f9af021d-7cc2-4923-8afa-63b97055cb50"),
+    pag_link=Input("ri.foundry.main.dataset.5cc0b370-e4c2-42c9-a8dd-9fcf5741e162"),
+    bmw_link=Input("ri.foundry.main.dataset.41d84183-3cd4-453d-91d2-508cf5fac3b9"),
+    gm_link=Input("ri.foundry.main.dataset.7e235351-7fbb-45f8-9d50-c609191b4369"),
+    hkmc_link=Input("ri.foundry.main.dataset.8a96e4c8-d691-472b-b201-86f7ebe53734"),
+    psa_link=Input("ri.foundry.main.dataset.0d6dd84c-d53b-4168-843c-5c2557188698"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    fca_link: LightweightInput,
+    ford_link: LightweightInput,
+    jlr_link: LightweightInput,
+    fca_gsw_link: LightweightInput,
+    pag_link: LightweightInput,
+    bmw_link: LightweightInput,
+    gm_link: LightweightInput,
+    hkmc_link: LightweightInput,
+    psa_link: LightweightInput,
+) -> None:
+    result = pl.concat(
+        [
+            fca_link.polars(),
+            ford_link.polars(),
+            jlr_link.polars(),
+            fca_gsw_link.polars(),
+            pag_link.polars(),
+            bmw_link.polars(),
+            gm_link.polars(),
+            hkmc_link.polars(),
+            psa_link.polars(),
+        ],
+        how="diagonal",
+    )
+    result = result.select(InvoiceClaimLink.SCHEMA.names()).cast(InvoiceClaimLink.SCHEMA)
+    output_dataset.write_table(result)
