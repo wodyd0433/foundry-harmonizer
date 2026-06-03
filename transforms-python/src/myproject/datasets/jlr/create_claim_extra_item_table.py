@@ -75,6 +75,7 @@ def _build_extra_items(
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
         pl.first("Replacement_Type").alias("_replacement_type"),
+        pl.first("inv_invoice_id").alias("_inv_invoice_id"),  # Sundry 2026+ 분기용
         # row별 조건으로 large repair 여부 계산 → 클레임 내 하나라도 True면 True
         pl.when(_is_2026_plus)
           .then(_large_by_pn_2026)
@@ -84,8 +85,45 @@ def _build_extra_items(
         *agg_exprs,
     )
 
+    # 2026+ 여부 (claim 단위, Sundry suffix 결정에 사용)
+    _inv_is_2026_plus = (
+        pl.col("_inv_invoice_id").is_not_null()
+        & (pl.col("_inv_invoice_id").str.slice(7, 2).fill_null("00") >= _INVOICE_YEAR_2026)
+    )
+
     frames = []
     for col_name in extra_cols:
+        # Sundry 2026+: _module/_part 구분 없이 단일 코드 "Sundry" 사용
+        # 배경: Sundry_module 상한(£310) < Sundry_part 상한 → 통계 역전 발생
+        #       대형/소형 수리 구분이 Sundry 비용 수준을 설명하지 못함 (2026+ 확인)
+        # 2025-: 기존 Sundry_module/Sundry_part 유지
+        if col_name == "Sundry":
+            extra_code_expr = (
+                pl.when(_inv_is_2026_plus)
+                .then(pl.lit("Sundry"))                       # 2026+: 통합 코드
+                .when(pl.col("_claim_has_large"))
+                .then(pl.lit("Sundry_module"))                 # 2025-: 대형
+                .otherwise(pl.lit("Sundry_part"))             # 2025-: 소형
+            )
+            extra_desc_expr = (
+                pl.when(_inv_is_2026_plus)
+                .then(pl.lit("Sundry (Battery Service)"))
+                .when(pl.col("_claim_has_large"))
+                .then(pl.lit("Sundry (Module Repair)"))
+                .otherwise(pl.lit("Sundry (Part Repair)"))
+            )
+        else:
+            extra_code_expr = (
+                pl.when(pl.col("_claim_has_large"))
+                .then(pl.lit(col_name + "_module"))
+                .otherwise(pl.lit(col_name + "_part"))
+            )
+            extra_desc_expr = (
+                pl.when(pl.col("_claim_has_large"))
+                .then(pl.lit(col_name.replace("_", " ") + " (Module Repair)"))
+                .otherwise(pl.lit(col_name.replace("_", " ") + " (Part Repair)"))
+            )
+
         frame = claim_extra.select(
             pl.concat_str(
                 [
@@ -106,15 +144,8 @@ def _build_extra_items(
             ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
-            # Large Repair → '{col}_module', Small Repair → '{col}_part'
-            pl.when(pl.col("_claim_has_large"))
-            .then(pl.lit(col_name + "_module"))
-            .otherwise(pl.lit(col_name + "_part"))
-            .alias(ClaimExtraItem.extra_code),
-            pl.when(pl.col("_claim_has_large"))
-            .then(pl.lit(col_name.replace("_", " ") + " (Module Repair)"))
-            .otherwise(pl.lit(col_name.replace("_", " ") + " (Part Repair)"))
-            .alias(ClaimExtraItem.extra_description),
+            extra_code_expr.alias(ClaimExtraItem.extra_code),
+            extra_desc_expr.alias(ClaimExtraItem.extra_description),
             pl.col(col_name).alias(ClaimExtraItem.extra_cost),
             pl.lit("GBP").cast(pl.Utf8).alias(ClaimExtraItem.currency_code),
             pl.lit(1.30).cast(pl.Float64).alias(ClaimExtraItem.exchange_rate_to_usd),
