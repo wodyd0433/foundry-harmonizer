@@ -100,11 +100,11 @@ def compute(
     # ----- 8. Deduplicate at claim level (FCA pattern: one row per vin+claim_id) -----
     claims = claims.unique(subset=["vin", "claim_id"])
 
-    # ----- 9. Join exchange rate (asof join: most recent rate on or before invoice_date) -----
-    claims = claims.sort(WarrantyClaim.invoice_date)
+    # ----- 9. Join exchange rate (asof join: most recent rate on or before repair_date) -----
+    claims = claims.sort(WarrantyClaim.repair_date)
     claims = claims.join_asof(
         fx,
-        left_on=WarrantyClaim.invoice_date,
+        left_on=WarrantyClaim.repair_date,
         right_on="_fx_date",
         strategy="backward",
     )
