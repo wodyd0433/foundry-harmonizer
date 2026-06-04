@@ -120,7 +120,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
         pl.col("country").alias(WarrantyClaim.country),
         pl.col("country").alias(WarrantyClaim.market),
-        pl.col("claim_id").alias(WarrantyClaim.invoice_id),
+        pl.col("invoice_id").alias(WarrantyClaim.invoice_id),
         pl.col("accounting_date_parsed").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost_f").alias(WarrantyClaim.labor_cost),
