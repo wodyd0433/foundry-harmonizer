@@ -28,13 +28,27 @@ _SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
     qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched
     sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched
     pack_enriched=Input("ri.foundry.main.dataset.8a97528e-967b-4731-ae91-3b47c91fe8d7"),  # pack_enriched
+    exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),  # 일별 환율 테이블 (GBP_USD, PSA/PAG 공유)
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
     sm_enriched: LightweightInput,
     pack_enriched: LightweightInput,
+    exchange_rate: LightweightInput,
 ):
+    # ── 환율 테이블 준비 (GBP → USD, 일별 asof join용) ─────────────────────
+    # PSA/PAG와 동일한 환율 데이터셋 사용. 환율 미발견 시 1.30 fallback.
+    fx_df = (
+        exchange_rate.polars()
+        .select([
+            pl.col("date").alias("_fx_date"),
+            pl.col("GBP_USD").alias("_fx_rate"),
+        ])
+        .filter(pl.col("_fx_rate").is_not_null())
+        .sort("_fx_date")
+    )
+
     # -----------------------------------------------------------
     # 1. Quarterly warranty claims
     # -----------------------------------------------------------
@@ -398,5 +412,28 @@ def compute(
 
     result = pl.concat(frames) if len(frames) > 1 else frames[0]
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
+
+    # ── 환율 적용: invoice_date 기준 GBP_USD asof join → USD 컬럼 재계산 ──
+    # 1.30 하드코딩을 일별 실제 환율로 대체. null invoice_date는 1.30 fallback.
+    result = (
+        result
+        .sort(WarrantyClaim.invoice_date, nulls_last=True)
+        .join_asof(fx_df, left_on=WarrantyClaim.invoice_date, right_on="_fx_date", strategy="backward")
+        .with_columns([
+            pl.col("_fx_rate").fill_null(1.30).alias(WarrantyClaim.exchange_rate_to_usd),
+            (pl.col(WarrantyClaim.labor_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.labor_cost_usd),
+            (pl.col(WarrantyClaim.part_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.part_cost_usd),
+            (pl.col(WarrantyClaim.extra_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.extra_cost_usd),
+            (pl.col(WarrantyClaim.total_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.total_cost_usd),
+            (pl.col(WarrantyClaim.labor_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.labor_cost_usd_tf),
+            (pl.col(WarrantyClaim.part_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.part_cost_usd_tf),
+            (pl.col(WarrantyClaim.extra_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(WarrantyClaim.extra_cost_usd_tf),
+            (
+                (pl.col(WarrantyClaim.labor_cost_tf) + pl.col(WarrantyClaim.part_cost_tf) + pl.col(WarrantyClaim.extra_cost_tf))
+                * pl.col("_fx_rate").fill_null(1.30)
+            ).alias(WarrantyClaim.total_cost_usd_tf),
+        ])
+        .drop("_fx_rate")
+    )
 
     output_dataset.write_table(result)

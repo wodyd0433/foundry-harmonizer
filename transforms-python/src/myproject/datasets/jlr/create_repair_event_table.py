@@ -21,13 +21,23 @@ from ..shared import MILEAGE_TYPE_MAP
     pack_enriched=Input(
         "ri.foundry.main.dataset.8a97528e-967b-4731-ae91-3b47c91fe8d7"
     ),  # pack_enriched
+    exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),  # 일별 환율 테이블 (GBP_USD)
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
     sm_enriched: LightweightInput,
     pack_enriched: LightweightInput,
+    exchange_rate: LightweightInput,
 ):
+    # ── 환율 테이블 준비 (GBP → USD) ──────────────────────────────────────
+    fx_df = (
+        exchange_rate.polars()
+        .select([pl.col("date").alias("_fx_date"), pl.col("GBP_USD").alias("_fx_rate")])
+        .filter(pl.col("_fx_rate").is_not_null())
+        .sort("_fx_date")
+    )
+
     qtr_df = qtr_enriched.polars()
     sm_df = sm_enriched.polars()
 
@@ -247,5 +257,24 @@ def compute(
     )
 
     result = result.with_columns(pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP))
+
+    # ── 환율 적용: latest_invoice_date 기준 GBP_USD asof join → USD 컬럼 재계산 ──
+    result = (
+        result
+        .sort(RepairEvent.latest_invoice_date, nulls_last=True)
+        .join_asof(fx_df, left_on=RepairEvent.latest_invoice_date, right_on="_fx_date", strategy="backward")
+        .with_columns([
+            pl.col("_fx_rate").fill_null(1.30).alias(RepairEvent.exchange_rate_to_usd),
+            (pl.col(RepairEvent.labor_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.labor_cost_usd),
+            (pl.col(RepairEvent.part_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.part_cost_usd),
+            (pl.col(RepairEvent.extra_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.extra_cost_usd),
+            (pl.col(RepairEvent.total_cost) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.total_cost_usd),
+            (pl.col(RepairEvent.labor_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.labor_cost_usd_tf),
+            (pl.col(RepairEvent.part_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.part_cost_usd_tf),
+            (pl.col(RepairEvent.extra_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.extra_cost_usd_tf),
+            (pl.col(RepairEvent.total_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.total_cost_usd_tf),
+        ])
+        .drop("_fx_rate")
+    )
 
     output_dataset.write_table(result)
