@@ -68,6 +68,38 @@ def _safe_float(col_name: str) -> pl.Expr:
     )
 
 
+def _invoice_id_to_quarter_end_date() -> pl.Expr:
+    """Convert invoice_id (e.g. '2023-Q2') to quarter end date (e.g. 2023-06-30)."""
+    year = pl.col("invoice_id").str.slice(0, 4).cast(pl.Int32, strict=False)
+    quarter = pl.col("invoice_id").str.slice(6, 1).cast(pl.Int32, strict=False)
+
+    # Quarter end months: Q1→3, Q2→6, Q3→9, Q4→12
+    month = quarter * 3
+    # Quarter end days: Q1→31, Q2→30, Q3→30, Q4→31
+    day = (
+        pl.when(quarter == 1).then(pl.lit(31))
+        .when(quarter == 2).then(pl.lit(30))
+        .when(quarter == 3).then(pl.lit(30))
+        .when(quarter == 4).then(pl.lit(31))
+        .otherwise(pl.lit(30))
+    )
+
+    date_str = (
+        year.cast(pl.Utf8)
+        + pl.lit("-")
+        + month.cast(pl.Utf8).str.pad_start(2, "0")
+        + pl.lit("-")
+        + day.cast(pl.Utf8).str.pad_start(2, "0")
+    )
+
+    return (
+        pl.when(pl.col("invoice_id").is_not_null())
+        .then(date_str.str.to_date("%Y-%m-%d", strict=False))
+        .otherwise(pl.lit(None).cast(pl.Date))
+        .alias("_quarter_end_date")
+    )
+
+
 def _safe_date(col_name: str, alias: str) -> pl.Expr:
     return (
         pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
@@ -245,8 +277,9 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_date("process_date", "received_date"),
     )
 
-    # invoice_id 추출 from filename
+    # invoice_id 추출 from filename → quarter end date for invoice_date
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
+    df = df.with_columns(_invoice_id_to_quarter_end_date())
 
     result = df.select(
         (
@@ -275,7 +308,7 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.lit(None).cast(pl.Utf8).alias("country"),
         pl.col("business_unit_desc").alias("market"),
         pl.col("invoice_id"),
-        pl.col("received_date").alias("invoice_date"),
+        pl.col("_quarter_end_date").alias("invoice_date"),
         pl.lit(project).alias("project"),
         pl.col("total_labor_amt").alias("labor_cost"),
         pl.col("battery_cost").alias("part_cost"),
@@ -338,8 +371,9 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_date("repair_date", "occurrence_date"),
     )
 
-    # invoice_id 추출 from filename
+    # invoice_id 추출 from filename → quarter end date as received_date
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
+    df = df.with_columns(_invoice_id_to_quarter_end_date())
 
     result = df.select(
         (
@@ -362,11 +396,11 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.lit("mile").alias("mileage_type"),
         pl.col("occurrence_date").alias("repair_date"),
         pl.col("occurrence_date"),
-        pl.lit(None).cast(pl.Date).alias("received_date"),
+        pl.col("_quarter_end_date").alias("received_date"),
         pl.col("country"),
         pl.col("make").alias("market"),
         pl.col("invoice_id"),
-        pl.lit(None).cast(pl.Date).alias("invoice_date"),
+        pl.col("_quarter_end_date").alias("invoice_date"),
         pl.lit(project).alias("project"),
         pl.col("lbrcost").alias("labor_cost"),
         pl.col("partcost").alias("part_cost"),
