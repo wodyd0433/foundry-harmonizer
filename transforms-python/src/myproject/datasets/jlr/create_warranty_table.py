@@ -77,6 +77,7 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),  # ClaimGuard Invoice ID 필터용
             pl.first("inv_country"),     # 인보이스 Country (ISO 3자리, e.g. GBR/FRA/ITA) → country 1순위
+            pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -113,7 +114,7 @@ def compute(
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
-            pl.lit("General").alias(WarrantyClaim.claim_category),
+            pl.col("claim_category").alias(WarrantyClaim.claim_category),
             pl.col(WarrantyClaim.repair_event_pk),
             pl.col("mileage").alias(WarrantyClaim.mileage),
             pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
@@ -210,7 +211,7 @@ def compute(
             pl.col("Wr_Label").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
-            pl.lit("General").alias(WarrantyClaim.claim_category),
+            pl.col("claim_category").alias(WarrantyClaim.claim_category),
             pl.col(WarrantyClaim.repair_event_pk),
             pl.col("mileage").alias(WarrantyClaim.mileage),
             pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
@@ -299,6 +300,7 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),
             pl.first("inv_country"),
+            pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -333,7 +335,7 @@ def compute(
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
-            pl.lit("General").alias(WarrantyClaim.claim_category),
+            pl.col("claim_category").alias(WarrantyClaim.claim_category),
             pl.col(WarrantyClaim.repair_event_pk),
             pl.col("mileage").alias(WarrantyClaim.mileage),
             pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
