@@ -125,7 +125,7 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),  # 수정: null 고정 → inv_invoice_id 사용 (MRMAQTR...)
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]).alias(WarrantyClaim.project),  # X590 fallback (미등록 VIN 대비)
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
@@ -222,10 +222,10 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            # SM 미등록 VIN: vehicle_name=null → project=null → X590 폴백
-            pl.coalesce([
-                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
-                pl.lit("X590"),
+            # SM: 별도 project X590_SM 사용 (part_cost_duplicate, extra_cost_duplicate 제외 구독)
+            pl.concat_str([
+                pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]),
+                pl.lit("_SM"),
             ]).alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
@@ -346,7 +346,7 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(WarrantyClaim.project),
+            pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]).alias(WarrantyClaim.project),  # X590 fallback (미등록 VIN 대비)
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
