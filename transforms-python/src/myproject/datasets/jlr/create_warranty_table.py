@@ -433,7 +433,7 @@ def compute(
                 * pl.col("_fx_rate").fill_null(1.30)
             ).alias(WarrantyClaim.total_cost_usd_tf),
         ])
-        .drop("_fx_rate")
+        .drop(["_fx_rate", "_fx_date"])
     )
 
     output_dataset.write_table(result)
