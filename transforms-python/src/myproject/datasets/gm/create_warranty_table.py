@@ -281,13 +281,24 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
     df = df.with_columns(_invoice_id_to_quarter_end_date())
 
+    # VIN + job_card_date 기준 seq 부여 (중복 청구 구분)
+    df = df.with_columns(
+        pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10).alias("_jcd_key"),
+    )
+    df = df.with_columns(
+        pl.lit(1).cum_sum().over(["vin", "_jcd_key"]).alias("_seq"),
+    )
+
     result = df.select(
         (
             pl.lit("GM-")
             + pl.col("vin")
             + pl.lit("-")
-            + pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10)
+            + pl.col("_jcd_key")
             + pl.lit("-Action-Battery")
+            + pl.when(pl.col("_seq") > 1)
+            .then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8))
+            .otherwise(pl.lit(""))
         ).alias("claim_pk"),
         pl.lit(None).cast(pl.Utf8).alias("claim_id"),
         pl.col("vin"),
@@ -375,11 +386,19 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
     df = df.with_columns(_invoice_id_to_quarter_end_date())
 
+    # transaction_id 기준 seq 부여 (미래 중복 청구 대비)
+    df = df.with_columns(
+        pl.lit(1).cum_sum().over("transaction_id").alias("_seq"),
+    )
+
     result = df.select(
         (
             pl.lit("GM-")
             + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-Action-Dealer")
+            + pl.when(pl.col("_seq") > 1)
+            .then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8))
+            .otherwise(pl.lit(""))
         ).alias("claim_pk"),
         pl.col("transaction_id").alias("claim_id"),
         pl.col("vin"),
