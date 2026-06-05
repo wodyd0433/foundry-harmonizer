@@ -274,7 +274,7 @@ def compute(
             (pl.col(RepairEvent.extra_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.extra_cost_usd_tf),
             (pl.col(RepairEvent.total_cost_tf) * pl.col("_fx_rate").fill_null(1.30)).alias(RepairEvent.total_cost_usd_tf),
         ])
-        .drop("_fx_rate")
+        .drop(["_fx_rate", "_fx_date"])
     )
 
     output_dataset.write_table(result)
