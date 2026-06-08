@@ -1,9 +1,14 @@
-"""JLR Master Table — Merge Quarterly + Sample Market master data.
+"""JLR Master Table — Merge Quarterly + Sample Market + Pack master data.
 
 v0.8: jlr_quarterly_invoice_jw / jlr_samplemarket_invoice_jw 직접 참조 제거.
   - 두 데이터셋에서 가져오던 Invoice_ID, Dealer_Received_Date 컬럼은
     v0.7 검증에서 전체 데이터 100% NULL 임이 확인됨 → pl.lit(None) 으로 대체.
   - enriched 데이터셋만 입력으로 사용 (파이프라인 단순화).
+
+v0.10 (2026-06-08): pack_enriched Input 추가.
+  - pack_enriched(ri.foundry.main.dataset.8a97528e-...)를 세 번째 소스로 연결.
+  - Part_Code → part_number, country 직접 사용, technician_comments/dtc = null.
+  - Master Table은 Validation과 무관 → ClaimGuard 수치 변화 없음.
 """
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
@@ -16,13 +21,15 @@ from ...schemas.master_table import MasterTable
         "ri.foundry.main.dataset.de73a14b-6359-4d5d-95b7-47252b3e262d",
         checks=MasterTable.checks(),
     ),
-    qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),  # quarterly_enriched,
-    sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),  # samplemarket_enriched,
+    qtr_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),   # quarterly_enriched
+    sm_enriched=Input("ri.foundry.main.dataset.d9721cdb-6a31-424b-9eb7-f691f7b5464c"),    # samplemarket_enriched
+    pack_enriched=Input("ri.foundry.main.dataset.8a97528e-967b-4731-ae91-3b47c91fe8d7"),  # pack_enriched (v0.10)
 )
 def compute(
     output_dataset: LightweightOutput,
     qtr_enriched: LightweightInput,
     sm_enriched: LightweightInput,
+    pack_enriched: LightweightInput,
 ):
     # -----------------------------------------------------------
     # 1. Quarterly master data
@@ -144,8 +151,90 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Merge QTR + SM
+    # 3. Pack master data (v0.10 신규)
+    #    Pack 특이사항:
+    #      - Part_Code → part_number (QTR의 issue_part_number 대신)
+    #      - country: market regex 추출 우선, 없으면 country 컬럼 직접 사용
+    #      - technician_comments 없음 → null
+    #      - dtc 없음 → null (List type)
+    # -----------------------------------------------------------
+    pack_df = (
+        pack_enriched.polars(lazy=True)
+        .with_columns(
+            pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
+        )
+        .group_by("Claim_ID")
+        .agg(
+            pl.first("VIN"),
+            pl.first("vehicle_name"),
+            pl.first("vehicle_assembly_date"),
+            pl.first("warranty_start_date"),
+            pl.first("market"),
+            pl.first("country"),
+            pl.first("invoice_date"),
+            pl.first("mileage"),
+            pl.first("mileage_type"),
+            pl.first("repair_date"),
+            pl.first("occurrence_date"),
+            pl.first("Part_Code"),
+            pl.first("serial_number"),
+            pl.first("voc"),
+            pl.first("inv_invoice_id"),
+        )
+        .with_columns(
+            pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.assembly_date),
+            pl.col("warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.warranty_start_date),
+            pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
+            pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
+            pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
+            # country: market "(CODE)" 추출 → 없으면 country 컬럼 직접 사용
+            pl.coalesce([
+                pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1),
+                pl.col("country"),
+            ]).alias(MasterTable.country),
+        )
+        .select(
+            pl.col("Claim_ID").alias(MasterTable.claim_id),
+            pl.col("VIN").alias(MasterTable.vin),
+            pl.col("vehicle_name").alias(MasterTable.vehicle_name),
+            pl.col(MasterTable.assembly_date),
+            pl.col(MasterTable.warranty_start_date),
+            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),
+            pl.lit(Customer.JLR).alias(MasterTable.customer_id),
+            pl.col("mileage").alias(MasterTable.mileage),
+            pl.col("mileage_type").alias(MasterTable.mileage_type),
+            pl.col(MasterTable.repair_date),
+            pl.col(MasterTable.occurrence_date),
+            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
+            pl.col(MasterTable.country),
+            pl.col("market").alias(MasterTable.market),
+            pl.col("inv_invoice_id").alias(MasterTable.invoice_id),
+            pl.col(MasterTable.invoice_date),
+            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
+            pl.col("Part_Code").alias(MasterTable.part_number),       # Pack: Part_Code 사용
+            pl.when(pl.col("serial_number").is_not_null())
+            .then(pl.concat_list(pl.col("serial_number")))
+            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+            .alias(MasterTable.serial_number),
+            pl.lit(None, dtype=pl.List(pl.Utf8)).alias(MasterTable.dtc),  # Pack: dtc 없음
+            pl.col("voc").alias(MasterTable.voc),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),    # Pack: technician_comments 없음
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 4. Merge QTR + SM + Pack
     # -----------------------------------------------------------
     sm_collected = sm_enriched.polars()
-    result = pl.concat([qtr_df.collect(), sm_df.collect()]) if not sm_collected.is_empty() else qtr_df.collect()
+    pack_collected = pack_enriched.polars()
+
+    frames = [qtr_df.collect()]
+    if not sm_collected.is_empty():
+        frames.append(sm_df.collect())
+    if not pack_collected.is_empty():
+        frames.append(pack_df.collect())
+
+    result = pl.concat(frames, how="diagonal") if len(frames) > 1 else frames[0]
     output_dataset.write_table(result)
