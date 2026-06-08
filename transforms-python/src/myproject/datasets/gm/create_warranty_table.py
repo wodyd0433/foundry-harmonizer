@@ -285,9 +285,14 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     df = df.with_columns(
         pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10).alias("_jcd_key"),
     )
+    # row_index를 사용하여 완전 동일 행(exact duplicate)에서도 고유 순번 보장
+    df = df.with_row_index("_row_idx")
     df = df.with_columns(
-        pl.lit(1).cum_sum().over(["vin", "_jcd_key"]).alias("_seq"),
+        (pl.col("_row_idx") - pl.col("_row_idx").min().over(["vin", "_jcd_key"]) + 1)
+        .cast(pl.Int64)
+        .alias("_seq"),
     )
+    df = df.drop("_row_idx")
 
     result = df.select(
         (
