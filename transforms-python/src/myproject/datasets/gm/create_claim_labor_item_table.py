@@ -259,6 +259,26 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).alias("_claim_pk"),
     )
 
+    # Build labor_description: ensure campaign_number prefix is always present
+    # Most codes already have "{campaign} - {desc}" format in global_labor_code_description,
+    # but WTY codes (e.g., 5031030) only have the description without "WTY - " prefix.
+    df = df.with_columns(
+        pl.when(
+            pl.col("campaign_number").is_not_null()
+            & (pl.col("campaign_number") != "")
+            & ~pl.col("global_labor_code_description").fill_null("").str.starts_with(
+                pl.col("campaign_number")
+            )
+        )
+        .then(
+            pl.col("campaign_number")
+            + pl.lit(" - ")
+            + pl.col("global_labor_code_description").fill_null("")
+        )
+        .otherwise(pl.col("global_labor_code_description").fill_null(""))
+        .alias("_labor_description"),
+    )
+
     result = df.select(
         (pl.col("_claim_pk") + pl.lit("-") + pl.col("global_labor_code"))
         .alias(ClaimLaborItem.claim_labor_item_pk),
@@ -266,7 +286,7 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("vin").alias(ClaimLaborItem.vin),
         pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),
         pl.col("global_labor_code").alias(ClaimLaborItem.labor_code),
-        pl.col("global_labor_code_description").fill_null(pl.lit("")).alias(ClaimLaborItem.labor_description),
+        pl.col("_labor_description").alias(ClaimLaborItem.labor_description),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_hours),
         pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost),
         pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.cost_per_hour),
