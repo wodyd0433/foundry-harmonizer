@@ -8,11 +8,8 @@ import polars as pl
 
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from ..fca.utils import generate_claim_pk, assign_repair_event_groups
+from ..fca.utils import generate_claim_pk
 from ..shared import DEFAULT_MILEAGE_TYPE
-
-REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
-REPAIR_EVENT_MILEAGE_TOLERANCE = 50
 
 
 @transform.using(
@@ -84,12 +81,14 @@ def compute(
         pl.lit(DEFAULT_MILEAGE_TYPE).alias(WarrantyClaim.mileage_type),
     )
 
-    # ----- 6. Assign repair_event_pk (fuzzy grouping by VIN + repair_date + mileage) -----
-    claims = assign_repair_event_groups(
-        claims,
-        customer_id=Customer.HKMC,
-        date_tolerance_days=REPAIR_EVENT_DATE_TOLERANCE_DAYS,
-        mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
+    # ----- 6. Assign repair_event_pk (same VIN + same repair_date = same event) -----
+    claims = claims.with_columns(
+        pl.concat_str([
+            pl.lit(Customer.HKMC + "-"),
+            pl.col("vin"),
+            pl.lit("-"),
+            pl.col(WarrantyClaim.repair_date).cast(pl.Utf8),
+        ]).alias(WarrantyClaim.repair_event_pk),
     )
 
     # ----- 7. Generate claim_pk -----
