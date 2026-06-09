@@ -16,6 +16,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     gm_dataset=Input("ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"),
     hkmc_dataset=Input("ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9"),
     psa_dataset=Input("ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"),
+    volvo_dataset=Input("ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -28,6 +29,7 @@ def compute(
     gm_dataset: LightweightInput,
     hkmc_dataset: LightweightInput,
     psa_dataset: LightweightInput,
+    volvo_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -40,6 +42,7 @@ def compute(
             gm_dataset.polars(),
             hkmc_dataset.polars(),
             psa_dataset.polars(),
+            volvo_dataset.polars(),
         ],
         how="diagonal",
     )

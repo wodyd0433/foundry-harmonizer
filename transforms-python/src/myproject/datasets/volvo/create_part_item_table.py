@@ -1,0 +1,83 @@
+"""Volvo Claim Part Item — one row per claim with part (module) cost.
+
+Volvo EV input is already at claim level (one row per claim).
+Each claim has a single failing part (battery module).
+Cost columns have already been multiplied by number_of_modules upstream.
+Currency is USD → exchange_rate_to_usd = 1.0.
+"""
+
+import polars as pl
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+
+from ...schemas.customer import Customer
+from ...schemas.claim_part_item import ClaimPartItem
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.0ed32aba-7484-44ca-8329-8cec5f35446d",
+        checks=ClaimPartItem.checks(),
+    ),
+    volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+)
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+    exchange_rate = pl.lit(1.0)
+
+    # Group by vin+claim_number+period: sum costs, flatten module arrays
+    df = (
+        volvo_ev.polars(lazy=True)
+        .filter(pl.col("failing_part").is_not_null() & pl.col("material_cost").is_not_null() & (pl.col("material_cost") > 0.0))
+        .group_by("vin", "claim_number", "period")
+        .agg(
+            pl.first("failing_part"),
+            pl.first("failing_part_desc"),
+            pl.col("number_of_modules").sum(),
+            pl.col("material_cost").sum(),
+            pl.first("currency"),
+            pl.first("tf"),
+            pl.first("invoiceDate"),
+            pl.first("project"),
+        )
+    )
+
+    result = (
+        df
+        .select(
+            pl.concat_str([
+                pl.lit(Customer.VOLVO + "-"),
+                pl.col("vin"),
+                pl.lit("-"),
+                pl.col("claim_number"),
+                pl.lit("-"),
+                pl.col("period"),
+                pl.lit("-"),
+                pl.col("failing_part"),
+            ]).alias(ClaimPartItem.claim_part_item_pk),
+            pl.concat_str([
+                pl.lit(Customer.VOLVO + "-"),
+                pl.col("vin"),
+                pl.lit("-"),
+                pl.col("claim_number"),
+                pl.lit("-"),
+                pl.col("period"),
+            ]).alias(ClaimPartItem.claim_pk),
+            pl.col("vin").alias(ClaimPartItem.vin),
+            pl.lit(Customer.VOLVO).alias(ClaimPartItem.customer_id),
+            pl.col("failing_part").alias(ClaimPartItem.part_number),
+            pl.col("failing_part_desc").alias(ClaimPartItem.part_description),
+            pl.col("number_of_modules").cast(pl.Int64).alias(ClaimPartItem.quantity),
+            pl.col("material_cost").alias(ClaimPartItem.part_cost),
+            pl.col("currency").alias(ClaimPartItem.currency_code),
+            exchange_rate.alias(ClaimPartItem.exchange_rate_to_usd),
+            (pl.col("material_cost") * exchange_rate).alias(ClaimPartItem.part_cost_usd),
+            pl.col("invoiceDate").alias(ClaimPartItem.paid_date),
+            pl.col("tf").alias(ClaimPartItem.technical_factor),
+            (pl.col("material_cost") * pl.col("tf")).alias(ClaimPartItem.part_cost_tf),
+            (pl.col("material_cost") * exchange_rate * pl.col("tf")).alias(ClaimPartItem.part_cost_usd_tf),
+            pl.col("project").alias(ClaimPartItem.project),
+            pl.lit("Module").alias(ClaimPartItem.component),
+        )
+        .collect()
+    )
+
+    output_dataset.write_table(result)
