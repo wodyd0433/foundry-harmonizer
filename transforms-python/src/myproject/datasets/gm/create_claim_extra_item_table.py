@@ -105,8 +105,8 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
 # Action Battery extra cost categories: (column, code, description)
 _ACTION_BATTERY_EXTRA_CATEGORIES = [
-    ("freight", "ADMIN", "Administrative Cost"),
-    ("processing_fee", "MISC", "Miscellaneous Cost"),
+    ("freight", "FREIGHT", "Freight / Shipping Cost"),
+    ("processing_fee", "PROCESSING_FEE", "Processing Fee"),
     ("middle_east_tax", "TAX", "Tax Cost"),
 ]
 
@@ -114,9 +114,9 @@ _ACTION_BATTERY_EXTRA_CATEGORIES = [
 def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Process Action Battery Part Replacement into ClaimExtraItem schema.
 
-    Mapping (confirmed by overlap analysis with General):
-    - freight → ADMIN (100% match in US overlap cases)
-    - processing_fee → MISC (Canada processing/handling fee)
+    Mapping:
+    - freight → FREIGHT (battery shipment / delivery cost)
+    - processing_fee → PROCESSING_FEE (customs / handling fee)
     - middle_east_tax → TAX (IPC Middle East regional tax)
     """
     # VIN null 제거
