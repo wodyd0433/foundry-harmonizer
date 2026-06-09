@@ -122,6 +122,10 @@ def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     # VIN null 제거
     df = df.filter(pl.col("vin").is_not_null())
 
+    # Deduplicate: same VIN + job_card_date can have multiple labor operations
+    # but freight/processing_fee are claim-level costs (identical across rows)
+    df = df.unique(subset=["vin", "job_card_date"])
+
     # claim_pk 생성 (WarrantyClaim 테이블과 동일한 PK 규칙)
     df = df.with_columns(
         (
