@@ -359,7 +359,7 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     )
 
     df = df.with_columns(
-        _safe_date("repair_date", "occurrence_date"),
+        _safe_date("repair_date", "_repair_date_parsed"),
     )
 
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
@@ -386,8 +386,8 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).alias("repair_event_pk"),
         pl.lit(None).cast(pl.Int64).alias("mileage"),
         pl.lit("mile").alias("mileage_type"),
-        pl.col("occurrence_date").alias("repair_date"),
-        pl.col("occurrence_date"),
+        pl.col("_repair_date_parsed").alias("repair_date"),
+        pl.lit(None).cast(pl.Date).alias("occurrence_date"),
         pl.col("_quarter_end_date").alias("received_date"),
         pl.col("country"),
         pl.lit(None).cast(pl.Utf8).alias("market"),
