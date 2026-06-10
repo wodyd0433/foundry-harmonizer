@@ -5,6 +5,7 @@ Produces 1 row per Transaction_ID with:
   - labor_hours = BASE + SUPPLEMENTAL + OTHER hours (DIAGNOSTIC excluded as it has no cost)
   - labor_cost = BASE + SUPPLEMENTAL + OTHER costs
   - labor_description = formatted breakdown
+- 모든 입력 컬럼명 자동 정규화 (소문자 snake_case)
 """
 import polars as pl
 from transforms.api import Input, Output, transform
@@ -12,6 +13,28 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 from ...schemas.customer import Customer
 
 
+# ---------------------------------------------------------------------------
+# 컬럼명 정규화
+# ---------------------------------------------------------------------------
+_SPECIAL_COL_MAP = {
+    'Vehicle_Odometer_-_Miles': 'vehicle_odometer_miles',
+    'Vehicle_Odometer_-_Kilometer': 'vehicle_odometer_km',
+    'Non-Causal_Part_Number': 'non_causal_part_number',
+    'Non-Causal_Part_Number_Description': 'non_causal_part_number_description',
+    'Non-Causal_Part_Qty': 'non_causal_part_qty',
+    '50pct_Supplier_Allocation_Amount': 'supplier_allocation_amount_50pct',
+    'Module/pack': 'module_pack',
+}
+
+
+def _normalize_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """Normalize all column names to lowercase snake_case."""
+    rename_map = {}
+    for c in df.columns:
+        new_name = _SPECIAL_COL_MAP.get(c, c.lower().replace('-', '_').replace(' ', '_').replace('/', '_'))
+        if new_name != c:
+            rename_map[c] = new_name
+    return df.rename(rename_map) if rename_map else df
 
 
 _RATE_TOLERANCE = 0.5  # USD — rates within this are considered identical
@@ -29,13 +52,8 @@ _COMPONENT_MAP = {
 
 
 def _safe_float(col_name: str) -> pl.Expr:
-    """Cast column to Float64, treating empty strings and nulls as None."""
-    return (
-        pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
-        .then(None)
-        .otherwise(pl.col(col_name))
-        .cast(pl.Float64, strict=False)
-    )
+    """Safely cast to Float64. Works with both String and numeric inputs."""
+    return pl.col(col_name).cast(pl.Float64, strict=False)
 
 
 def _positive_or_null(col: str) -> pl.Expr:
@@ -54,23 +72,26 @@ def _build_component_expr() -> pl.Expr:
 def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Process a single source into ClaimLaborItem schema."""
 
+    # 컬럼명 정규화
+    df = _normalize_columns(df)
+
     # --- Step 1: Parse all columns ---
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-General"))
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General"))
         .alias("_claim_pk"),
-        pl.col("VIN").alias("_vin"),
-        pl.col("Labor_VPPS").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
-        pl.col("Labor_VPPS_Desc").fill_null(pl.lit("")).alias("_vpps_desc"),
-        _safe_float("Technical_Factor_pct").alias("_tf_pct"),
+        pl.col("vin").alias("_vin"),
+        pl.col("labor_vpps").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
+        pl.col("labor_vpps_desc").fill_null(pl.lit("")).alias("_vpps_desc"),
+        _safe_float("technical_factor_pct").alias("_tf_pct"),
         # Hours
-        _safe_float("Base_Labor_Hours").alias("_base_h_raw"),
-        _safe_float("Diagnostic_Labor_Hours").alias("_diag_h_raw"),
-        _safe_float("Supplemental_Labor_Hours").alias("_suppl_h_raw"),
-        _safe_float("Other_Labor_Hours").alias("_other_h_raw"),
+        _safe_float("base_labor_hours").alias("_base_h_raw"),
+        _safe_float("diagnostic_labor_hours").alias("_diag_h_raw"),
+        _safe_float("supplemental_labor_hours").alias("_suppl_h_raw"),
+        _safe_float("other_labor_hours").alias("_other_h_raw"),
         # Costs
-        _safe_float("Base_Labor_Cost_USD").alias("_base_c"),
-        _safe_float("Supplemental_Labor_Cost_USD").alias("_suppl_c"),
-        _safe_float("Other_Labor_Cost_USD").alias("_other_c"),
+        _safe_float("base_labor_cost_usd").alias("_base_c"),
+        _safe_float("supplemental_labor_cost_usd").alias("_suppl_c"),
+        _safe_float("other_labor_cost_usd").alias("_other_c"),
     )
 
     # Technical factor
@@ -185,14 +206,8 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     )
 
     df = df.with_columns(
-        pl.when(pl.col("_labor_hours") > 0)
-        .then(pl.col("_labor_hours"))
-        .otherwise(None)
-        .alias("_labor_hours"),
-        pl.when(pl.col("_labor_cost_raw") > 0)
-        .then(pl.col("_labor_cost_raw"))
-        .otherwise(None)
-        .alias("_labor_cost"),
+        pl.when(pl.col("_labor_hours") > 0).then(pl.col("_labor_hours")).otherwise(None).alias("_labor_hours"),
+        pl.when(pl.col("_labor_cost_raw") > 0).then(pl.col("_labor_cost_raw")).otherwise(None).alias("_labor_cost"),
     )
 
     df = df.with_columns(
@@ -207,8 +222,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # --- Step 6: Output ---
     result = df.select(
-        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_vpps"))
-        .alias(ClaimLaborItem.claim_labor_item_pk),
+        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_vpps")).alias(ClaimLaborItem.claim_labor_item_pk),
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
         pl.col("_vin").alias(ClaimLaborItem.vin),
         pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),
@@ -232,25 +246,21 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
 
 def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
-    """Process Action-Dealer (Exhibit D) into ClaimLaborItem schema.
+    """Process Action-Dealer (Exhibit D) into ClaimLaborItem schema."""
 
-    Each Action-Dealer transaction has a global_labor_code that describes
-    the type of dealer work performed (e.g., Battery Replacement, Reprogram, etc.)
-    """
-    # Filter: must have VIN and labor code
+    df = _normalize_columns(df)
+
     df = df.filter(
         pl.col("vin").is_not_null()
         & pl.col("global_labor_code").is_not_null()
         & (pl.col("global_labor_code") != "")
     )
 
-    # Parse labor cost
     df = df.with_columns(
         _safe_float("lbrcost").alias("_labor_cost"),
         _safe_float("totalcost").alias("_total_cost"),
     )
 
-    # Build claim_pk (must match WarrantyClaim PK)
     df = df.with_columns(
         (
             pl.lit("GM-")
@@ -259,9 +269,6 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).alias("_claim_pk"),
     )
 
-    # Build labor_description: ensure campaign_number prefix is always present
-    # Most codes already have "{campaign} - {desc}" format in global_labor_code_description,
-    # but WTY codes (e.g., 5031030) only have the description without "WTY - " prefix.
     df = df.with_columns(
         pl.when(
             pl.col("campaign_number").is_not_null()
@@ -280,8 +287,7 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     )
 
     result = df.select(
-        (pl.col("_claim_pk") + pl.lit("-") + pl.col("global_labor_code"))
-        .alias(ClaimLaborItem.claim_labor_item_pk),
+        (pl.col("_claim_pk") + pl.lit("-") + pl.col("global_labor_code")).alias(ClaimLaborItem.claim_labor_item_pk),
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
         pl.col("vin").alias(ClaimLaborItem.vin),
         pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),

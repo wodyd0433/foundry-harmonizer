@@ -2,9 +2,10 @@
 
 변경:
 - Input: Invoice-QDAP Join 데이터셋 사용
-- Job_Card_Date → occurrence_date (접수/발생일, 항상 존재)
-- Repair_Date → repair_date (QDAP 실제 수리일, NULL 가능)
+- job_card_date → occurrence_date (접수/발생일, 항상 존재)
+- repair_date → repair_date (QDAP 실제 수리일, NULL 가능)
 - repair_event_pk: GM-{VIN}-{occurrence_date}-{claim_category}
+- 모든 입력 컬럼명 자동 정규화 (소문자 snake_case)
 """
 
 import polars as pl
@@ -13,69 +14,76 @@ from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 
 
+# ---------------------------------------------------------------------------
+# 컬럼명 정규화
+# ---------------------------------------------------------------------------
+_SPECIAL_COL_MAP = {
+    'Vehicle_Odometer_-_Miles': 'vehicle_odometer_miles',
+    'Vehicle_Odometer_-_Kilometer': 'vehicle_odometer_km',
+    'Non-Causal_Part_Number': 'non_causal_part_number',
+    'Non-Causal_Part_Number_Description': 'non_causal_part_number_description',
+    'Non-Causal_Part_Qty': 'non_causal_part_qty',
+    '50pct_Supplier_Allocation_Amount': 'supplier_allocation_amount_50pct',
+    'Module/pack': 'module_pack',
+}
 
 
+def _normalize_col_name(name: str) -> str:
+    """Convert any column name to lowercase snake_case."""
+    if name in _SPECIAL_COL_MAP:
+        return _SPECIAL_COL_MAP[name]
+    return name.lower().replace('-', '_').replace(' ', '_').replace('/', '_')
 
+
+def _normalize_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """Normalize all column names to lowercase snake_case."""
+    rename_map = {}
+    for c in df.columns:
+        new_name = _normalize_col_name(c)
+        if new_name != c:
+            rename_map[c] = new_name
+    if rename_map:
+        return df.rename(rename_map)
+    return df
+
+
+# ---------------------------------------------------------------------------
+# 유틸리티
+# ---------------------------------------------------------------------------
 def _extract_invoice_id_from_filename(col: str = "source_file") -> pl.Expr:
-    """Extract invoice_id (e.g. '2024-Q1') from the invoice filename.
-
-    Supported filename patterns:
-      - Q{quarter}'{2-digit year}  →  e.g. Q2'24 → 2024-Q2
-      - Q{quarter}{4-digit year}   →  e.g. Q12022 → 2022-Q1
-      - ThruDec{4-digit year}      →  e.g. ThruDec2021 → 2021-Q4
-    """
+    """Extract invoice_id (e.g. '2024-Q1') from the invoice filename."""
     src = pl.col(col)
 
-    # Pattern 1: Q{d}'{dd} — e.g. "Q2'24"
     quarter_short = src.str.extract(r"Q(\d)'(\d{2})", 1)
     year_short = src.str.extract(r"Q(\d)'(\d{2})", 2)
-    pat1 = (
-        pl.lit("20") + year_short + pl.lit("-Q") + quarter_short
-    )
+    pat1 = pl.lit("20") + year_short + pl.lit("-Q") + quarter_short
 
-    # Pattern 2: Q{d}{dddd} — e.g. "Q12022"
     quarter_long = src.str.extract(r"Q(\d)(20\d{2})", 1)
     year_long = src.str.extract(r"Q(\d)(20\d{2})", 2)
-    pat2 = (
-        year_long + pl.lit("-Q") + quarter_long
-    )
+    pat2 = year_long + pl.lit("-Q") + quarter_long
 
-    # Pattern 3: ThruDec{dddd} — e.g. "ThruDec2021" → treat as Q4 of that year
     year_thru = src.str.extract(r"ThruDec(\d{4})", 1)
-    pat3 = (
-        year_thru + pl.lit("-Q4")
-    )
+    pat3 = year_thru + pl.lit("-Q4")
 
     return (
-        pl.when(quarter_short.is_not_null())
-        .then(pat1)
-        .when(quarter_long.is_not_null())
-        .then(pat2)
-        .when(year_thru.is_not_null())
-        .then(pat3)
+        pl.when(quarter_short.is_not_null()).then(pat1)
+        .when(quarter_long.is_not_null()).then(pat2)
+        .when(year_thru.is_not_null()).then(pat3)
         .otherwise(pl.lit(None).cast(pl.Utf8))
         .alias("invoice_id")
     )
 
 
 def _safe_float(col_name: str) -> pl.Expr:
-    return (
-        pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
-        .then(None)
-        .otherwise(pl.col(col_name))
-        .cast(pl.Float64, strict=False)
-        .alias(col_name)
-    )
+    """Safely cast to Float64. Works with both String and numeric inputs."""
+    return pl.col(col_name).cast(pl.Float64, strict=False).alias(col_name)
 
 
 def _invoice_id_to_quarter_end_date() -> pl.Expr:
-    """Convert invoice_id (e.g. '2023-Q2') to quarter end date (e.g. 2023-06-30)."""
+    """Convert invoice_id (e.g. '2023-Q2') to quarter end date."""
     year = pl.col("invoice_id").str.slice(0, 4).cast(pl.Int32, strict=False)
     quarter = pl.col("invoice_id").str.slice(6, 1).cast(pl.Int32, strict=False)
-
-    # Quarter end months: Q1→3, Q2→6, Q3→9, Q4→12
     month = quarter * 3
-    # Quarter end days: Q1→31, Q2→30, Q3→30, Q4→31
     day = (
         pl.when(quarter == 1).then(pl.lit(31))
         .when(quarter == 2).then(pl.lit(30))
@@ -83,15 +91,11 @@ def _invoice_id_to_quarter_end_date() -> pl.Expr:
         .when(quarter == 4).then(pl.lit(31))
         .otherwise(pl.lit(30))
     )
-
     date_str = (
-        year.cast(pl.Utf8)
-        + pl.lit("-")
-        + month.cast(pl.Utf8).str.pad_start(2, "0")
-        + pl.lit("-")
+        year.cast(pl.Utf8) + pl.lit("-")
+        + month.cast(pl.Utf8).str.pad_start(2, "0") + pl.lit("-")
         + day.cast(pl.Utf8).str.pad_start(2, "0")
     )
-
     return (
         pl.when(pl.col("invoice_id").is_not_null())
         .then(date_str.str.to_date("%Y-%m-%d", strict=False))
@@ -101,72 +105,65 @@ def _invoice_id_to_quarter_end_date() -> pl.Expr:
 
 
 def _safe_date(col_name: str, alias: str) -> pl.Expr:
+    """Safely convert to Date. Works with both String and Date inputs."""
     return (
-        pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
-        .then(None)
-        .otherwise(pl.col(col_name).str.slice(0, 10))
+        pl.col(col_name).cast(pl.Utf8).str.slice(0, 10)
         .str.to_date("%Y-%m-%d", strict=False)
         .alias(alias)
     )
 
 
+# ---------------------------------------------------------------------------
+# General Claims (Bolt / VITM Invoice)
+# ---------------------------------------------------------------------------
 def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Harmonize a single GM invoice source into standard WarrantyClaim schema."""
 
+    # 컬럼명 정규화 (소문자)
+    df = _normalize_columns(df)
+
     # 비용 컬럼 Float64 캐스트
     cost_cols = [
-        "Labor_Cost_USD",
-        "Part_Cost_USD",
-        "Total_Cost_USD",
-        "OWT_Claim_Total",
-        "Misc_Cost_USD",
-        "Towing_Cost_USD",
-        "Alt_Transportation_Cost_USD",
-        "Admin_Cost_USD",
-        "Tax_Cost_USD",
-        "Technical_Factor_pct",
+        "labor_cost_usd", "part_cost_usd", "total_cost_usd", "owt_claim_total",
+        "misc_cost_usd", "towing_cost_usd", "alt_transportation_cost_usd",
+        "admin_cost_usd", "tax_cost_usd", "technical_factor_pct",
     ]
     df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
 
     # Mileage
     df = df.with_columns(
-        pl.when(pl.col("Vehicle_Odometer_-_Miles").is_null() | (pl.col("Vehicle_Odometer_-_Miles") == ""))
-        .then(None)
-        .otherwise(pl.col("Vehicle_Odometer_-_Miles"))
-        .cast(pl.Float64, strict=False)
-        .round(0)
-        .cast(pl.Int64, strict=False)
+        pl.col("vehicle_odometer_miles").cast(pl.Float64, strict=False)
+        .round(0).cast(pl.Int64, strict=False)
         .alias("_mileage"),
     )
 
     # Extra cost 합산
     df = df.with_columns(
         (
-            pl.col("Misc_Cost_USD").fill_null(0.0)
-            + pl.col("Towing_Cost_USD").fill_null(0.0)
-            + pl.col("Alt_Transportation_Cost_USD").fill_null(0.0)
-            + pl.col("Admin_Cost_USD").fill_null(0.0)
-            + pl.col("Tax_Cost_USD").fill_null(0.0)
+            pl.col("misc_cost_usd").fill_null(0.0)
+            + pl.col("towing_cost_usd").fill_null(0.0)
+            + pl.col("alt_transportation_cost_usd").fill_null(0.0)
+            + pl.col("admin_cost_usd").fill_null(0.0)
+            + pl.col("tax_cost_usd").fill_null(0.0)
         ).alias("_extra_cost")
     )
 
-    # TF × 50% 적용 비용 (= LG 최종 분담분)
-    # TF NULL → 96% (역산 확인: BOLT 초기 빌 186989/190088/193166)
-    tf_50pct = pl.col("Technical_Factor_pct").fill_null(96.0) / 100.0 * 0.5
+    # TF × 50% 적용 비용
+    tf_50pct = pl.col("technical_factor_pct").fill_null(96.0) / 100.0 * 0.5
     df = df.with_columns(
-        (pl.col("Labor_Cost_USD").fill_null(0.0) * tf_50pct).alias("_labor_cost_tf"),
-        (pl.col("Part_Cost_USD").fill_null(0.0) * tf_50pct).alias("_part_cost_tf"),
+        (pl.col("labor_cost_usd").fill_null(0.0) * tf_50pct).alias("_labor_cost_tf"),
+        (pl.col("part_cost_usd").fill_null(0.0) * tf_50pct).alias("_part_cost_tf"),
         (pl.col("_extra_cost") * tf_50pct).alias("_extra_cost_tf"),
-        (pl.coalesce(pl.col("OWT_Claim_Total"), pl.col("Total_Cost_USD")).fill_null(0.0) * tf_50pct).alias("_total_cost_tf"),
+        (pl.coalesce(pl.col("owt_claim_total"), pl.col("total_cost_usd")).fill_null(0.0) * tf_50pct).alias("_total_cost_tf"),
     )
 
     # Verbatim → voc 합산
     _verbatim_parts = [
-        ("Customer_Verbatim", "Customer"),
-        ("Causal_Verbatim", "Causal"),
-        ("Correction_Verbatim", "Correction"),
-        ("General_Verbatim", "General"),
-        ("Causal_Part_Verbatim", "Causal Part"),
+        ("customer_verbatim", "Customer"),
+        ("causal_verbatim", "Causal"),
+        ("correction_verbatim", "Correction"),
+        ("general_verbatim", "General"),
+        ("causal_part_verbatim", "Causal Part"),
     ]
     _voc_sections = [
         pl.when(pl.col(col).is_not_null() & (pl.col(col) != ""))
@@ -183,13 +180,11 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         df = df.with_columns(pl.lit(None).cast(pl.Utf8).alias("_voc"))
 
     # 날짜 파싱
-    # Job_Card_Date → occurrence_date (접수/발생일, 항상 존재)
-    # Repair_Date → repair_date (QDAP 실제 수리일, NULL 가능 — NO COALESCE)
     df = df.with_columns(
-        _safe_date("Job_Card_Date", "occurrence_date"),
-        _safe_date("Repair_Date", "repair_date") if "Repair_Date" in df.columns else pl.lit(None).cast(pl.Date).alias("repair_date"),
-        _safe_date("Proc_Date", "received_date"),
-        _safe_date("Bill_Approval_Date", "invoice_date"),
+        _safe_date("job_card_date", "occurrence_date"),
+        _safe_date("repair_date", "repair_date_parsed") if "repair_date" in df.columns else pl.lit(None).cast(pl.Date).alias("repair_date_parsed"),
+        _safe_date("proc_date", "received_date"),
+        _safe_date("bill_approval_date", "invoice_date"),
     )
 
     # serial_number — BOLT만 old_serial_number 컬럼 보유
@@ -198,40 +193,37 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     else:
         serial_expr = pl.lit(None).cast(pl.List(pl.Utf8)).alias("serial_number")
 
+    # job_card_date를 문자열로 (PK 생성용)
+    jcd_str = pl.col("job_card_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10)
+
     # 표준 스키마 매핑
     result = df.select(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-General")).alias("claim_pk"),
-        pl.col("Transaction_Id").alias("claim_id"),
-        pl.col("VIN").alias("vin"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General")).alias("claim_pk"),
+        pl.col("transaction_id").alias("claim_id"),
+        pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("General").alias("claim_category"),
-        (
-            pl.lit("GM-")
-            + pl.col("VIN").fill_null(pl.lit("UNKNOWN"))
-            + pl.lit("-")
-            + pl.col("Job_Card_Date").fill_null(pl.lit("")).str.slice(0, 10)
-            + pl.lit("-General")
-        ).alias("repair_event_pk"),
+        (pl.lit("GM-") + pl.col("vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-") + jcd_str + pl.lit("-General")).alias("repair_event_pk"),
         pl.col("_mileage").alias("mileage"),
         pl.lit("mile").alias("mileage_type"),
-        pl.col("repair_date"),
+        pl.col("repair_date_parsed").alias("repair_date"),
         pl.col("occurrence_date"),
         pl.col("received_date"),
-        pl.col("Repair_Dealer_Country").alias("country"),
-        pl.col("Repair_Dealer_Region").alias("market"),
+        pl.col("repair_dealer_country").alias("country"),
+        pl.col("repair_dealer_region").alias("market"),
         pl.col("bill_number").alias("invoice_id"),
         pl.col("invoice_date"),
         pl.lit(project).alias("project"),
-        pl.col("Labor_Cost_USD").alias("labor_cost"),
-        pl.col("Part_Cost_USD").alias("part_cost"),
+        pl.col("labor_cost_usd").alias("labor_cost"),
+        pl.col("part_cost_usd").alias("part_cost"),
         pl.col("_extra_cost").alias("extra_cost"),
-        pl.coalesce(pl.col("OWT_Claim_Total"), pl.col("Total_Cost_USD")).alias("total_cost"),
+        pl.coalesce(pl.col("owt_claim_total"), pl.col("total_cost_usd")).alias("total_cost"),
         pl.lit("USD").alias("currency_code"),
         pl.lit(1.0).alias("exchange_rate_to_usd"),
-        pl.col("Labor_Cost_USD").alias("labor_cost_usd"),
-        pl.col("Part_Cost_USD").alias("part_cost_usd"),
+        pl.col("labor_cost_usd"),
+        pl.col("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
-        pl.coalesce(pl.col("OWT_Claim_Total"), pl.col("Total_Cost_USD")).alias("total_cost_usd"),
+        pl.coalesce(pl.col("owt_claim_total"), pl.col("total_cost_usd")).alias("total_cost_usd"),
         pl.col("_labor_cost_tf").alias("labor_cost_tf"),
         pl.col("_part_cost_tf").alias("part_cost_tf"),
         pl.col("_extra_cost_tf").alias("extra_cost_tf"),
@@ -243,26 +235,27 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         serial_expr,
         pl.col("dtc_codes").alias("dtc"),
         pl.col("_voc").alias("voc"),
-        pl.col("Repair_Dealer_City").alias("city"),
-        pl.col("Repair_Dealer_State").alias("state"),
+        pl.col("repair_dealer_city").alias("city"),
+        pl.col("repair_dealer_state").alias("state"),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
 
     return result
 
 
+# ---------------------------------------------------------------------------
+# Action-Battery Claims
+# ---------------------------------------------------------------------------
 def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Harmonize Battery Part Replacement (Field Action) into WarrantyClaim schema."""
 
-    # VIN null 제거
+    df = _normalize_columns(df)
     df = df.filter(pl.col("vin").is_not_null())
 
-    # 비용 컬럼 Float64 캐스트
     cost_cols = ["battery_cost", "processing_fee", "freight", "middle_east_tax",
                  "total_costs", "total_labor_amt"]
     df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
 
-    # Extra cost 합산 (freight + processing_fee + middle_east_tax)
     df = df.with_columns(
         (
             pl.col("freight").fill_null(0.0)
@@ -271,49 +264,37 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).alias("_extra_cost")
     )
 
-    # 날짜 파싱
     df = df.with_columns(
         _safe_date("job_card_date", "occurrence_date"),
         _safe_date("process_date", "received_date"),
     )
 
-    # invoice_id 추출 from filename → quarter end date for invoice_date
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
     df = df.with_columns(_invoice_id_to_quarter_end_date())
 
-    # VIN + job_card_date 기준 seq 부여 (중복 청구 구분)
     df = df.with_columns(
-        pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10).alias("_jcd_key"),
+        pl.col("job_card_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10).alias("_jcd_key"),
     )
-    # row_index를 사용하여 완전 동일 행(exact duplicate)에서도 고유 순번 보장
     df = df.with_row_index("_row_idx")
     df = df.with_columns(
         (pl.col("_row_idx") - pl.col("_row_idx").min().over(["vin", "_jcd_key"]) + 1)
-        .cast(pl.Int64)
-        .alias("_seq"),
+        .cast(pl.Int64).alias("_seq"),
     )
     df = df.drop("_row_idx")
 
     result = df.select(
         (
-            pl.lit("GM-")
-            + pl.col("vin")
-            + pl.lit("-")
-            + pl.col("_jcd_key")
+            pl.lit("GM-") + pl.col("vin") + pl.lit("-") + pl.col("_jcd_key")
             + pl.lit("-Action-Battery")
-            + pl.when(pl.col("_seq") > 1)
-            .then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8))
-            .otherwise(pl.lit(""))
+            + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
         ).alias("claim_pk"),
         pl.lit(None).cast(pl.Utf8).alias("claim_id"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("Action-Battery").alias("claim_category"),
         (
-            pl.lit("GM-")
-            + pl.col("vin").fill_null(pl.lit("UNKNOWN"))
-            + pl.lit("-")
-            + pl.col("job_card_date").fill_null(pl.lit("")).str.slice(0, 10)
+            pl.lit("GM-") + pl.col("vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-")
+            + pl.col("job_card_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10)
             + pl.lit("-Action-Battery")
         ).alias("repair_event_pk"),
         pl.lit(None).cast(pl.Int64).alias("mileage"),
@@ -336,7 +317,6 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("battery_cost").alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
         pl.col("total_costs").alias("total_cost_usd"),
-        # TF 없음 — 원가 동일
         pl.col("total_labor_amt").alias("labor_cost_tf"),
         pl.col("battery_cost").alias("part_cost_tf"),
         pl.col("_extra_cost").alias("extra_cost_tf"),
@@ -356,23 +336,19 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Action-Dealer Claims
+# ---------------------------------------------------------------------------
 def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
-    """Harmonize Dealership Costs (Field Action Exhibit D) into WarrantyClaim schema.
+    """Harmonize Dealership Costs (Field Action Exhibit D) into WarrantyClaim schema."""
 
-    Dealership Costs = 배터리 교체 시 딜러에서 발생하는 부대비용
-    (인건비, 부품비(소모품), 견인, 대체교통, 관리비 등)
-    1개 VIN에 여러 transaction 가능. transaction_id가 유니크 키.
-    """
-
-    # VIN null 제거
+    df = _normalize_columns(df)
     df = df.filter(pl.col("vin").is_not_null())
 
-    # 비용 컬럼 Float64 캐스트
     cost_cols = ["totalcost", "lbrcost", "partcost",
                  "misc_cost", "towing_cost", "alt_transportation_cost", "admin_cost"]
     df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
 
-    # Extra cost 합산 (misc + towing + alt_transport + admin)
     df = df.with_columns(
         (
             pl.col("misc_cost").fill_null(0.0)
@@ -382,38 +358,30 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).alias("_extra_cost")
     )
 
-    # 날짜 파싱
     df = df.with_columns(
         _safe_date("repair_date", "occurrence_date"),
     )
 
-    # invoice_id 추출 from filename → quarter end date as received_date
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
     df = df.with_columns(_invoice_id_to_quarter_end_date())
 
-    # transaction_id 기준 seq 부여 (미래 중복 청구 대비)
     df = df.with_columns(
         pl.lit(1).cum_sum().over("transaction_id").alias("_seq"),
     )
 
     result = df.select(
         (
-            pl.lit("GM-")
-            + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
+            pl.lit("GM-") + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-Action-Dealer")
-            + pl.when(pl.col("_seq") > 1)
-            .then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8))
-            .otherwise(pl.lit(""))
+            + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
         ).alias("claim_pk"),
         pl.col("transaction_id").alias("claim_id"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("Action-Dealer").alias("claim_category"),
         (
-            pl.lit("GM-")
-            + pl.col("vin").fill_null(pl.lit("UNKNOWN"))
-            + pl.lit("-")
-            + pl.col("repair_date").fill_null(pl.lit("")).str.slice(0, 10)
+            pl.lit("GM-") + pl.col("vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-")
+            + pl.col("repair_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10)
             + pl.lit("-Action-Dealer")
         ).alias("repair_event_pk"),
         pl.lit(None).cast(pl.Int64).alias("mileage"),
@@ -422,7 +390,7 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("occurrence_date"),
         pl.col("_quarter_end_date").alias("received_date"),
         pl.col("country"),
-        pl.col("make").alias("market"),
+        pl.lit(None).cast(pl.Utf8).alias("market"),
         pl.col("invoice_id"),
         pl.col("_quarter_end_date").alias("invoice_date"),
         pl.lit(project).alias("project"),
@@ -436,7 +404,6 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("partcost").alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
         pl.col("totalcost").alias("total_cost_usd"),
-        # TF 없음 — 원가 동일
         pl.col("lbrcost").alias("labor_cost_tf"),
         pl.col("partcost").alias("part_cost_tf"),
         pl.col("_extra_cost").alias("extra_cost_tf"),
@@ -456,6 +423,9 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Main Transform
+# ---------------------------------------------------------------------------
 @transform.using(
     output_dataset=Output("ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d", checks=WarrantyClaim.checks()),
     bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),

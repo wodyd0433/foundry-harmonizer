@@ -1,13 +1,37 @@
-"""GM Claim Part Item — Unified part-level table from BOLT + VITM invoices."""
+"""GM Claim Part Item — Unified part-level table from BOLT + VITM invoices.
+- 모든 입력 컬럼명 자동 정규화 (소문자 snake_case)
+"""
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.claim_part_item import ClaimPartItem
 from ...schemas.customer import Customer
 
 
+# ---------------------------------------------------------------------------
+# 컬럼명 정규화
+# ---------------------------------------------------------------------------
+_SPECIAL_COL_MAP = {
+    'Vehicle_Odometer_-_Miles': 'vehicle_odometer_miles',
+    'Vehicle_Odometer_-_Kilometer': 'vehicle_odometer_km',
+    'Non-Causal_Part_Number': 'non_causal_part_number',
+    'Non-Causal_Part_Number_Description': 'non_causal_part_number_description',
+    'Non-Causal_Part_Qty': 'non_causal_part_qty',
+    '50pct_Supplier_Allocation_Amount': 'supplier_allocation_amount_50pct',
+    'Module/pack': 'module_pack',
+}
 
 
-# Unified component mapping (superset of BOLT + VITM)
+def _normalize_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """Normalize all column names to lowercase snake_case."""
+    rename_map = {}
+    for c in df.columns:
+        new_name = _SPECIAL_COL_MAP.get(c, c.lower().replace('-', '_').replace(' ', '_').replace('/', '_'))
+        if new_name != c:
+            rename_map[c] = new_name
+    return df.rename(rename_map) if rename_map else df
+
+
+# Unified component mapping
 _COMPONENT_MAP = {
     "847.01.02": "PBIH",
     "847.01": "VIM",
@@ -20,12 +44,8 @@ _COMPONENT_MAP = {
 
 
 def _safe_float(col_name: str) -> pl.Expr:
-    return (
-        pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
-        .then(None)
-        .otherwise(pl.col(col_name))
-        .cast(pl.Float64, strict=False)
-    )
+    """Safely cast to Float64. Works with both String and numeric inputs."""
+    return pl.col(col_name).cast(pl.Float64, strict=False)
 
 
 def _build_component_expr() -> pl.Expr:
@@ -39,12 +59,15 @@ def _build_component_expr() -> pl.Expr:
 def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Process a single source into ClaimPartItem schema."""
 
+    # 컬럼명 정규화
+    df = _normalize_columns(df)
+
     # Prepare common columns
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-General")).alias("_claim_pk"),
-        _safe_float("Technical_Factor_pct").alias("_tf_pct"),
-        _safe_float("Part_Cost_USD").alias("_part_cost"),
-        pl.col("Labor_VPPS").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General")).alias("_claim_pk"),
+        _safe_float("technical_factor_pct").alias("_tf_pct"),
+        _safe_float("part_cost_usd").alias("_part_cost"),
+        pl.col("labor_vpps").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
     )
     df = df.with_columns(
         (pl.col("_tf_pct") / 100.0).alias("_tf"),
@@ -52,20 +75,16 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     )
 
     # -------------------------------------------------------
-    # 1. Causal Part rows — Part_Cost_USD assigned here
+    # 1. Causal Part rows
     # -------------------------------------------------------
     causal = (
-        df.filter(pl.col("Causal_Part_Nbr").is_not_null())
+        df.filter(pl.col("causal_part_nbr").is_not_null())
         .select(
             pl.col("_claim_pk"),
-            pl.col("VIN").alias("vin"),
-            pl.col("Causal_Part_Nbr").alias("_part_number"),
-            pl.col("Causal_Part_Name").alias("_part_description"),
-            (
-                _safe_float("Causal_Part_Qty")
-                .round(0)
-                .cast(pl.Int64, strict=False)
-            ).alias("_quantity"),
+            pl.col("vin"),
+            pl.col("causal_part_nbr").alias("_part_number"),
+            pl.col("causal_part_name").alias("_part_description"),
+            _safe_float("causal_part_qty").round(0).cast(pl.Int64, strict=False).alias("_quantity"),
             pl.col("_part_cost"),
             pl.col("_tf"),
             pl.col("_component"),
@@ -74,20 +93,16 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     )
 
     # -------------------------------------------------------
-    # 2. Non-Causal Part rows — cost not separable
+    # 2. Non-Causal Part rows
     # -------------------------------------------------------
     non_causal = (
-        df.filter(pl.col("Non-Causal_Part_Number").is_not_null())
+        df.filter(pl.col("non_causal_part_number").is_not_null())
         .select(
             pl.col("_claim_pk"),
-            pl.col("VIN").alias("vin"),
-            pl.col("Non-Causal_Part_Number").alias("_part_number"),
-            pl.col("Non-Causal_Part_Number_Description").alias("_part_description"),
-            (
-                _safe_float("Non-Causal_Part_Qty")
-                .round(0)
-                .cast(pl.Int64, strict=False)
-            ).alias("_quantity"),
+            pl.col("vin"),
+            pl.col("non_causal_part_number").alias("_part_number"),
+            pl.col("non_causal_part_number_description").alias("_part_description"),
+            _safe_float("non_causal_part_qty").round(0).cast(pl.Int64, strict=False).alias("_quantity"),
             pl.lit(None).cast(pl.Float64).alias("_part_cost"),
             pl.col("_tf"),
             pl.col("_component"),
@@ -127,17 +142,12 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
 
 def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
-    """Process Action-Dealer (Exhibit D) into ClaimPartItem schema.
+    """Process Action-Dealer (Exhibit D) into ClaimPartItem schema."""
 
-    Uses causal_partno/causal_part_nm when available, otherwise 'UNSPECIFIED'.
-    Only includes records where partcost > 0.
-    """
+    df = _normalize_columns(df)
     df = df.filter(pl.col("vin").is_not_null())
 
-    # Parse part cost
     df = df.with_columns(_safe_float("partcost").alias("_part_cost"))
-
-    # Filter only records with part cost > 0
     df = df.filter(pl.col("_part_cost").is_not_null() & (pl.col("_part_cost") > 0))
 
     if df.height == 0:
@@ -161,40 +171,27 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
             ClaimPartItem.component: pl.Utf8,
         })
 
-    # Build claim_pk (matches WarrantyClaim PK)
     df = df.with_columns(
-        (
-            pl.lit("GM-")
-            + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
-            + pl.lit("-Action-Dealer")
-        ).alias("_claim_pk"),
+        (pl.lit("GM-") + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN")) + pl.lit("-Action-Dealer")).alias("_claim_pk"),
     )
 
-    # Part number: use causal_partno if available, else UNSPECIFIED
     df = df.with_columns(
         pl.when(
             pl.col("causal_partno").is_not_null()
             & (pl.col("causal_partno") != "")
             & (pl.col("causal_partno") != "0")
             & (pl.col("causal_partno") != "null")
-        )
-        .then(pl.col("causal_partno"))
-        .otherwise(pl.lit("UNSPECIFIED"))
-        .alias("_part_number"),
+        ).then(pl.col("causal_partno")).otherwise(pl.lit("UNSPECIFIED")).alias("_part_number"),
         pl.when(
             pl.col("causal_part_nm").is_not_null()
             & (pl.col("causal_part_nm") != "")
             & (pl.col("causal_part_nm") != "0")
             & (pl.col("causal_part_nm") != "null")
-        )
-        .then(pl.col("causal_part_nm"))
-        .otherwise(pl.lit("Unspecified Part"))
-        .alias("_part_description"),
+        ).then(pl.col("causal_part_nm")).otherwise(pl.lit("Unspecified Part")).alias("_part_description"),
     )
 
     result = df.select(
-        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_part_number") + pl.lit("-PART"))
-        .alias(ClaimPartItem.claim_part_item_pk),
+        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_part_number") + pl.lit("-PART")).alias(ClaimPartItem.claim_part_item_pk),
         pl.col("_claim_pk").alias(ClaimPartItem.claim_pk),
         pl.col("vin").alias(ClaimPartItem.vin),
         pl.lit(Customer.GM).alias(ClaimPartItem.customer_id),

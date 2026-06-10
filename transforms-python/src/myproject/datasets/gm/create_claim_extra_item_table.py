@@ -1,22 +1,46 @@
-"""GM Claim Extra Item — Unified extra cost table from BOLT + VITM invoices."""
+"""GM Claim Extra Item — Unified extra cost table from BOLT + VITM invoices.
+- 모든 입력 컬럼명 자동 정규화 (소문자 snake_case)
+"""
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.claim_extra_item import ClaimExtraItem
 from ...schemas.customer import Customer
 
 
+# ---------------------------------------------------------------------------
+# 컬럼명 정규화
+# ---------------------------------------------------------------------------
+_SPECIAL_COL_MAP = {
+    'Vehicle_Odometer_-_Miles': 'vehicle_odometer_miles',
+    'Vehicle_Odometer_-_Kilometer': 'vehicle_odometer_km',
+    'Non-Causal_Part_Number': 'non_causal_part_number',
+    'Non-Causal_Part_Number_Description': 'non_causal_part_number_description',
+    'Non-Causal_Part_Qty': 'non_causal_part_qty',
+    '50pct_Supplier_Allocation_Amount': 'supplier_allocation_amount_50pct',
+    'Module/pack': 'module_pack',
+}
 
 
-# Extra cost categories: (column, code, description)
+def _normalize_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """Normalize all column names to lowercase snake_case."""
+    rename_map = {}
+    for c in df.columns:
+        new_name = _SPECIAL_COL_MAP.get(c, c.lower().replace('-', '_').replace(' ', '_').replace('/', '_'))
+        if new_name != c:
+            rename_map[c] = new_name
+    return df.rename(rename_map) if rename_map else df
+
+
+# Extra cost categories (using lowercase column names after normalization)
 _EXTRA_CATEGORIES = [
-    ("Misc_Cost_USD", "MISC", "Miscellaneous Cost"),
-    ("Towing_Cost_USD", "TOWING", "Towing Cost"),
-    ("Alt_Transportation_Cost_USD", "ALT_TRANSPORT", "Alternate Transportation Cost"),
-    ("Admin_Cost_USD", "ADMIN", "Administrative Cost"),
-    ("Tax_Cost_USD", "TAX", "Tax Cost"),
+    ("misc_cost_usd", "MISC", "Miscellaneous Cost"),
+    ("towing_cost_usd", "TOWING", "Towing Cost"),
+    ("alt_transportation_cost_usd", "ALT_TRANSPORT", "Alternate Transportation Cost"),
+    ("admin_cost_usd", "ADMIN", "Administrative Cost"),
+    ("tax_cost_usd", "TAX", "Tax Cost"),
 ]
 
-# Unified component mapping (superset of BOLT + VITM)
+# Unified component mapping
 _COMPONENT_MAP = {
     "847.01.02": "PBIH",
     "847.01": "VIM",
@@ -29,12 +53,8 @@ _COMPONENT_MAP = {
 
 
 def _safe_float(col_name: str) -> pl.Expr:
-    return (
-        pl.when(pl.col(col_name).is_null() | (pl.col(col_name) == ""))
-        .then(None)
-        .otherwise(pl.col(col_name))
-        .cast(pl.Float64, strict=False)
-    )
+    """Safely cast to Float64. Works with both String and numeric inputs."""
+    return pl.col(col_name).cast(pl.Float64, strict=False)
 
 
 def _build_component_expr() -> pl.Expr:
@@ -48,11 +68,14 @@ def _build_component_expr() -> pl.Expr:
 def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Process a single source into ClaimExtraItem schema."""
 
+    # 컬럼명 정규화
+    df = _normalize_columns(df)
+
     # Prepare common columns
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("Transaction_Id") + pl.lit("-General")).alias("_claim_pk"),
-        _safe_float("Technical_Factor_pct").alias("_tf_pct"),
-        pl.col("Labor_VPPS").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General")).alias("_claim_pk"),
+        _safe_float("technical_factor_pct").alias("_tf_pct"),
+        pl.col("labor_vpps").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
     )
     df = df.with_columns(
         (pl.col("_tf_pct") / 100.0).alias("_tf"),
@@ -61,12 +84,14 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     frames = []
     for cost_col, code, description in _EXTRA_CATEGORIES:
+        if cost_col not in df.columns:
+            continue
         cat = (
             df.with_columns(_safe_float(cost_col).alias("_extra_cost"))
             .filter(pl.col("_extra_cost").is_not_null() & (pl.col("_extra_cost") > 0))
             .select(
                 pl.col("_claim_pk"),
-                pl.col("VIN").alias("vin"),
+                pl.col("vin"),
                 pl.lit(code).alias("_extra_code"),
                 pl.lit(description).alias("_extra_description"),
                 pl.col("_extra_cost"),
@@ -79,10 +104,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     stacked = pl.concat(frames, how="vertical")
 
     result = stacked.select(
-        pl.concat_str(
-            [pl.col("_claim_pk"), pl.col("_extra_code")],
-            separator="-",
-        ).alias(ClaimExtraItem.claim_extra_item_pk),
+        pl.concat_str([pl.col("_claim_pk"), pl.col("_extra_code")], separator="-").alias(ClaimExtraItem.claim_extra_item_pk),
         pl.col("_claim_pk").alias(ClaimExtraItem.claim_pk),
         pl.col("vin").alias(ClaimExtraItem.vin),
         pl.lit(Customer.GM).alias(ClaimExtraItem.customer_id),
@@ -103,7 +125,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
-# Action Battery extra cost categories: (column, code, description)
+# Action Battery extra cost categories
 _ACTION_BATTERY_EXTRA_CATEGORIES = [
     ("freight", "FREIGHT", "Freight / Shipping Cost"),
     ("processing_fee", "PROCESSING_FEE", "Processing Fee"),
@@ -112,29 +134,16 @@ _ACTION_BATTERY_EXTRA_CATEGORIES = [
 
 
 def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
-    """Process Action Battery Part Replacement into ClaimExtraItem schema.
+    """Process Action Battery Part Replacement into ClaimExtraItem schema."""
 
-    Mapping:
-    - freight → FREIGHT (battery shipment / delivery cost)
-    - processing_fee → PROCESSING_FEE (customs / handling fee)
-    - middle_east_tax → TAX (IPC Middle East regional tax)
-    """
-    # VIN null 제거
+    df = _normalize_columns(df)
     df = df.filter(pl.col("vin").is_not_null())
-
-    # Deduplicate: same VIN + job_card_date can have multiple labor operations
-    # but freight/processing_fee are claim-level costs (identical across rows)
     df = df.unique(subset=["vin", "job_card_date"])
 
-    # claim_pk 생성 (WarrantyClaim 테이블과 동일한 PK 규칙)
     df = df.with_columns(
         (
-            pl.lit("GM-")
-            + pl.col("vin")
-            + pl.lit("-")
-            + pl.when(pl.col("job_card_date").is_null() | (pl.col("job_card_date") == ""))
-            .then(pl.lit(""))
-            .otherwise(pl.col("job_card_date").str.slice(0, 10))
+            pl.lit("GM-") + pl.col("vin") + pl.lit("-")
+            + pl.col("job_card_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10)
             + pl.lit("-Action-Battery")
         ).alias("_claim_pk"),
     )
@@ -181,10 +190,7 @@ def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     stacked = pl.concat(frames, how="vertical")
 
     result = stacked.select(
-        pl.concat_str(
-            [pl.col("_claim_pk"), pl.col("_extra_code")],
-            separator="-",
-        ).alias(ClaimExtraItem.claim_extra_item_pk),
+        pl.concat_str([pl.col("_claim_pk"), pl.col("_extra_code")], separator="-").alias(ClaimExtraItem.claim_extra_item_pk),
         pl.col("_claim_pk").alias(ClaimExtraItem.claim_pk),
         pl.col("vin").alias(ClaimExtraItem.vin),
         pl.lit(Customer.GM).alias(ClaimExtraItem.customer_id),
@@ -205,7 +211,7 @@ def _process_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
-# Action Dealer extra cost categories: (column, code, description)
+# Action Dealer extra cost categories
 _ACTION_DEALER_EXTRA_CATEGORIES = [
     ("misc_cost", "MISC", "Miscellaneous Cost"),
     ("towing_cost", "TOWING", "Towing Cost"),
@@ -215,24 +221,13 @@ _ACTION_DEALER_EXTRA_CATEGORIES = [
 
 
 def _process_action_dealer_extra(df: pl.DataFrame, project: str) -> pl.DataFrame:
-    """Process Action-Dealer (Exhibit D) into ClaimExtraItem schema.
+    """Process Action-Dealer (Exhibit D) into ClaimExtraItem schema."""
 
-    Mapping (same codes as General):
-    - misc_cost → MISC
-    - towing_cost → TOWING
-    - alt_transportation_cost → ALT_TRANSPORT
-    - admin_cost → ADMIN
-    """
-    # VIN null 제거
+    df = _normalize_columns(df)
     df = df.filter(pl.col("vin").is_not_null())
 
-    # claim_pk (matches WarrantyClaim PK)
     df = df.with_columns(
-        (
-            pl.lit("GM-")
-            + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
-            + pl.lit("-Action-Dealer")
-        ).alias("_claim_pk"),
+        (pl.lit("GM-") + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN")) + pl.lit("-Action-Dealer")).alias("_claim_pk"),
     )
 
     frames = []
@@ -277,10 +272,7 @@ def _process_action_dealer_extra(df: pl.DataFrame, project: str) -> pl.DataFrame
     stacked = pl.concat(frames, how="vertical")
 
     result = stacked.select(
-        pl.concat_str(
-            [pl.col("_claim_pk"), pl.col("_extra_code")],
-            separator="-",
-        ).alias(ClaimExtraItem.claim_extra_item_pk),
+        pl.concat_str([pl.col("_claim_pk"), pl.col("_extra_code")], separator="-").alias(ClaimExtraItem.claim_extra_item_pk),
         pl.col("_claim_pk").alias(ClaimExtraItem.claim_pk),
         pl.col("vin").alias(ClaimExtraItem.vin),
         pl.lit(Customer.GM).alias(ClaimExtraItem.customer_id),
