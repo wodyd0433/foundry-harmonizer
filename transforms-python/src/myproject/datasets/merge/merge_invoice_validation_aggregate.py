@@ -114,30 +114,10 @@ def compute(output, link, revs, invoice, cvr) -> None:
         .agg(pl.col("triggered_rules").unique().sort().alias("triggered_warning_rules"))
     )
 
-    # ── Warning rule distribution ──────────────────────────────────────────────
-    # Joins CVR at rule-level to compute per-(invoice, rule) event count and
-    # contestable amount, then serialises to a JSON string for display / LLM use.
-    # Format: {"validation_type": {"event_count": N, "contestable_amount": X.XX}, ...}
-    cvr_warning_agg = (
-        cvr_df.filter((pl.col("severity") == "warning") & pl.col("is_flagged"))
-        .join(link_df, on="repair_event_pk", how="inner")
-        .group_by(["invoice_pk", "validation_type"])
-        .agg(
-            [
-                pl.col("repair_event_pk").n_unique().alias("event_count"),
-                pl.col("contestable_amount").sum().alias("contestable_amount"),
-            ]
-        )
-        .group_by("invoice_pk")
-        .agg(
-            pl.struct(["validation_type", "event_count", "contestable_amount"]).alias(
-                "rules_data"
-            )
-        )
-    )
-
+    # ── Rule distribution helper ───────────────────────────────────────────────
     def _serialize_rule_dist(rules: list) -> str:
-        """Serialise a list of {validation_type, event_count, contestable_amount} structs to JSON."""
+        """Serialise a list of {validation_type, event_count, contestable_amount} structs to JSON,
+        sorted by event_count descending so the widget can display them in priority order."""
         return json.dumps(
             {
                 r["validation_type"]: {
@@ -149,17 +129,49 @@ def compute(output, link, revs, invoice, cvr) -> None:
             ensure_ascii=False,
         )
 
-    warning_dist = cvr_warning_agg.with_columns(
-        pl.col("rules_data")
-        .map_elements(_serialize_rule_dist, return_dtype=pl.Utf8)
-        .alias("warning_rule_distribution")
-    ).select("invoice_pk", "warning_rule_distribution")
+    def _build_rule_dist(severity: str) -> pl.DataFrame:
+        """Compute per-(invoice, validation_type) event count + contestable amount
+        for a given severity level and serialise to a JSON string column."""
+        return (
+            cvr_df.filter((pl.col("severity") == severity) & pl.col("is_flagged"))
+            .join(link_df, on="repair_event_pk", how="inner")
+            .group_by(["invoice_pk", "validation_type"])
+            .agg(
+                [
+                    pl.col("repair_event_pk").n_unique().alias("event_count"),
+                    pl.col("contestable_amount").sum().alias("contestable_amount"),
+                ]
+            )
+            .group_by("invoice_pk")
+            .agg(
+                pl.struct(["validation_type", "event_count", "contestable_amount"]).alias(
+                    "rules_data"
+                )
+            )
+            .with_columns(
+                pl.col("rules_data")
+                .map_elements(_serialize_rule_dist, return_dtype=pl.Utf8)
+                .alias("rule_distribution")
+            )
+            .select("invoice_pk", "rule_distribution")
+        )
+
+    # ── Warning rule distribution ──────────────────────────────────────────────
+    warning_dist = _build_rule_dist("warning").rename(
+        {"rule_distribution": "warning_rule_distribution"}
+    )
+
+    # ── Critical rule distribution ─────────────────────────────────────────────
+    critical_dist = _build_rule_dist("critical").rename(
+        {"rule_distribution": "critical_rule_distribution"}
+    )
 
     # ── Assemble final result ──────────────────────────────────────────────────
     result = (
         agg.join(critical_rules, on="invoice_pk", how="left")
         .join(warning_rules, on="invoice_pk", how="left")
         .join(warning_dist, on="invoice_pk", how="left")
+        .join(critical_dist, on="invoice_pk", how="left")
         .join(invoice_df, on="invoice_pk", how="left")
         .with_columns(
             [

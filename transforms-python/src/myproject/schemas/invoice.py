@@ -77,6 +77,7 @@ class InvoiceValidationAggregate:
         "total_warning_flag_count",
         "triggered_warning_rules",
         "warning_rule_distribution",
+        "critical_rule_distribution",
         # Group 4: Combined contestable summary
         "total_contestable_cost",
         "contestable_cost_ratio",
