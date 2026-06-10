@@ -56,6 +56,54 @@ class Invoice:
         ]
 
 
+class InvoiceValidationAggregate:
+    """Aggregated validation metrics per invoice, derived from linked Repair Event Validation Summaries
+    and Claim Validation Results. Intended as a second backing datasource for the Invoice object type."""
+
+    COLUMNS = [
+        "invoice_pk",
+        # Group 1: Repair event counts
+        "repair_event_count",
+        "critical_warning_repair_event_count",
+        "info_pass_repair_event_count",
+        # Group 2: Critical aggregates
+        "contestable_cost_critical",
+        "repair_events_critical_count",
+        "total_critical_flag_count",
+        "triggered_critical_rules",
+        # Group 3: Warning aggregates
+        "contestable_cost_warning",
+        "repair_events_warning_count",
+        "total_warning_flag_count",
+        "triggered_warning_rules",
+        "warning_rule_distribution",
+        # Group 4: Combined contestable summary
+        "total_contestable_cost",
+        "contestable_cost_ratio",
+        "contestable_cost_ratio_critical",
+    ]
+
+    @staticmethod
+    def checks() -> list[Check]:
+        return [
+            Check(
+                E.primary_key(InvoiceValidationAggregate.COLUMNS[0]),
+                "Primary key on invoice_pk",
+                on_error="FAIL",
+            ),
+            Check(
+                E.col("repair_event_count").gte(0),
+                "repair_event_count non-negative",
+                on_error="WARN",
+            ),
+            Check(
+                E.col("contestable_cost_ratio").lte(1.0),
+                "contestable_cost_ratio <= 1",
+                on_error="WARN",
+            ),
+        ]
+
+
 class InvoiceClaimLink:
     """Bridge dataset linking Invoice to Warranty Claim (and Repair Event)."""
 
