@@ -43,6 +43,27 @@ _COMPONENT_MAP = {
 }
 
 
+# Action-Dealer: Campaign Number → Component mapping
+_DEALER_COMPONENT_MAP = {
+    "N202323690": "Software", "N202311730": "Software", "N202311731": "Software",
+    "N212343880": "Software", "N212345940": "Software", "N212343883": "Software",
+    "N212345750": "Software", "N212345751": "Software", "N212345944": "Software",
+    "N212345945": "Software",
+    "N212343881": "Battery Replacement", "N212345941": "Battery Replacement",
+    "N212343882": "Battery Replacement", "N212345942": "Battery Replacement",
+    "N212345943": "Battery Replacement", "N212345946": "Battery Replacement",
+    "WTY": "Battery Replacement",
+}
+
+
+def _build_dealer_component_expr() -> pl.Expr:
+    """Build component mapping expression for Action-Dealer from campaign_number."""
+    expr = pl.lit("Other")
+    for campaign, component in reversed(list(_DEALER_COMPONENT_MAP.items())):
+        expr = pl.when(pl.col("campaign_number") == campaign).then(pl.lit(component)).otherwise(expr)
+    return expr.alias("_dealer_component")
+
+
 def _safe_float(col_name: str) -> pl.Expr:
     """Safely cast to Float64. Works with both String and numeric inputs."""
     return pl.col(col_name).cast(pl.Float64, strict=False)
@@ -70,7 +91,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("labor_vpps").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
     )
     df = df.with_columns(
-        (pl.col("_tf_pct") / 100.0).alias("_tf"),
+        (pl.col("_tf_pct") / 100.0 * 0.5).alias("_tf"),
         _build_component_expr(),
     )
 
@@ -175,6 +196,9 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
         (pl.lit("GM-") + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN")) + pl.lit("-Action-Dealer")).alias("_claim_pk"),
     )
 
+    # Component mapping from campaign_number
+    df = df.with_columns(_build_dealer_component_expr())
+
     df = df.with_columns(
         pl.when(
             pl.col("causal_partno").is_not_null()
@@ -207,7 +231,7 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_part_cost").alias(ClaimPartItem.part_cost_tf),
         pl.col("_part_cost").alias(ClaimPartItem.part_cost_usd_tf),
         pl.lit(project).alias(ClaimPartItem.project),
-        pl.lit("Pack").alias(ClaimPartItem.component),
+        pl.col("_dealer_component").alias(ClaimPartItem.component),
     )
 
     return result

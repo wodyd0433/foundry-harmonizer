@@ -131,8 +131,8 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_float("other_labor_cost_usd").alias("_other_c"),
     )
 
-    # Technical factor
-    df = df.with_columns((pl.col("_tf_pct") / 100.0).alias("_tf"))
+    # Technical factor (×50% 반영: GM 계약 조건)
+    df = df.with_columns((pl.col("_tf_pct") / 100.0 * 0.5).alias("_tf"))
 
     # Only keep positive hours
     df = df.with_columns(
