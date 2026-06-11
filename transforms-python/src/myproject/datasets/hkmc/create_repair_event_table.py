@@ -2,11 +2,38 @@
 
 Aggregates HKMC Warranty Claims by repair_event_pk to produce
 the common RepairEvent schema.
+
+NOTE: Cost columns exclude negative (refund) amounts so that
+refund claims (WR/CR) do not cancel out the original charges.
+A threshold of 0.1 is applied to eliminate floating-point residuals.
 """
 from transforms.api import transform, Input, Output, LightweightInput, LightweightOutput
 import polars as pl
 
 from ...schemas.repair_event import RepairEvent
+
+# All cost columns that should exclude negatives
+_COST_COLUMNS = [
+    "labor_cost",
+    "part_cost",
+    "extra_cost",
+    "total_cost",
+    "labor_cost_usd",
+    "part_cost_usd",
+    "extra_cost_usd",
+    "total_cost_usd",
+    "labor_cost_tf",
+    "part_cost_tf",
+    "extra_cost_tf",
+    "total_cost_tf",
+    "labor_cost_usd_tf",
+    "part_cost_usd_tf",
+    "extra_cost_usd_tf",
+    "total_cost_usd_tf",
+]
+
+# Threshold below which cost values are set to 0 (eliminates floating-point residuals)
+_COST_THRESHOLD = 0.1
 
 
 @transform.using(
@@ -23,6 +50,7 @@ def compute(
     claims_df = hkmc_warranty_claim.polars()
 
     # Group claims by repair_event_pk
+    # Cost columns: sum only non-negative values (exclude refunds WR/CR)
     repair_events = claims_df.group_by("repair_event_pk").agg(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
@@ -33,26 +61,24 @@ def compute(
         pl.col("mileage").min().alias("mileage"),
         pl.col("mileage_type").first().alias("mileage_type"),
         pl.len().cast(pl.Int64).alias("claim_count"),
-        pl.col("labor_cost").sum().alias("labor_cost"),
-        pl.col("part_cost").sum().alias("part_cost"),
-        pl.col("extra_cost").sum().alias("extra_cost"),
-        pl.col("total_cost").sum().alias("total_cost"),
+        # Cost columns: exclude negative (refund) amounts
+        *[
+            pl.col(col).filter(pl.col(col) >= 0).sum().alias(col)
+            for col in _COST_COLUMNS
+        ],
         pl.col("currency_code").drop_nulls().mode().first().alias("currency_code"),
         pl.col("exchange_rate_to_usd").mean().alias("exchange_rate_to_usd"),
-        pl.col("labor_cost_usd").sum().alias("labor_cost_usd"),
-        pl.col("part_cost_usd").sum().alias("part_cost_usd"),
-        pl.col("extra_cost_usd").sum().alias("extra_cost_usd"),
-        pl.col("total_cost_usd").sum().alias("total_cost_usd"),
-        pl.col("labor_cost_tf").sum().alias("labor_cost_tf"),
-        pl.col("part_cost_tf").sum().alias("part_cost_tf"),
-        pl.col("extra_cost_tf").sum().alias("extra_cost_tf"),
-        pl.col("total_cost_tf").sum().alias("total_cost_tf"),
-        pl.col("labor_cost_usd_tf").sum().alias("labor_cost_usd_tf"),
-        pl.col("part_cost_usd_tf").sum().alias("part_cost_usd_tf"),
-        pl.col("extra_cost_usd_tf").sum().alias("extra_cost_usd_tf"),
-        pl.col("total_cost_usd_tf").sum().alias("total_cost_usd_tf"),
         pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
+
+    # Apply threshold: values < 0.1 are set to 0 (floating-point residual cleanup)
+    repair_events = repair_events.with_columns([
+        pl.when(pl.col(col).abs() < _COST_THRESHOLD)
+        .then(0.0)
+        .otherwise(pl.col(col))
+        .alias(col)
+        for col in _COST_COLUMNS
+    ])
 
     # Final select + title
     repair_events = repair_events.select(
