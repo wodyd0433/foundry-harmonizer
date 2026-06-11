@@ -1,50 +1,142 @@
 """
-JLR Invoice Flagged Table (Test: MRMAQTR260331)
-================================================
-jlr_module_invoice_raw의 모든 컬럼 뒤에 JLR 검증 룰별 flag 컬럼을 추가한 데이터셋.
+JLR Invoice Flagged Table v2 (Test: MRMAQTR260331)
+===================================================
+jlr_module_invoice_raw의 원본 컬럼 뒤에 룰별 flag + contestable_amount 컬럼 추가.
 
-조인 경로:
-  jlr_module_invoice_raw (VIN + Claim_Number)
-    → claim_pk = 'JLR-' + VIN + '-' + Claim_Number
-    → Claim Validation Result (entity_pk → claim_pk 변환 후 매칭)
+컬럼 구조 (각 룰마다 두 컬럼):
+  flag_{rule}               : Boolean (True = flagged)
+  contestable_amount_{rule} : Float   (CVR 기준 이의신청 가능 금액, 0.0 = unflagged)
 
-entity_pk 형식별 claim_pk 변환 규칙:
-  1. warranty_claim / labor_time_mismatch 형식:
-       JLR-{VIN}-{claim_id}  →  claim_pk 그대로 사용
-  2. claim_extra_item 형식:
-       JLR-{VIN}-{claim_id}-extra-{code}  →  '-extra-' 이전을 claim_pk로 추출
-  3. claim_part_item 형식:
-       JLR-{VIN}-{claim_id}-part-{code}   →  '-part-' 이전을 claim_pk로 추출
-  4. repair_event_pk 형식 (total_labor_cost_outlier_jlr 등):
-       JLR-{VIN}-{YYYY-MM-DD}  →  repair_event_pk로 JLR Warranty Claim 조인 후 claim_pk 확장
+컬럼 순서:
+  [우선순위 6개]
+    claim_warranty_out / supplier_part_warranty_out / pack_50_50_reduction_jlr
+    lid_cost_reduction_jlr / extra_cost_cap_critical_jlr / labor_time_mismatch_jlr
+  [나머지 - Erroneous → Outlier → Duplicate → Others]
+
+entity_pk → claim_pk 변환 규칙:
+  1. JLR-{VIN}-{claim_id}          → claim_pk 직접 사용
+  2. JLR-{VIN}-{claim_id}-extra-{code}  → '-extra-' 이전 추출
+  3. JLR-{VIN}-{claim_id}-{part_num}-part → 끝 '-{part_num}-part' 제거
+  4. JLR-{VIN}-{YYYY-MM-DD} (repair_event_pk) → warranty_claim 조인으로 확장
+
+주의: contestable_amount는 claim 단위 금액으로, 동일 claim의 여러 행에 동일값이
+      반복됩니다. 합산 시에는 DISTINCT claim_pk 기준으로 처리해야 합니다.
 """
 
+import re
 import polars as pl
 from transforms.api import transform, Input, Output
 
-# JLR에 존재하는 18개 검증 룰 목록
+# ── 룰 순서 정의 ─────────────────────────────────────────────────────────────
+# [우선순위 6개] + [Erroneous] + [Outlier] + [Duplicate] + [Others]
 JLR_RULES = [
-    "claim_missing_info",
+    # 우선순위 (사용자 지정)
     "claim_warranty_out",
     "supplier_part_warranty_out",
-    "labor_cost_cancelled",
-    "total_labor_cost_outlier_jlr",
-    "labor_cost_oldcap_jlr",
-    "labor_time_mismatch_jlr",
-    "handling_cost_reduction_pack_jlr",
-    "extra_cost_duplicate",
-    "extra_cost_cancelled",
-    "extra_cost_cap_critical_jlr",
-    "extra_cost_outlier",
+    "pack_50_50_reduction_jlr",          # fair usage (50/50 reduction)
     "lid_cost_reduction_jlr",
-    "part_cost_cancelled",
-    "pack_50_50_reduction_jlr",
-    "part_cost_duplicate",
-    "part_cost_outlier",
+    "extra_cost_cap_critical_jlr",
+    "labor_time_mismatch_jlr",
+    # Erroneous (critical)
+    "sundry_reduction_jlr",              # SNT Sundry Cost Reduction
+    "handling_cost_reduction_pack_jlr",
+    "labor_cost_oldcap_jlr",
     "pack_cost_correction_jlr",
+    # Outlier (warning)
+    "total_labor_cost_outlier_jlr",
+    "extra_cost_outlier",
+    "part_cost_outlier",
+    # Duplicate
+    "extra_cost_duplicate",
+    "part_cost_duplicate",
+    # Others / Info
+    "claim_missing_info",
+    "extra_cost_cancelled",
+    "part_cost_cancelled",
+    "labor_cost_cancelled",
 ]
 
 TARGET_INVOICE_ID = "MRMAQTR260331"
+
+_DATE_RE = re.compile(r"-\d{4}-\d{2}-\d{2}$")
+_EXTRA_RE = re.compile(r"^(.*?)-extra-")
+_PART_RE = re.compile(r"^(.*)-[^-]+-part$")
+
+
+def _resolve_claim_pk(entity_pk: str) -> str | None:
+    """entity_pk → claim_pk 변환. repair_event_pk 형식이면 None 반환."""
+    if not entity_pk:
+        return None
+    if "-extra-" in entity_pk:
+        m = _EXTRA_RE.match(entity_pk)
+        return m.group(1) if m else None
+    if entity_pk.endswith("-part"):
+        m = _PART_RE.match(entity_pk)
+        return m.group(1) if m else None
+    if _DATE_RE.search(entity_pk):
+        return None  # repair_event_pk — 별도 처리
+    return entity_pk  # 직접 claim_pk
+
+
+def _build_lookups(
+    df_cvr_raw: pl.DataFrame,
+    df_wc: pl.DataFrame,
+) -> tuple[dict[str, dict[str, bool]], dict[str, dict[str, float]]]:
+    """
+    Returns:
+      flag_lookup   : {claim_pk: {validation_type: True}}
+      amount_lookup : {claim_pk: {validation_type: contestable_amount}}
+    """
+    # repair_event_pk → [claim_pk] 매핑
+    re_dict: dict[str, list[str]] = {}
+    for row in (
+        df_wc.group_by("repair_event_pk")
+        .agg(pl.col("claim_pk").alias("cpks"))
+        .iter_rows(named=True)
+    ):
+        re_dict[row["repair_event_pk"]] = row["cpks"]
+
+    flag_lookup: dict[str, dict[str, bool]] = {}
+    amount_lookup: dict[str, dict[str, float]] = {}
+
+    rules_set = set(JLR_RULES)
+
+    for row in df_cvr_raw.iter_rows(named=True):
+        vt = row["validation_type"]
+        if vt not in rules_set:
+            continue
+        if not row["is_flagged"]:
+            continue
+
+        flagged_pks: list[str] = row["flagged_entity_pks"] or []
+        contestable_pks: list[str] = row["contestable_entity_pks"] or []
+        contestable_amts: list[float] = row["contestable_amounts"] or []
+
+        # flag_lookup: flagged_entity_pks → claim_pk
+        for pk in flagged_pks:
+            claim_pk = _resolve_claim_pk(pk)
+            if claim_pk is not None:
+                flag_lookup.setdefault(claim_pk, {})[vt] = True
+            else:
+                # repair_event_pk 케이스 → 해당 repair event의 모든 claim에 flag
+                for c_pk in re_dict.get(pk, []):
+                    flag_lookup.setdefault(c_pk, {})[vt] = True
+
+        # amount_lookup: contestable_entity_pks + contestable_amounts 병렬 처리
+        for pk, amt in zip(contestable_pks, contestable_amts):
+            if amt is None:
+                continue
+            claim_pk = _resolve_claim_pk(pk)
+            if claim_pk is not None:
+                prev = amount_lookup.get(claim_pk, {}).get(vt, 0.0)
+                amount_lookup.setdefault(claim_pk, {})[vt] = prev + amt
+            else:
+                # repair_event_pk 케이스 → 금액은 각 claim에 동일하게 할당
+                for c_pk in re_dict.get(pk, []):
+                    prev = amount_lookup.get(c_pk, {}).get(vt, 0.0)
+                    amount_lookup.setdefault(c_pk, {})[vt] = prev + amt
+
+    return flag_lookup, amount_lookup
 
 
 @transform.using(
@@ -70,8 +162,7 @@ def compute(raw_invoice, validation_result, warranty_claim, output):
     )
 
     # -------------------------------------------------------------------------
-    # 2. repair_event_pk → claim_pk 매핑 테이블 (repair_event_pk 형식 룰 처리용)
-    #    MRMAQTR260331에 속하는 claim만 로드
+    # 2. JLR Warranty Claim (repair_event_pk 확장용 + MRMAQTR260331 필터)
     # -------------------------------------------------------------------------
     df_wc = (
         warranty_claim.polars(lazy=False)
@@ -80,109 +171,56 @@ def compute(raw_invoice, validation_result, warranty_claim, output):
     )
 
     # -------------------------------------------------------------------------
-    # 3. Claim Validation Result 로드 → flagged_entity_pks explode
+    # 3. Claim Validation Result → flag_lookup + amount_lookup 구성
     # -------------------------------------------------------------------------
-    df_val = (
+    df_cvr_raw = (
         validation_result.polars(lazy=False)
-        .filter(
-            pl.col("repair_event_pk").str.starts_with("JLR-") & pl.col("is_flagged")
-        )
-        .select(["validation_type", "flagged_entity_pks"])
-        .explode("flagged_entity_pks")
-        .rename({"flagged_entity_pks": "entity_pk"})
-        .filter(pl.col("entity_pk").is_not_null() & (pl.col("entity_pk") != ""))
+        .filter(pl.col("repair_event_pk").str.starts_with("JLR-"))
+        .select([
+            "validation_type", "is_flagged",
+            "flagged_entity_pks", "contestable_entity_pks", "contestable_amounts",
+        ])
     )
 
-    # -------------------------------------------------------------------------
-    # 4. entity_pk → claim_pk 변환
-    #    형식에 따라 다른 처리:
-    #      A) '-extra-' 포함: JLR-{VIN}-{claim_id}-extra-{code} → 앞부분 추출
-    #      B) '-part-' 포함:  JLR-{VIN}-{claim_id}-part-{code}  → 앞부분 추출
-    #      C) 날짜 형식 종료: JLR-{VIN}-{YYYY-MM-DD} = repair_event_pk → 별도 처리
-    #      D) 그 외:           JLR-{VIN}-{claim_id} = claim_pk 직접 사용
-    # -------------------------------------------------------------------------
-    df_val = df_val.with_columns([
-        # 형식 판별
-        # A: claim_extra_item → JLR-{VIN}-{claim_id}-extra-{code}
-        pl.col("entity_pk").str.contains("-extra-").alias("has_extra"),
-        # B: claim_part_item  → JLR-{VIN}-{claim_id}-{part_number}-part (끝에 -part)
-        pl.col("entity_pk").str.ends_with("-part").alias("has_part"),
-        # C: repair_event_pk  → JLR-{VIN}-{YYYY-MM-DD}
-        pl.col("entity_pk").str.contains(r"-\d{4}-\d{2}-\d{2}$").alias("is_repair_event"),
-    ]).with_columns(
-        # claim_pk 추출
-        pl.when(pl.col("has_extra"))
-          # A: -extra- 이전 부분이 claim_pk
-          .then(pl.col("entity_pk").str.extract(r"^(.*?)-extra-", 1))
-          .when(pl.col("has_part"))
-          # B: 끝에서 두 세그먼트(-{part_number}-part) 제거
-          #    패턴: ^(.*)-[^-]+-part$ → greedy match로 마지막 -{part_number} 제거
-          .then(pl.col("entity_pk").str.extract(r"^(.*)-[^-]+-part$", 1))
-          .when(pl.col("is_repair_event"))
-          .then(pl.lit(None))           # C 케이스: 별도 처리
-          .otherwise(pl.col("entity_pk"))
-          .alias("resolved_claim_pk")
-    )
-
-    # ── Case A/B/D: claim_pk 직접 확보된 케이스 ──────────────────────────────
-    df_direct = (
-        df_val
-        .filter(~pl.col("is_repair_event"))
-        .select(["validation_type", "resolved_claim_pk"])
-        .rename({"resolved_claim_pk": "claim_pk"})
-        .filter(pl.col("claim_pk").is_not_null())
-    )
-
-    # ── Case C: repair_event_pk 형식 → warranty_claim 조인으로 claim_pk 확장 ──
-    df_re = df_val.filter(pl.col("is_repair_event")).select(["validation_type", "entity_pk"])
-
-    if len(df_re) > 0:
-        df_re_expanded = (
-            df_re
-            .join(
-                df_wc,
-                left_on="entity_pk",
-                right_on="repair_event_pk",
-                how="inner",
-            )
-            .select(["validation_type", "claim_pk"])
-        )
-        df_all_flags = pl.concat([df_direct, df_re_expanded])
-    else:
-        df_all_flags = df_direct
+    flag_lookup, amount_lookup = _build_lookups(df_cvr_raw, df_wc)
 
     # -------------------------------------------------------------------------
-    # 5. Pivot: claim_pk × validation_type → Boolean 컬럼
+    # 4. claim_pk별 flag/amount Polars DataFrame 생성
     # -------------------------------------------------------------------------
-    df_all_flags = df_all_flags.with_columns(pl.lit(True).alias("flagged"))
+    all_claim_pks = set(flag_lookup.keys()) | set(amount_lookup.keys())
 
-    df_pivot = df_all_flags.pivot(
-        index="claim_pk",
-        on="validation_type",
-        values="flagged",
-        aggregate_function="first",
-    )
+    rows = []
+    for c_pk in all_claim_pks:
+        row: dict = {"claim_pk": c_pk}
+        flags = flag_lookup.get(c_pk, {})
+        amounts = amount_lookup.get(c_pk, {})
+        for rule in JLR_RULES:
+            row[f"flag_{rule}"] = flags.get(rule, False)
+            row[f"contestable_amount_{rule}"] = amounts.get(rule, 0.0)
+        rows.append(row)
 
-    # 룰별 컬럼명 → flag_{rule} 변환 + 누락 룰은 False로 추가
-    existing_cols = set(df_pivot.columns) - {"claim_pk"}
-    flag_cols = []
+    # 컬럼 스키마 정의
+    schema: dict[str, pl.PolarsDataType] = {"claim_pk": pl.String}
     for rule in JLR_RULES:
-        flag_col = f"flag_{rule}"
-        flag_cols.append(flag_col)
-        if rule in existing_cols:
-            df_pivot = df_pivot.rename({rule: flag_col})
-        else:
-            df_pivot = df_pivot.with_columns(pl.lit(False).alias(flag_col))
+        schema[f"flag_{rule}"] = pl.Boolean
+        schema[f"contestable_amount_{rule}"] = pl.Float64
 
-    df_pivot = df_pivot.with_columns(
-        [pl.col(c).fill_null(False) for c in flag_cols]
-    ).select(["claim_pk"] + flag_cols)
+    if rows:
+        df_flags = pl.DataFrame(rows, schema=schema)
+    else:
+        df_flags = pl.DataFrame(schema=schema)
 
     # -------------------------------------------------------------------------
-    # 6. 원본 raw와 Left Join → flag 컬럼 null → False 처리
+    # 5. 원본 raw와 Left Join → flag/amount 컬럼 null 처리
     # -------------------------------------------------------------------------
-    df_result = df_raw.join(df_pivot, on="claim_pk", how="left").with_columns(
+    df_result = df_raw.join(df_flags, on="claim_pk", how="left")
+
+    flag_cols = [f"flag_{r}" for r in JLR_RULES]
+    amount_cols = [f"contestable_amount_{r}" for r in JLR_RULES]
+
+    df_result = df_result.with_columns(
         [pl.col(c).fill_null(False) for c in flag_cols]
+        + [pl.col(c).fill_null(0.0) for c in amount_cols]
     )
 
     output.write_table(df_result)
