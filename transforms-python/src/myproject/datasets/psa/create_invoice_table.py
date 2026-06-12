@@ -23,10 +23,10 @@ def compute(
     psa_warranty_claim: LightweightInput,
 ):
     claims_df = psa_warranty_claim.polars()
-    claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
+    claims_df = claims_df.filter(pl.col("invoice_id").is_not_null())
 
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.PSA) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+        (pl.lit(Customer.PSA) + pl.lit("-") + pl.col("invoice_id").fill_null("")).alias("invoice_pk"),
     )
 
     link_df = claims_with_pk.select(
@@ -36,8 +36,9 @@ def compute(
     )
     output_link.write_table(link_df)
 
-    invoices = claims_with_pk.group_by("invoice_date", "project", "invoice_pk").agg(
-        pl.col("invoice_id").first().alias("invoice_id"),
+    invoices = claims_with_pk.group_by("invoice_id", "invoice_pk").agg(
+        pl.col("project").first().alias("project"),
+        pl.col("invoice_date").first().alias("invoice_date"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost").sum().alias("labor_cost"),
         pl.col("part_cost").sum().alias("part_cost"),
@@ -69,7 +70,7 @@ def compute(
         pl.col("part_cost_usd").alias(Invoice.part_cost_usd),
         pl.col("extra_cost_usd").alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd").alias(Invoice.total_cost_usd),
-        (pl.lit(Customer.PSA) + pl.lit(" Invoice ") + pl.col("project").fill_null("") + pl.lit(" ") + pl.col("invoice_date").cast(pl.Utf8)).alias(Invoice.title),
+        (pl.lit(Customer.PSA) + pl.lit(" · ") + pl.col("invoice_id").fill_null("")).alias(Invoice.title),
     )
 
     output_dataset.write_table(result)

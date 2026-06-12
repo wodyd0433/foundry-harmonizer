@@ -46,13 +46,13 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("accounting_date_parsed"),
         # Mileage
         pl.col("mileage").cast(pl.Float64, strict=False).round(0).cast(pl.Int64, strict=False).alias("mileage_parsed"),
-        # Costs: corrected 사용 (handling만 fallback), null → 0.0
-        pl.col("corrected_labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("labor_cost_f"),
-        pl.col("corrected_part_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("part_cost_f"),
-        pl.coalesce(pl.col("corrected_courtesy_cost"), pl.col("courtesy_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("courtesy_f"),
-        pl.col("corrected_other_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("other_f"),
-        pl.coalesce(pl.col("corrected_handling_cost"), pl.col("handling_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("handling_f"),
-        pl.col("corrected_total_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("total_cost_f"),
+        # Costs: original (딜러 원래 청구) 사용, null → 0.0
+        pl.col("labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("labor_cost_f"),
+        pl.col("part_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("part_cost_f"),
+        pl.col("courtesy_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("courtesy_f"),
+        pl.col("other_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("other_f"),
+        pl.col("handling_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("handling_f"),
+        pl.col("total_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("total_cost_f"),
         # TF: applicable_tf (String → Float64, default 1.0)
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
     )
