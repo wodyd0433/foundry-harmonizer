@@ -46,7 +46,12 @@ def compute(
     # ═══════════════════════════════════════════════════════════════════
     # 0. Period TF Rate: 마스터 테이블에서 확정/임시 TF율 읽기
     # ═══════════════════════════════════════════════════════════════════
-    period_tf_lookup = master_df.select(
+    # category1 (lowercase: general/action/specific) → titlecase (General/Action/Specific)
+    # Field 구분(General/Action/Specific)을 ClaimGuard 까지 전파하기 위함.
+    # 동일 period 에 여러 row 가 있을 수 있으나(merge_ford_invoices 가 정정 처리 후
+    # 동일 (period, project, category1) 조합당 1 row 만 유지), 안전을 위해 first 사용.
+    master_dedup = master_df.sort("period").unique(subset=["period"], keep="first")
+    period_tf_lookup = master_dedup.select(
         pl.col("period").alias("mail_received_date"),
         pl.col("temporary_tf_rate").alias("tf_rate_temporary"),
         # 확정된 경우만 confirmed rate 사용, 미확정이면 null
@@ -55,6 +60,8 @@ def compute(
         .otherwise(pl.lit(None).cast(pl.Float64))
         .alias("tf_rate_confirmed"),
         pl.col("is_confirmed").alias("is_tf_confirmed"),
+        # category1 을 TitleCase 로 변환하여 claim_category 로 사용 (Field General / Action / Specific)
+        pl.col("category1").str.to_titlecase().alias("claim_category_from_email"),
     ).with_columns(
         # 적용 TF율: 확정 있으면 확정, 없으면 임시
         pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]).alias("tf_rate_applied"),
@@ -277,7 +284,11 @@ def compute(
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
-        pl.lit("General").alias(WarrantyClaim.claim_category),
+        # category1 (이메일에서 추출)을 ClaimGuard 까지 전파.
+        # 이메일 매칭이 안되거나(C727 등) null 인 경우 기본값 "General".
+        pl.coalesce([pl.col("claim_category_from_email"), pl.lit("General")]).alias(
+            WarrantyClaim.claim_category
+        ),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),

@@ -24,6 +24,9 @@ def compute(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
         pl.col("project").first(),
+        # claim_category 를 ClaimGuard 까지 전파 (Field General / Action / Specific).
+        # 동일 repair event 내 claim 들은 동일 invoice 메일에서 유래하므로 first 사용.
+        pl.col("claim_category").first().alias("claim_category"),
         pl.col("repair_date").max().alias("repair_date"),
         pl.col("received_date").min().alias("received_date"),
         pl.col("mileage").min().alias("mileage"),
@@ -57,7 +60,7 @@ def compute(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
-        pl.lit("General").alias(RepairEvent.claim_category),
+        pl.col("claim_category").alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.col("received_date").alias(RepairEvent.received_date),
