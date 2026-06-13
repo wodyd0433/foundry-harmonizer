@@ -26,9 +26,9 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair eve
     enriched_claims=Input(
         "ri.foundry.main.dataset.61433e81-fab0-4b67-bb69-f58b8384ff11",
     ),
-    # Period TF Rate 마스터 테이블: 확정/임시 TF율 모두 관리
+    # Period TF Rate 마스터 테이블 (CONFIRMED, 통합): OCR/Action/Specific 자동 등록 포함
     period_tf_master=Input(
-        "ri.foundry.main.dataset.9eceabe7-ab64-45f3-944d-00a746ec8316"
+        "ri.foundry.main.dataset.4ff076c0-d515-4240-9dae-16a49766790d"
     ),
 )
 def compute(
