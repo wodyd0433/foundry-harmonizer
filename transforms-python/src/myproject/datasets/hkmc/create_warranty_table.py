@@ -178,6 +178,7 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
+        pl.lit(None).cast(pl.Boolean).alias(WarrantyClaim.fair_usage_flag),
     )
 
     output_dataset.write_table(result)
