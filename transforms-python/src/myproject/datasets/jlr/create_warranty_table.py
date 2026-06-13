@@ -54,13 +54,19 @@ def compute(
     # -----------------------------------------------------------
     qtr_extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS)
 
+    # qtr_enriched: fair_usage_flag 컬럼 없는 이전 빌드 대비 방어 처리
+    qtr_lazy = qtr_enriched.polars(lazy=True)
+    if "fair_usage_flag" not in qtr_lazy.columns:
+        qtr_lazy = qtr_lazy.with_columns(pl.lit(False).alias("fair_usage_flag"))
+
     qtr_df = (
-        qtr_enriched.polars(lazy=True)
+        qtr_lazy
         .with_columns(
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Total").cast(pl.Float64, strict=False),
             (pl.col("technical_factor") / 100.0).alias("_tf"),
+            pl.col("fair_usage_flag").cast(pl.Boolean).fill_null(False),
             *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS],
         )
         .with_columns(
@@ -92,6 +98,7 @@ def compute(
             pl.first("inv_invoice_id"),  # ClaimGuard Invoice ID 필터용
             pl.first("inv_country"),     # 인보이스 Country (ISO 3자리, e.g. GBR/FRA/ITA) → country 1순위
             pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
+            pl.col("fair_usage_flag").any().alias("fair_usage_flag"),  # 50/50 split 클레임 여부
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -168,6 +175,7 @@ def compute(
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
             pl.col("invoice_filename").alias(WarrantyClaim.invoice_filename),
+            pl.col("fair_usage_flag").alias(WarrantyClaim.fair_usage_flag),  # fair_usage_reduction_jlr 룰용
         )
     )
 
@@ -269,6 +277,7 @@ def compute(
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
             pl.col("path").alias(WarrantyClaim.invoice_filename),
+            pl.lit(False).alias(WarrantyClaim.fair_usage_flag),  # SM: 50/50 split 미해당
         )
     )
 
@@ -389,6 +398,7 @@ def compute(
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
             pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
             pl.col("invoice_filename").alias(WarrantyClaim.invoice_filename),
+            pl.lit(False).alias(WarrantyClaim.fair_usage_flag),  # Pack: 50/50 split 미해당
         )
     )
 
