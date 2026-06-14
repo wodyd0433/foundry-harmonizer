@@ -70,7 +70,7 @@ def _build_extra_items(
     _large_by_pn_2026 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS_2026)
     _large_by_pn_2025 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS)
 
-    claim_extra = df.group_by(claim_id_col).agg(
+    claim_extra = df.group_by([claim_id_col, "claim_category"]).agg(  # Phase 4: Mixed Claim 분리
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
@@ -179,7 +179,7 @@ def _build_pack_extra_items(
     """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
-    claim_extra = df.group_by(claim_id_col).agg(
+    claim_extra = df.group_by([claim_id_col, "claim_category"]).agg(  # Phase 4: Mixed Claim 분리
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),

@@ -53,7 +53,7 @@ def compute(
             pl.col("Labor_Hour").cast(pl.Float64, strict=False),
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리
         .agg(
             pl.first("VIN"),
             pl.first("vehicle_name"),
@@ -175,7 +175,7 @@ def compute(
             pl.col("Labor_Hour").cast(pl.Float64, strict=False),
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리
         .agg(
             pl.first("VIN"),
             pl.first("vehicle_name"),
