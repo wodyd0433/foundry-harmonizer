@@ -140,8 +140,10 @@ def _build_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),
                 ]
-            ).alias(ClaimExtraItem.claim_pk),
+            ).alias(ClaimExtraItem.claim_pk),  # Phase 4: category suffix
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
             extra_code_expr.alias(ClaimExtraItem.extra_code),
@@ -203,8 +205,10 @@ def _build_pack_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),
                 ]
-            ).alias(ClaimExtraItem.claim_pk),
+            ).alias(ClaimExtraItem.claim_pk),  # Phase 4: category suffix
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
             # Pack → 항상 '{col}_pack'

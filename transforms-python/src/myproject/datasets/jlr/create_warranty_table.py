@@ -74,7 +74,7 @@ def compute(
             (pl.col("Part_Cost") * pl.col("_tf")).alias("part_cost_tf"),
             (qtr_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리 (GM 방식)
         .agg(
             pl.first("VIN"),
             pl.first("repair_date"),
@@ -97,7 +97,7 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),  # ClaimGuard Invoice ID 필터용
             pl.first("inv_country"),     # 인보이스 Country (ISO 3자리, e.g. GBR/FRA/ITA) → country 1순위
-            pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
+            # claim_category는 group_by key → agg에서 제거 (Phase 4)
             pl.col("fair_usage_flag").any().alias("fair_usage_flag"),  # 50/50 split 클레임 여부
         )
         .with_columns(
@@ -129,9 +129,9 @@ def compute(
             .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
                 WarrantyClaim.claim_pk
-            ),
+            ),  # Phase 4: claim_pk에 category suffix (GM 방식, Mixed Claim 분리)
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -227,9 +227,9 @@ def compute(
             .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-"), pl.col("claim_category")]).alias(
                 WarrantyClaim.claim_pk
-            ),
+            ),  # Phase 4: claim_pk에 category suffix (Pack은 항상 General)
             pl.col("Wr_Label").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -300,7 +300,7 @@ def compute(
             (pl.col("Part_Cost") * pl.col("_tf")).alias("part_cost_tf"),
             (pack_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리 (GM 방식)
         .agg(
             pl.first("VIN"),
             pl.first("repair_date"),
@@ -323,7 +323,7 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),
             pl.first("inv_country"),
-            pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
+            # claim_category는 group_by key → agg에서 제거 (Phase 4)
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -352,9 +352,9 @@ def compute(
             .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
                 WarrantyClaim.claim_pk
-            ),
+            ),  # Phase 4: claim_pk에 category suffix (GM 방식)
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),

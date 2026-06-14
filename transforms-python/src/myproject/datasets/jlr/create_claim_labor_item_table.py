@@ -92,9 +92,9 @@ def compute(
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID")],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category")],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_pk),
+            ).alias(ClaimLaborItem.claim_pk),  # Phase 4: category suffix
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),
@@ -144,9 +144,9 @@ def compute(
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label")],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col("claim_category")],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_pk),
+            ).alias(ClaimLaborItem.claim_pk),  # Phase 4: category suffix (Pack=General)
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),
@@ -201,9 +201,9 @@ def compute(
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID")],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category")],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_pk),
+            ).alias(ClaimLaborItem.claim_pk),  # Phase 4: category suffix
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),
