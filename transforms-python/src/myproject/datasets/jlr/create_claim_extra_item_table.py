@@ -131,6 +131,8 @@ def _build_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),
                     pl.lit(f"-extra-{col_name}"),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),
@@ -196,6 +198,8 @@ def _build_pack_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),
                     pl.lit(f"-extra-{col_name}"),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),

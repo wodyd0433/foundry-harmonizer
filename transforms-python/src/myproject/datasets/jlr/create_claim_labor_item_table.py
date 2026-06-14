@@ -88,7 +88,7 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category"), pl.col(ClaimLaborItem.labor_code)],
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
@@ -140,7 +140,7 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col(ClaimLaborItem.labor_code)],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col("claim_category"), pl.col(ClaimLaborItem.labor_code)],
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
@@ -197,7 +197,7 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category"), pl.col(ClaimLaborItem.labor_code)],
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
