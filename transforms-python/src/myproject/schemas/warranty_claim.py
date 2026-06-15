@@ -46,7 +46,6 @@ class WarrantyClaim:
             "city": pl.Utf8,
             "state": pl.Utf8,
             "invoice_filename": pl.Utf8,
-            "fair_usage_flag": pl.Boolean,  # v2.10: 50/50 Split 클레임 여부 (fair_usage_reduction_jlr 룰용)
         }
     )
 
@@ -91,7 +90,6 @@ class WarrantyClaim:
         city,
         state,
         invoice_filename,
-        fair_usage_flag,
     ) = SCHEMA.names()
 
     @staticmethod
