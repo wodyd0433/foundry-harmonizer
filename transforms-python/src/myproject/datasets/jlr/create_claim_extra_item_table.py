@@ -181,7 +181,8 @@ def _build_pack_extra_items(
     """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
-    claim_extra = df.group_by(claim_id_col).agg(
+    # Phase 4 fix: Pack도 claim_category 포함하여 group_by (QTR과 동일)
+    claim_extra = df.group_by([claim_id_col, "claim_category"]).agg(
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
@@ -192,12 +193,15 @@ def _build_pack_extra_items(
     frames = []
     for col_name in extra_cols:
         frame = claim_extra.select(
+            # Phase 4 fix: claim_pk에 claim_category suffix 추가
             pl.concat_str(
                 [
                     pl.lit(Customer.JLR + "-"),
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),
                     pl.lit(f"-extra-{col_name}"),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),
@@ -207,6 +211,8 @@ def _build_pack_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),
                 ]
             ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
