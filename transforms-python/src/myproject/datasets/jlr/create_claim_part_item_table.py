@@ -48,9 +48,9 @@ def compute(
                  .then(pl.lit("-") + pl.col("_part_seq").cast(pl.Utf8))
                  .otherwise(pl.lit(""))]
             ).alias(ClaimPartItem.claim_part_item_pk),  # v1.1: 동일 부품 복수 행 PK 충돌 방지 (seq suffix)
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
                 ClaimPartItem.claim_pk
-            ),  # Phase 4: category suffix
+            ),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),
@@ -136,9 +136,9 @@ def compute(
                  .then(pl.lit("-") + pl.col("_part_seq").cast(pl.Utf8))
                  .otherwise(pl.lit(""))]
             ).alias(ClaimPartItem.claim_part_item_pk),  # v1.1: seq suffix for Pack (동일 부품 복수 행 PK 충돌 방지)
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
                 ClaimPartItem.claim_pk
-            ),  # Phase 4: category suffix
+            ),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),

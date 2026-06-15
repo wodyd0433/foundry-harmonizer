@@ -70,7 +70,7 @@ def _build_extra_items(
     _large_by_pn_2026 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS_2026)
     _large_by_pn_2025 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS)
 
-    claim_extra = df.group_by([claim_id_col, "claim_category"]).agg(  # Phase 4: Mixed Claim 분리
+    claim_extra = df.group_by(claim_id_col).agg(
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
@@ -131,8 +131,6 @@ def _build_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
-                    pl.lit("-"),
-                    pl.col("claim_category"),
                     pl.lit(f"-extra-{col_name}"),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),
@@ -142,10 +140,8 @@ def _build_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
-                    pl.lit("-"),
-                    pl.col("claim_category"),
                 ]
-            ).alias(ClaimExtraItem.claim_pk),  # Phase 4: category suffix
+            ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
             extra_code_expr.alias(ClaimExtraItem.extra_code),
@@ -181,7 +177,7 @@ def _build_pack_extra_items(
     """
     agg_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).sum().alias(c) for c in extra_cols]
 
-    claim_extra = df.group_by([claim_id_col, "claim_category"]).agg(  # Phase 4: Mixed Claim 분리
+    claim_extra = df.group_by(claim_id_col).agg(
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
@@ -198,8 +194,6 @@ def _build_pack_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
-                    pl.lit("-"),
-                    pl.col("claim_category"),
                     pl.lit(f"-extra-{col_name}"),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),
@@ -209,10 +203,8 @@ def _build_pack_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
-                    pl.lit("-"),
-                    pl.col("claim_category"),
                 ]
-            ).alias(ClaimExtraItem.claim_pk),  # Phase 4: category suffix
+            ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.JLR).alias(ClaimExtraItem.customer_id),
             # Pack → 항상 '{col}_pack'
