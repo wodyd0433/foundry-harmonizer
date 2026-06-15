@@ -1,4 +1,11 @@
-"""JLR Repair Event — Merge Quarterly + Sample Market repair events."""
+"""JLR Repair Event — Merge Quarterly + Sample Market repair events.
+
+v2 변경사항 (2026-06-15): claim_category 분리 (GM 구조와 동일)
+  - QTR/Pack: group_by(["Claim_ID", "claim_category"]) → category별 비용 분리
+  - repair_event_pk: JLR-VIN-DATE → JLR-VIN-DATE-{category}
+  - pl.lit("General") 하드코딩 제거 → 실제 claim_category 사용
+  - IQR 통계(outlier 룰)가 category별로 분리되어 H441 고액 수리가 General 통계 오염 방지
+"""
 
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
@@ -51,8 +58,13 @@ def compute(
     _EXTRA_COLS = ["Logistic", "Landing", "Handling", "Sundry", "Market_Specific_VAT", "Associate", "Mark_up"]
     _extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _EXTRA_COLS)
 
+    # v2: claim_category 추가 (quarterly_enriched에 이미 존재)
+    qtr_df = qtr_df.with_columns(
+        pl.col("claim_category").fill_null("General"),  # null safety
+    )
+
     qtr_claims = (
-        qtr_df.group_by("Claim_ID")
+        qtr_df.group_by(["Claim_ID", "claim_category"])  # v2: category별 분리
         .agg(
             pl.first("VIN"),
             pl.first("repair_date"),
@@ -81,6 +93,7 @@ def compute(
             pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
             pl.col("extra_cost_raw").alias("extra_cost"),
             pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+            pl.col("claim_category"),  # v2: 실제 category 유지
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
@@ -104,8 +117,11 @@ def compute(
     _pack_extra_sum = sum(pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _EXTRA_COLS_PACK)
 
     if not pack_df.is_empty():
+        pack_df = pack_df.with_columns(
+            pl.col("claim_category").fill_null("General"),
+        )
         pack_claims = (
-            pack_df.group_by("Claim_ID")
+            pack_df.group_by(["Claim_ID", "claim_category"])  # v2: category별 분리
             .agg(
                 pl.first("VIN"),
                 pl.first("repair_date"),
@@ -129,6 +145,7 @@ def compute(
                 pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
                 pl.col("extra_cost_raw").alias("extra_cost"),
                 pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+                pl.col("claim_category"),  # v2: Pack도 실제 category 유지
                 pl.lit(Customer.JLR).alias("customer_id"),
                 pl.lit(None).cast(pl.Date).alias("received_date"),
                 pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
@@ -158,6 +175,7 @@ def compute(
             pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
             _sm_extra.alias("extra_cost"),
             pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+            pl.lit("General").alias("claim_category"),  # SM은 항상 General
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
             # SM 미등록 VIN: vehicle_name=null → project=null → ClaimGuard X590 필터 누락
@@ -192,9 +210,10 @@ def compute(
     # -----------------------------------------------------------
     # 3. filter nulls, build PK, then aggregate
     # -----------------------------------------------------------
+    # v2: repair_event_pk에 claim_category 포함 → GM과 동일 구조
     all_claims = claims_base.filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null()).with_columns(
         pl.concat_str(
-            [pl.col("customer_id"), pl.col("vin"), pl.col("repair_date").cast(pl.Utf8)],
+            [pl.col("customer_id"), pl.col("vin"), pl.col("repair_date").cast(pl.Utf8), pl.col("claim_category")],
             separator="-",
         ).alias("repair_event_pk"),
     )
@@ -202,6 +221,7 @@ def compute(
     repair_events = all_claims.group_by("repair_event_pk").agg(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
+        pl.col("claim_category").first(),
         pl.col("repair_date").max(),
         pl.col("received_date").first(),
         pl.col("mileage").min(),
@@ -226,7 +246,7 @@ def compute(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
-        pl.lit("General").alias(RepairEvent.claim_category),
+        pl.col("claim_category").alias(RepairEvent.claim_category),  # v2: 하드코딩 제거
         pl.col("project").alias(RepairEvent.project),
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.col("received_date").alias(RepairEvent.received_date),

@@ -1,4 +1,10 @@
-"""JLR Warranty Claim — Merge Quarterly + Sample Market claim cost summary."""
+"""JLR Warranty Claim — Merge Quarterly + Sample Market claim cost summary.
+
+v2 변경사항 (2026-06-15): repair_event_pk에 claim_category 포함
+  - repair_event_pk: JLR-VIN-DATE → JLR-VIN-DATE-{category}
+  - GM과 동일한 구조로 Repair Event category 분리 가능
+  - QTR, SM, Pack 모두 적용
+"""
 
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
@@ -104,10 +110,11 @@ def compute(
                 pl.col("inv_country"),
                 pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", ""),
             ]).alias("country"),
+            # v2: repair_event_pk에 claim_category 포함 → JLR-VIN-DATE-General / JLR-VIN-DATE-Action
             pl.when(pl.col("repair_date").is_not_null())
             .then(
                 pl.concat_str(
-                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)]
+                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8), pl.lit("-"), pl.col("claim_category")]
                 )
             )
             .otherwise(None)
@@ -202,10 +209,11 @@ def compute(
                 pl.col("inv_invoice_id").str.slice(-6).str.to_date("%y%m%d", strict=False),
             ]).alias("invoice_date"),
             pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias("country"),
+            # v2: SM repair_event_pk에도 claim_category 포함
             pl.when(pl.col("repair_date").is_not_null())
             .then(
                 pl.concat_str(
-                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)]
+                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8), pl.lit("-"), pl.col("claim_category")]
                 )
             )
             .otherwise(None)
@@ -327,10 +335,11 @@ def compute(
                 pl.col("inv_country"),
                 pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", ""),
             ]).alias("country"),
+            # v2: Pack repair_event_pk에도 claim_category 포함
             pl.when(pl.col("repair_date").is_not_null())
             .then(
                 pl.concat_str(
-                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)]
+                    [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8), pl.lit("-"), pl.col("claim_category")]
                 )
             )
             .otherwise(None)
