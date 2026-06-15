@@ -286,14 +286,16 @@ def compute(
         )
         # Pack 우선 처리: QTR에서 Pack과 동일한 기본 클레임(VIN+ClaimID)의 extra 아이템 제거
         # Phase 4: claim_pk에 category suffix가 붙으므로 base_pk(category 제외)로 비교
+        # str.replace(r"-[^-]+$", "") → "JLR-VIN-ClaimID-category" → "JLR-VIN-ClaimID"
+        _base_pk_expr = pl.col(ClaimExtraItem.claim_pk).str.replace(r"-[^-]+$", "")
         pack_base_pks = (
             pack_result
-            .with_columns(pl.col(ClaimExtraItem.claim_pk).str.rsplit("-", n=1).list.first().alias("_base_pk"))
+            .with_columns(_base_pk_expr.alias("_base_pk"))
             ["_base_pk"].unique().to_list()
         )
         frames[0] = (
             frames[0]
-            .with_columns(pl.col(ClaimExtraItem.claim_pk).str.rsplit("-", n=1).list.first().alias("_base_pk"))
+            .with_columns(_base_pk_expr.alias("_base_pk"))
             .filter(~pl.col("_base_pk").is_in(pack_base_pks))
             .drop("_base_pk")
         )
