@@ -70,7 +70,7 @@ def _build_extra_items(
     _large_by_pn_2026 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS_2026)
     _large_by_pn_2025 = pl.col("Part_Code").is_in(_LARGE_PART_NUMBERS)
 
-    claim_extra = df.group_by(claim_id_col).agg(
+    claim_extra = df.group_by([claim_id_col, "claim_category"]).agg(  # Phase 4: Mixed Claim 분리
         pl.first("VIN"),
         pl.first(vehicle_name_col).alias("_vehicle_name"),
         pl.first("technical_factor"),
@@ -131,6 +131,8 @@ def _build_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),  # Phase 4: category 추가
                     pl.lit(f"-extra-{col_name}"),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),
@@ -140,6 +142,8 @@ def _build_extra_items(
                     pl.col("VIN"),
                     pl.lit("-"),
                     pl.col(claim_id_col),
+                    pl.lit("-"),
+                    pl.col("claim_category"),  # Phase 4: category suffix 추가
                 ]
             ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
@@ -280,12 +284,19 @@ def compute(
             "vehicle_name",
             _QTR_EXTRA_COLS,
         )
-        # Pack 우선 처리: QTR에서 Pack과 동일한 claim_pk(VIN+Claim_ID)의 extra 아이템 제거
-        # claim_extra_item_pk = JLR-{VIN}-{Claim_ID}-extra-{col} 형식이므로
-        # 동일 Claim_ID+VIN이 QTR과 Pack에 모두 있으면 PK 충돌 발생
-        # Warranty Claim/Claim Part Item과 동일하게 Pack 버전 우선 유지
-        pack_claim_pks = pack_result[ClaimExtraItem.claim_pk].unique().to_list()
-        frames[0] = frames[0].filter(~pl.col(ClaimExtraItem.claim_pk).is_in(pack_claim_pks))
+        # Pack 우선 처리: QTR에서 Pack과 동일한 기본 클레임(VIN+ClaimID)의 extra 아이템 제거
+        # Phase 4: claim_pk에 category suffix가 붙으므로 base_pk(category 제외)로 비교
+        pack_base_pks = (
+            pack_result
+            .with_columns(pl.col(ClaimExtraItem.claim_pk).str.rsplit("-", n=1).list.first().alias("_base_pk"))
+            ["_base_pk"].unique().to_list()
+        )
+        frames[0] = (
+            frames[0]
+            .with_columns(pl.col(ClaimExtraItem.claim_pk).str.rsplit("-", n=1).list.first().alias("_base_pk"))
+            .filter(~pl.col("_base_pk").is_in(pack_base_pks))
+            .drop("_base_pk")
+        )
         frames.append(pack_result)
 
     result = pl.concat(frames) if len(frames) > 1 else frames[0]

@@ -53,7 +53,7 @@ def compute(
             pl.col("Labor_Hour").cast(pl.Float64, strict=False),
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리
         .agg(
             pl.first("VIN"),
             pl.first("vehicle_name"),
@@ -88,13 +88,13 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category"), pl.col(ClaimLaborItem.labor_code)],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_labor_item_pk),
+            ).alias(ClaimLaborItem.claim_labor_item_pk),  # Phase 4: category 추가
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID")],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category")],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_pk),
+            ).alias(ClaimLaborItem.claim_pk),  # Phase 4: category suffix 추가
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),
@@ -175,7 +175,7 @@ def compute(
             pl.col("Labor_Hour").cast(pl.Float64, strict=False),
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리
         .agg(
             pl.first("VIN"),
             pl.first("vehicle_name"),
@@ -197,13 +197,13 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category"), pl.col(ClaimLaborItem.labor_code)],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_labor_item_pk),
+            ).alias(ClaimLaborItem.claim_labor_item_pk),  # Phase 4: Pack category 추가
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID")],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Claim_ID"), pl.col("claim_category")],
                 separator="-",
-            ).alias(ClaimLaborItem.claim_pk),
+            ).alias(ClaimLaborItem.claim_pk),  # Phase 4: Pack category suffix 추가
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.JLR).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),

@@ -43,14 +43,15 @@ def compute(
         .select(
             pl.concat_str(
                 [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"),
+                 pl.lit("-"), pl.col("claim_category"),  # Phase 4: category 추가
                  pl.lit("-"), pl.col("Part_Code"), pl.lit("-part"),
                  pl.when(pl.col("_part_seq") > 0)
                  .then(pl.lit("-") + pl.col("_part_seq").cast(pl.Utf8))
                  .otherwise(pl.lit(""))]
             ).alias(ClaimPartItem.claim_part_item_pk),  # v1.1: 동일 부품 복수 행 PK 충돌 방지 (seq suffix)
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
                 ClaimPartItem.claim_pk
-            ),
+            ),  # Phase 4: category suffix 추가
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),
@@ -85,11 +86,11 @@ def compute(
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-part")]
-            ).alias(ClaimPartItem.claim_part_item_pk),
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
+                [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-"), pl.col("claim_category"), pl.lit("-part")]
+            ).alias(ClaimPartItem.claim_part_item_pk),  # Phase 4: category 추가
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-"), pl.col("claim_category")]).alias(
                 ClaimPartItem.claim_pk
-            ),
+            ),  # Phase 4: SM category suffix 추가
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),
@@ -131,14 +132,15 @@ def compute(
         .select(
             pl.concat_str(
                 [pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"),
+                 pl.lit("-"), pl.col("claim_category"),  # Phase 4: category 추가
                  pl.lit("-"), pl.col("Part_Code"), pl.lit("-part"),
                  pl.when(pl.col("_part_seq") > 0)
                  .then(pl.lit("-") + pl.col("_part_seq").cast(pl.Utf8))
                  .otherwise(pl.lit(""))]
             ).alias(ClaimPartItem.claim_part_item_pk),  # v1.1: seq suffix for Pack (동일 부품 복수 행 PK 충돌 방지)
-            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+            pl.concat_str([pl.lit(Customer.JLR + "-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
                 ClaimPartItem.claim_pk
-            ),
+            ),  # Phase 4: Pack category suffix 추가
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.JLR).alias(ClaimPartItem.customer_id),
             pl.col("Part_Code").alias(ClaimPartItem.part_number),
@@ -165,10 +167,19 @@ def compute(
     pack_collected = pack_enriched.polars()
     if not pack_collected.is_empty():
         pack_df_collected = pack_df.collect()
-        # Pack 우선 처리: QTR에서 Pack과 동일한 claim_pk(VIN+Claim_ID)의 파트 아이템 제거
-        # Warranty Claim과 일관성 유지 (동일 클레임은 Pack 버전만 유지)
-        pack_claim_pks = pack_df_collected[ClaimPartItem.claim_pk].unique().to_list()
-        qtr_deduped = qtr_df.collect().filter(~pl.col(ClaimPartItem.claim_pk).is_in(pack_claim_pks))
+        # Pack 우선 처리: QTR에서 Pack과 동일한 기본 클레임(VIN+ClaimID) 아이템 제거
+        # Phase 4: claim_pk에 category suffix가 붙으므로 base_pk(category 제외)로 비교
+        pack_base_pks = (
+            pack_df_collected
+            .with_columns(pl.col(ClaimPartItem.claim_pk).str.rsplit("-", n=1).list.first().alias("_base_pk"))
+            ["_base_pk"].unique().to_list()
+        )
+        qtr_deduped = (
+            qtr_df.collect()
+            .with_columns(pl.col(ClaimPartItem.claim_pk).str.rsplit("-", n=1).list.first().alias("_base_pk"))
+            .filter(~pl.col("_base_pk").is_in(pack_base_pks))
+            .drop("_base_pk")
+        )
         frames = [qtr_deduped, pack_df_collected]
     else:
         frames = [qtr_df.collect()]

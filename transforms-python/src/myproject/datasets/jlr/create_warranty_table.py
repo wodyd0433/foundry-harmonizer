@@ -74,7 +74,7 @@ def compute(
             (pl.col("Part_Cost") * pl.col("_tf")).alias("part_cost_tf"),
             (qtr_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리
         .agg(
             pl.first("VIN"),
             pl.first("repair_date"),
@@ -97,7 +97,6 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),  # ClaimGuard Invoice ID 필터용
             pl.first("inv_country"),     # 인보이스 Country (ISO 3자리, e.g. GBR/FRA/ITA) → country 1순위
-            pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
             pl.col("fair_usage_flag").any().alias("fair_usage_flag"),  # 50/50 split 클레임 여부
         )
         .with_columns(
@@ -129,9 +128,9 @@ def compute(
             .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
                 WarrantyClaim.claim_pk
-            ),
+            ),  # Phase 4: claim_pk에 claim_category suffix 추가
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -227,9 +226,9 @@ def compute(
             .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label")]).alias(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Wr_Label"), pl.lit("-"), pl.col("claim_category")]).alias(
                 WarrantyClaim.claim_pk
-            ),
+            ),  # Phase 4: SM claim_pk에 claim_category suffix 추가
             pl.col("Wr_Label").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -300,7 +299,7 @@ def compute(
             (pl.col("Part_Cost") * pl.col("_tf")).alias("part_cost_tf"),
             (pack_extra_sum * pl.col("_tf")).alias("extra_cost_tf"),
         )
-        .group_by("Claim_ID")
+        .group_by(["Claim_ID", "claim_category"])  # Phase 4: Mixed Claim 분리
         .agg(
             pl.first("VIN"),
             pl.first("repair_date"),
@@ -323,7 +322,6 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),
             pl.first("inv_country"),
-            pl.first("claim_category"),  # H441 Phase 1: enriched에서 전달 (General/Action)
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -352,9 +350,9 @@ def compute(
             .alias("serial_number_list"),
         )
         .select(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
+            pl.concat_str([pl.lit("JLR-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID"), pl.lit("-"), pl.col("claim_category")]).alias(
                 WarrantyClaim.claim_pk
-            ),
+            ),  # Phase 4: Pack claim_pk에 claim_category suffix 추가
             pl.col("Claim_ID").alias(WarrantyClaim.claim_id),
             pl.col("VIN").alias(WarrantyClaim.vin),
             pl.lit(Customer.JLR).alias(WarrantyClaim.customer_id),
@@ -408,10 +406,11 @@ def compute(
     pack_collected = pack_enriched.polars()
     if not pack_collected.is_empty():
         pack_df_collected = pack_df.collect()
-        # Pack 우선 처리: QTR에서 Pack과 동일한 claim_pk(VIN+Claim_ID) 제거
-        # (2024 QTR 추가 후 PRMAPACK250101과 5건 claim_pk 충돌 방지)
-        pack_claim_pks = pack_df_collected[WarrantyClaim.claim_pk].to_list()
-        qtr_deduped = qtr_df.collect().filter(~pl.col(WarrantyClaim.claim_pk).is_in(pack_claim_pks))
+        # Pack 우선 처리: QTR에서 Pack과 동일한 Claim_ID 제거
+        # Phase 4: claim_pk에 category suffix가 붙으므로 claim_id 기준으로 비교
+        # (2024 QTR 추가 후 PRMAPACK250101과 5건 Claim_ID 충돌 방지)
+        pack_claim_ids = pack_df_collected[WarrantyClaim.claim_id].to_list()
+        qtr_deduped = qtr_df.collect().filter(~pl.col(WarrantyClaim.claim_id).is_in(pack_claim_ids))
         frames = [qtr_deduped, pack_df_collected]
     else:
         frames = [qtr_df.collect()]
