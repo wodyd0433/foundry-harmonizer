@@ -216,9 +216,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # Build combined description prefix: "global_labor_code_desc / vpps_desc"
     df = df.with_columns(
-        pl.when(pl.col("_glc_desc") != "")
-        .then(pl.col("_glc_desc") + pl.lit(" / ") + pl.col("_vpps_desc"))
-        .otherwise(pl.col("_vpps_desc"))
+        (pl.col("_glc_desc") + pl.lit(" / ") + pl.col("_vpps_desc"))
         .alias("_desc_prefix"),
     )
 
@@ -273,9 +271,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
         pl.col("_vin").alias(ClaimLaborItem.vin),
         pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),
-        pl.when(pl.col("_glc") != "")
-        .then(pl.col("_glc") + pl.lit(" / ") + pl.col("_vpps"))
-        .otherwise(pl.col("_vpps"))
+        (pl.col("_glc") + pl.lit(" / ") + pl.col("_vpps"))
         .alias(ClaimLaborItem.labor_code),
         pl.col("_labor_description").alias(ClaimLaborItem.labor_description),
         pl.col("_labor_hours").alias(ClaimLaborItem.labor_hours),
