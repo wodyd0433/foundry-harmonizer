@@ -117,6 +117,8 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General"))
         .alias("_claim_pk"),
         pl.col("vin").alias("_vin"),
+        pl.col("global_labor_code").fill_null(pl.lit("")).alias("_glc"),
+        pl.col("global_labor_code_desc").fill_null(pl.lit("")).alias("_glc_desc"),
         pl.col("labor_vpps").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
         pl.col("labor_vpps_desc").fill_null(pl.lit("")).alias("_vpps_desc"),
         _safe_float("technical_factor_pct").alias("_tf_pct"),
@@ -212,19 +214,11 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         (base_str + diag_str + suppl_str + other_str).str.strip_suffix(", ").alias("_parts"),
     )
 
+    # Build combined description: "global_labor_code_desc / vpps_desc"
     df = df.with_columns(
-        pl.when(pl.col("_rates_differ"))
-        .then(pl.col("_vpps_desc") + pl.lit(" (") + pl.col("_parts") + pl.lit(")"))
-        .when(pl.col("_rep_rate").is_not_null())
-        .then(
-            pl.col("_vpps_desc")
-            + pl.lit(" (")
-            + pl.col("_parts")
-            + pl.lit(" | rate:$")
-            + pl.col("_rep_rate").round(1).cast(pl.Utf8)
-            + pl.lit("/h)")
-        )
-        .otherwise(pl.col("_vpps_desc") + pl.lit(" (") + pl.col("_parts") + pl.lit(")"))
+        pl.when(pl.col("_glc_desc") != "")
+        .then(pl.col("_glc_desc") + pl.lit(" / ") + pl.col("_vpps_desc"))
+        .otherwise(pl.col("_vpps_desc"))
         .alias("_labor_description"),
     )
 
@@ -263,7 +257,10 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
         pl.col("_vin").alias(ClaimLaborItem.vin),
         pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),
-        pl.col("_vpps").alias(ClaimLaborItem.labor_code),
+        pl.when(pl.col("_glc") != "")
+        .then(pl.col("_glc") + pl.lit(" / ") + pl.col("_vpps"))
+        .otherwise(pl.col("_vpps"))
+        .alias(ClaimLaborItem.labor_code),
         pl.col("_labor_description").alias(ClaimLaborItem.labor_description),
         pl.col("_labor_hours").alias(ClaimLaborItem.labor_hours),
         pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost),
