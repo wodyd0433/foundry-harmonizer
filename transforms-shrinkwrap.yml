@@ -61,6 +61,20 @@ mappings:
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ DTC Code"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.00f54b34-ff2a-484c-8c82-779280f4fa30"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
+    \ Master Table"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.0d0beb66-afa0-4420-9ef4-1186bed98c2c"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
     \ Repair Event"
   modes:
   - "BUILD"
