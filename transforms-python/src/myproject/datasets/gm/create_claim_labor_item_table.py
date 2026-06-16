@@ -214,11 +214,27 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         (base_str + diag_str + suppl_str + other_str).str.strip_suffix(", ").alias("_parts"),
     )
 
-    # Build combined description: "global_labor_code_desc / vpps_desc"
+    # Build combined description prefix: "global_labor_code_desc / vpps_desc"
     df = df.with_columns(
         pl.when(pl.col("_glc_desc") != "")
         .then(pl.col("_glc_desc") + pl.lit(" / ") + pl.col("_vpps_desc"))
         .otherwise(pl.col("_vpps_desc"))
+        .alias("_desc_prefix"),
+    )
+
+    df = df.with_columns(
+        pl.when(pl.col("_rates_differ"))
+        .then(pl.col("_desc_prefix") + pl.lit(" (") + pl.col("_parts") + pl.lit(")"))
+        .when(pl.col("_rep_rate").is_not_null())
+        .then(
+            pl.col("_desc_prefix")
+            + pl.lit(" (")
+            + pl.col("_parts")
+            + pl.lit(" | rate:$")
+            + pl.col("_rep_rate").round(1).cast(pl.Utf8)
+            + pl.lit("/h)")
+        )
+        .otherwise(pl.col("_desc_prefix") + pl.lit(" (") + pl.col("_parts") + pl.lit(")"))
         .alias("_labor_description"),
     )
 
