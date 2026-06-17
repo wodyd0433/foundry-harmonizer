@@ -1,0 +1,355 @@
+from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
+import polars as pl
+from ...schemas.customer import Customer
+from ...schemas.warranty_claim import WarrantyClaim
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.98f41c8e-ae6c-4eb9-a666-141990f13501",
+        checks=WarrantyClaim.checks(),
+    ),
+    input_dataset=Input("ri.foundry.main.dataset.625a3e0e-f74b-4d35-b5c8-e6c969db0695"),
+    rsa_claim_labor_items=Input("ri.foundry.main.dataset.1675c5b0-b6d5-43b6-a740-52eba6651d84"),
+    rsa_claim_part_items=Input("ri.foundry.main.dataset.dcf3e58e-a03d-4e19-a96e-fdef7d8636aa"),
+    rsa_claim_extra_items=Input("ri.foundry.main.dataset.ceddf59a-ba03-425c-82d2-9a310ce00e8a"),
+    country_code_dataset=Input("ri.foundry.main.dataset.3e0db139-1e3c-4f18-83ce-aeb0fbfe4d46"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    input_dataset: LightweightInput,
+    rsa_claim_labor_items: LightweightInput,
+    rsa_claim_part_items: LightweightInput,
+    rsa_claim_extra_items: LightweightInput,
+    country_code_dataset: LightweightInput,
+):
+    # Read input data
+    input_df = input_dataset.polars()
+
+    # Read country code mapping
+    country_code_df = country_code_dataset.polars().select(pl.col("iso_alpha2"), pl.col("continent_common_code"))
+
+    # -----------------------------------------------------------
+    # 1. Create mileage lookup: get non-zero mileage per VIN + claim_id
+    #    If all are 0, result will be null
+    # -----------------------------------------------------------
+    mileage_lookup = (
+        input_df.with_columns(
+            [
+                # Alias VIN to vin for consistency
+                pl.col("VIN").alias("vin"),
+                # Convert Mileage to Int64 first
+                pl.col("Mileage").cast(pl.Int64, strict=False).alias("Mileage_int"),
+                # Create claim_id: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
+                pl.when(
+                    pl.col("Repair_order_Number_BIN").is_not_null()
+                    & (pl.col("Repair_order_Number_BIN").cast(pl.Utf8) != "-")
+                )
+                .then(pl.col("Repair_order_Number_BIN").cast(pl.Utf8))
+                .otherwise(pl.col("Repair_order_Number").cast(pl.Utf8))
+                .alias("claim_id"),
+            ]
+        )
+        .group_by(["vin", "claim_id"])
+        .agg(
+            # Get the maximum mileage value
+            pl.col("Mileage_int").max().alias("mileage_value")
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 2. Create base claim data from input dataset
+    #    One row per VIN + Repair_order_Number_BIN + Operation_identifier
+    # -----------------------------------------------------------
+    claims_base = (
+        input_df.with_columns(
+            [
+                # Parse repair_date from Repair_order_date_BIN (first 10 chars), fallback to Repair_order_date, then Expense_month
+                # Both date columns format: "2025-05-27 00:00:00" - extract first 10 chars (YYYY-MM-DD)
+                pl.coalesce(
+                    pl.when(
+                        pl.col("Repair_order_date_BIN").is_not_null()
+                        & (pl.col("Repair_order_date_BIN").cast(pl.Utf8) != "")
+                    ).then(
+                        pl.col("Repair_order_date_BIN")
+                        .cast(pl.Utf8)
+                        .str.slice(0, 10)
+                        .str.to_date("%Y-%m-%d", strict=False)
+                    ),
+                    pl.when(
+                        pl.col("Repair_order_date").is_not_null() & (pl.col("Repair_order_date").cast(pl.Utf8) != "")
+                    ).then(
+                        pl.col("Repair_order_date").cast(pl.Utf8).str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False)
+                    ),
+                    pl.col("Expense_month").cast(pl.Date, strict=False),
+                ).alias("repair_date_parsed"),
+                # Parse received_date from Delivery_date
+                pl.when(pl.col("Delivery_date").is_not_null())
+                .then(pl.col("Delivery_date").cast(pl.Utf8).str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False))
+                .otherwise(None)
+                .alias("received_date_parsed"),
+                # Create claim_id: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
+                pl.when(
+                    pl.col("Repair_order_Number_BIN").is_not_null()
+                    & (pl.col("Repair_order_Number_BIN").cast(pl.Utf8) != "-")
+                )
+                .then(pl.col("Repair_order_Number_BIN").cast(pl.Utf8))
+                .otherwise(pl.col("Repair_order_Number").cast(pl.Utf8))
+                .alias("claim_id"),
+            ]
+        )
+        .unique(subset=["VIN", "claim_id", "Operation_identifier"])
+        .select(
+            pl.col("VIN").alias("vin"),
+            pl.col("claim_id"),
+            pl.col("Repair_order_Number_BIN"),
+            pl.col("Operation_identifier"),
+            pl.col("repair_date_parsed").alias(WarrantyClaim.repair_date),
+            pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
+            pl.col("received_date_parsed").alias(WarrantyClaim.received_date),
+            pl.col("Repair_Country_BIN").alias("country_raw"),
+            pl.col("Expense_month"),
+            pl.col("List_ID_Modules_BMS"),
+            pl.col("BIN"),
+            pl.col("NITG_BIN_Label"),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 3. Join with mileage lookup and country code mapping
+    # -----------------------------------------------------------
+    claims_base = (
+        claims_base.join(mileage_lookup, on=["vin", "claim_id"], how="left")
+        .join(country_code_df, left_on="country_raw", right_on="iso_alpha2", how="left")
+        .with_columns(
+            pl.col("mileage_value").cast(pl.Int64).alias(WarrantyClaim.mileage),
+            pl.lit("mile").alias(WarrantyClaim.mileage_type),
+            pl.col("country_raw").alias(WarrantyClaim.country),
+            pl.col("continent_common_code").alias(WarrantyClaim.market),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 3b. Fill null/empty country and market values with valid values from same claim_id
+    # -----------------------------------------------------------
+    # Get valid country and market values per claim_id (non-null, non-empty, not "NaN")
+    valid_country_market = (
+        claims_base.filter(
+            pl.col(WarrantyClaim.country).is_not_null()
+            & (pl.col(WarrantyClaim.country) != "")
+            & (pl.col(WarrantyClaim.country).str.to_uppercase() != "NAN")
+            & pl.col(WarrantyClaim.market).is_not_null()
+            & (pl.col(WarrantyClaim.market) != "")
+            & (pl.col(WarrantyClaim.market).str.to_uppercase() != "NAN")
+        )
+        .group_by(["vin", "claim_id"])
+        .agg(
+            pl.col(WarrantyClaim.country).first().alias("valid_country"),
+            pl.col(WarrantyClaim.market).first().alias("valid_market"),
+        )
+    )
+
+    # Join valid values back and fill nulls
+    claims_base = (
+        claims_base.join(valid_country_market, on=["vin", "claim_id"], how="left")
+        .with_columns(
+            pl.when(
+                pl.col(WarrantyClaim.country).is_null()
+                | (pl.col(WarrantyClaim.country) == "")
+                | (pl.col(WarrantyClaim.country).str.to_uppercase() == "NAN")
+            )
+            .then(pl.col("valid_country"))
+            .otherwise(pl.col(WarrantyClaim.country))
+            .alias(WarrantyClaim.country),
+            pl.when(
+                pl.col(WarrantyClaim.market).is_null()
+                | (pl.col(WarrantyClaim.market) == "")
+                | (pl.col(WarrantyClaim.market).str.to_uppercase() == "NAN")
+            )
+            .then(pl.col("valid_market"))
+            .otherwise(pl.col(WarrantyClaim.market))
+            .alias(WarrantyClaim.market),
+        )
+        .drop(["valid_country", "valid_market"])
+    )
+
+    # -----------------------------------------------------------
+    # 4. Add remaining base columns
+    # -----------------------------------------------------------
+    result = claims_base.with_columns(
+        pl.col("Repair_order_Number_BIN").alias(WarrantyClaim.invoice_id),
+        pl.col("Expense_month").cast(pl.Date).alias(WarrantyClaim.invoice_date),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+    )
+
+    # -----------------------------------------------------------
+    # 5. Generate claim_pk and customer_id
+    #    claim_pk: RSA-VIN-Repair_order_Number_BIN-Operation_identifier (or Repair_order_Number if BIN is null/-)
+    # -----------------------------------------------------------
+    result = result.with_columns(
+        pl.lit(Customer.RSA).alias(WarrantyClaim.customer_id),
+        (
+            pl.lit(Customer.RSA)
+            + pl.lit("-")
+            + pl.col("vin")
+            + pl.lit("-")
+            + pl.col("claim_id")
+            + pl.lit("-")
+            + pl.col("Operation_identifier").cast(pl.Utf8)
+        ).alias(WarrantyClaim.claim_pk),
+    )
+
+    # -----------------------------------------------------------
+    # 6. Generate repair_event_pk using earliest repair_date per VIN + claim_id
+    #    For claims with same VIN and claim_id, use the minimum repair_date
+    # -----------------------------------------------------------
+    result = result.with_columns(
+        pl.col(WarrantyClaim.repair_date).min().over(["vin", "claim_id"]).alias("_min_repair_date")
+    )
+
+    result = result.with_columns(
+        pl.when(pl.col("_min_repair_date").is_not_null())
+        .then(
+            pl.lit(Customer.RSA) + pl.lit("-") + pl.col("vin") + pl.lit("-") + pl.col("_min_repair_date").cast(pl.Utf8)
+        )
+        .otherwise(None)
+        .alias(WarrantyClaim.repair_event_pk)
+    ).drop("_min_repair_date")
+
+    # -----------------------------------------------------------
+    # 7. Aggregate costs from labor, part, and extra items per claim
+    # -----------------------------------------------------------
+    labor_items_df = rsa_claim_labor_items.polars()
+    part_items_df = rsa_claim_part_items.polars()
+    extra_items_df = rsa_claim_extra_items.polars()
+
+    labor_costs = labor_items_df.group_by("claim_pk").agg(
+        pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),
+        pl.col("labor_cost_usd").sum().alias(WarrantyClaim.labor_cost_usd),
+        pl.col("labor_cost_tf").sum().alias(WarrantyClaim.labor_cost_tf),
+        pl.col("labor_cost_usd_tf").sum().alias(WarrantyClaim.labor_cost_usd_tf),
+    )
+
+    part_costs = part_items_df.group_by("claim_pk").agg(
+        pl.col("part_cost").sum().alias(WarrantyClaim.part_cost),
+        pl.col("part_cost_usd").sum().alias(WarrantyClaim.part_cost_usd),
+        pl.col("part_cost_tf").sum().alias(WarrantyClaim.part_cost_tf),
+        pl.col("part_cost_usd_tf").sum().alias(WarrantyClaim.part_cost_usd_tf),
+    )
+
+    extra_costs = extra_items_df.group_by("claim_pk").agg(
+        pl.col("extra_cost").sum().alias(WarrantyClaim.extra_cost),
+        pl.col("extra_cost_usd").sum().alias(WarrantyClaim.extra_cost_usd),
+        pl.col("extra_cost_tf").sum().alias(WarrantyClaim.extra_cost_tf),
+        pl.col("extra_cost_usd_tf").sum().alias(WarrantyClaim.extra_cost_usd_tf),
+    )
+
+    # Currency metadata and project: mode of currency_code, mean of exchange_rate_to_usd, mode of project
+    currency_and_project_by_claim = (
+        pl.concat(
+            [
+                labor_items_df.select("claim_pk", "currency_code", "exchange_rate_to_usd", "project"),
+                part_items_df.select("claim_pk", "currency_code", "exchange_rate_to_usd", "project"),
+                extra_items_df.select("claim_pk", "currency_code", "exchange_rate_to_usd", "project"),
+            ]
+        )
+        .filter(pl.col("currency_code").is_not_null())
+        .group_by("claim_pk")
+        .agg(
+            pl.col("currency_code").mode().first().alias(WarrantyClaim.currency_code),
+            pl.col("exchange_rate_to_usd").mean().alias(WarrantyClaim.exchange_rate_to_usd),
+            pl.col("project").mode().first().alias(WarrantyClaim.project),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 8. Join cost aggregations with claims
+    # -----------------------------------------------------------
+    result = (
+        result.join(labor_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(extra_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(currency_and_project_by_claim, on=WarrantyClaim.claim_pk, how="left")
+        .with_columns(
+            pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
+            pl.col(WarrantyClaim.part_cost).fill_null(0.0),
+            pl.col(WarrantyClaim.extra_cost).fill_null(0.0),
+            pl.col(WarrantyClaim.labor_cost_usd).fill_null(0.0),
+            pl.col(WarrantyClaim.part_cost_usd).fill_null(0.0),
+            pl.col(WarrantyClaim.extra_cost_usd).fill_null(0.0),
+            pl.col(WarrantyClaim.labor_cost_tf).fill_null(0.0),
+            pl.col(WarrantyClaim.part_cost_tf).fill_null(0.0),
+            pl.col(WarrantyClaim.extra_cost_tf).fill_null(0.0),
+            pl.col(WarrantyClaim.labor_cost_usd_tf).fill_null(0.0),
+            pl.col(WarrantyClaim.part_cost_usd_tf).fill_null(0.0),
+            pl.col(WarrantyClaim.extra_cost_usd_tf).fill_null(0.0),
+        )
+        .with_columns(
+            (
+                pl.col(WarrantyClaim.labor_cost) + pl.col(WarrantyClaim.part_cost) + pl.col(WarrantyClaim.extra_cost)
+            ).alias(WarrantyClaim.total_cost),
+            (
+                pl.col(WarrantyClaim.labor_cost_usd)
+                + pl.col(WarrantyClaim.part_cost_usd)
+                + pl.col(WarrantyClaim.extra_cost_usd)
+            ).alias(WarrantyClaim.total_cost_usd),
+            (
+                pl.col(WarrantyClaim.labor_cost_tf)
+                + pl.col(WarrantyClaim.part_cost_tf)
+                + pl.col(WarrantyClaim.extra_cost_tf)
+            ).alias(WarrantyClaim.total_cost_tf),
+            (
+                pl.col(WarrantyClaim.labor_cost_usd_tf)
+                + pl.col(WarrantyClaim.part_cost_usd_tf)
+                + pl.col(WarrantyClaim.extra_cost_usd_tf)
+            ).alias(WarrantyClaim.total_cost_usd_tf),
+        )
+    )
+
+    # -----------------------------------------------------------
+    # 9. Add serial_number, dtc, and voc columns
+    # -----------------------------------------------------------
+    # Pack projects: BT1, BT2, BT2LR
+    PACK_PROJECTS = ["BT1", "BT2", "BT2LR"]
+
+    result = result.with_columns(
+        # Determine serial_number based on project component type:
+        # - Pack projects (BT1, BT2, BT2LR): use BIN as single-element array
+        # - Module/Module+BMS projects: use List_ID_Modules_BMS (comma-separated)
+        # - Otherwise: null
+        # - NaN values should be treated as null
+        pl.when(
+            pl.col(WarrantyClaim.project).is_in(PACK_PROJECTS)
+            & pl.col("BIN").is_not_null()
+            & (pl.col("BIN").cast(pl.Utf8) != "")
+            & (pl.col("BIN").cast(pl.Utf8).str.to_uppercase() != "NAN")
+        )
+        .then(pl.concat_list([pl.col("BIN").cast(pl.Utf8).str.strip_chars()]))
+        .when(
+            pl.col(WarrantyClaim.project).is_not_null()
+            & ~pl.col(WarrantyClaim.project).is_in(PACK_PROJECTS)
+            & pl.col("List_ID_Modules_BMS").is_not_null()
+            & (pl.col("List_ID_Modules_BMS").cast(pl.Utf8) != "")
+            & (pl.col("List_ID_Modules_BMS").cast(pl.Utf8).str.to_uppercase() != "NAN")
+        )
+        .then(
+            pl.col("List_ID_Modules_BMS")
+            .cast(pl.Utf8)
+            .str.split(",")
+            .list.eval(pl.element().str.strip_chars())
+            .list.eval(pl.when(pl.element().str.to_uppercase() == "NAN").then(pl.lit(None)).otherwise(pl.element()))
+            .list.drop_nulls()
+        )
+        .otherwise(pl.lit(None))
+        .alias(WarrantyClaim.serial_number),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
+        pl.col("NITG_BIN_Label").cast(pl.Utf8).alias(WarrantyClaim.voc),
+    )
+
+    # -----------------------------------------------------------
+    # 10. Final select with schema ordering
+    # -----------------------------------------------------------
+    result = result.select(WarrantyClaim.SCHEMA.names())
+
+    output_dataset.write_table(result)
