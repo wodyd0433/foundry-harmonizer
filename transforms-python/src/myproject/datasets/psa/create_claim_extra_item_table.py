@@ -42,9 +42,9 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
 
     # ── 타입 변환 ────────────────────────────────────────────────────────────
     df = df.with_columns(
-        pl.coalesce(pl.col("corrected_courtesy_cost"), pl.col("courtesy_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("_courtesy"),
-        pl.coalesce(pl.col("corrected_handling_cost"), pl.col("handling_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("_handling"),
-        pl.coalesce(pl.col("corrected_other_cost"), pl.col("other_cost")).cast(pl.Float64, strict=False).fill_null(0.0).alias("_other"),
+        pl.col("courtesy_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_courtesy"),
+        pl.col("handling_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_handling"),
+        pl.col("other_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_other"),
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("_paid_date"),
     )

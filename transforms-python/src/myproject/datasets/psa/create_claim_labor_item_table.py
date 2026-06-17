@@ -41,8 +41,8 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
 
     # ── 타입 변환 ────────────────────────────────────────────────────────────
     df = df.with_columns(
-        pl.col("corrected_labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_labor_cost"),
-        pl.col("corrected_labor_time").cast(pl.Float64, strict=False).alias("_labor_hours"),
+        pl.col("labor_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_labor_cost"),
+        pl.col("labor_time").cast(pl.Float64, strict=False).alias("_labor_hours"),
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("_paid_date"),
     )

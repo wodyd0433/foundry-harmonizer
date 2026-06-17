@@ -40,7 +40,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
 
     # ── 타입 변환 ────────────────────────────────────────────────────────────
     df = df.with_columns(
-        pl.col("corrected_part_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_part_cost"),
+        pl.col("part_cost").cast(pl.Float64, strict=False).fill_null(0.0).alias("_part_cost"),
         pl.col("applicable_tf").cast(pl.Float64, strict=False).fill_null(1.0).alias("_tf"),
         pl.col("accounting_date").str.to_date("%Y-%m-%d", strict=False).alias("_paid_date"),
     )
