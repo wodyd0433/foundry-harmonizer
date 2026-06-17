@@ -18,9 +18,11 @@ def compute(
     claims_df = fca_warranty_claim.polars()
 
     # -----------------------------------------------------------
-    # 1. Group claims by repair_event_pk
+    # 1. Group claims by repair_event_pk AND claim_category
+    #    If a repair_event has both "General" and "Action" claims,
+    #    they become two separate rows with suffixed PKs.
     # -----------------------------------------------------------
-    repair_events = claims_df.group_by("repair_event_pk").agg(
+    repair_events = claims_df.group_by("repair_event_pk", "claim_category").agg(
         pl.col("vin").first(),
         pl.col("customer_id").first(),
         pl.col("project").first(),
@@ -50,6 +52,20 @@ def compute(
         pl.col("invoice_date").max().alias("latest_invoice_date"),
     )
 
+    # Determine which repair_event_pks have multiple categories
+    category_counts = repair_events.group_by("repair_event_pk").agg(
+        pl.col("claim_category").n_unique().alias("n_categories")
+    )
+    repair_events = repair_events.join(category_counts, on="repair_event_pk", how="left")
+
+    # If a repair_event_pk has both categories, append _action / _general suffix
+    repair_events = repair_events.with_columns(
+        pl.when(pl.col("n_categories") > 1)
+        .then(pl.col("repair_event_pk") + pl.lit("_") + pl.col("claim_category").str.to_lowercase())
+        .otherwise(pl.col("repair_event_pk"))
+        .alias("repair_event_pk"),
+    ).drop("n_categories")
+
     # -----------------------------------------------------------
     # 2. Final select
     # -----------------------------------------------------------
@@ -57,7 +73,7 @@ def compute(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.col("customer_id").alias(RepairEvent.customer_id),
-        pl.lit("General").alias(RepairEvent.claim_category),
+        pl.col("claim_category").alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
         (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.col("received_date").alias(RepairEvent.received_date),

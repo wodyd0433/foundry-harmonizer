@@ -256,12 +256,34 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
     )
 
+    # -----------------------------------------------------------
+    # 6b. Determine claim_category based on matched VSR dtc_codes
+    #     If any of the ACTION_DTC_CODES are found in the dtc_codes list, set "Action"; otherwise "General".
+    # -----------------------------------------------------------
+    ACTION_DTC_CODES = ["P1C5E", "P0BBE", "P0EDD"]
+
+    result = result.with_columns(
+        pl.when(
+            pl.col(WarrantyClaim.dtc).is_not_null()
+            & pl.col(WarrantyClaim.dtc)
+            .list.eval(
+                pl.element().str.starts_with("P1C5E")
+                | pl.element().str.starts_with("P0BBE")
+                | pl.element().str.starts_with("P0EDD")
+            )
+            .list.any()
+        )
+        .then(pl.lit("Action"))
+        .otherwise(pl.lit("General"))
+        .alias(WarrantyClaim.claim_category),
+    )
+
     result = result.select(
         pl.col(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
-        pl.lit("General").alias(WarrantyClaim.claim_category),
+        pl.col(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),
