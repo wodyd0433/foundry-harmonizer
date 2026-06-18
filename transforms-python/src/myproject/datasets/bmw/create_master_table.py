@@ -10,20 +10,10 @@ from ...schemas.customer import Customer
 from ...schemas.master_table import MasterTable
 
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.68d11286-3aad-406d-81ec-dd2480e3da4d",
-        checks=MasterTable.checks(),
-    ),
-    bmw_enriched=Input("ri.foundry.main.dataset.7a077fd4-08bb-47ac-8924-b0ee16085ea6"),
-)
-def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
-    # -----------------------------------------------------------
-    # 1. Group by Claim_ID; collect serial numbers as list
-    # -----------------------------------------------------------
-    df = (
-        bmw_enriched.polars(lazy=True)
-        .group_by("Claim_ID")
+def _build_master_table(lazy_df: pl.LazyFrame) -> pl.DataFrame:
+    """Shared transformation logic for BMW master table."""
+    return (
+        lazy_df.group_by("Claim_ID")
         .agg(
             pl.first("VIN"),
             pl.first("Series"),
@@ -85,4 +75,26 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
         .collect()
     )
 
-    output_dataset.write_table(df)
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.f993957d-e0ba-4800-bdbf-8340f4c37156",
+        checks=MasterTable.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
+)
+def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_master_table(bmw_enriched.polars(lazy=True))
+    output_dataset.write_table(result)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.7f979953-de22-4923-a54e-d0c27c8d72f3",
+        checks=MasterTable.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+)
+def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_master_table(bmw_enriched.polars(lazy=True))
+    output_dataset.write_table(result)

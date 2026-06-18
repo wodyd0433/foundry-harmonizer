@@ -14,21 +14,10 @@ from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
 
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.682eee75-e3c7-4c7c-92e4-c7d15b2f237c",
-        checks=ClaimPartItem.checks(),
-    ),
-    bmw_enriched=Input("ri.foundry.main.dataset.7a077fd4-08bb-47ac-8924-b0ee16085ea6"),
-)
-def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
-    # -----------------------------------------------------------
-    # Each enriched row is a spare-part line: select directly,
-    # filter to rows with a valid Part_Cost.
-    # -----------------------------------------------------------
-    result = (
-        bmw_enriched.polars(lazy=True)
-        .filter(pl.col("Part_Cost").is_not_null() & (pl.col("Part_Cost") > 0.0))
+def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
+    """Shared transformation logic for BMW claim part item."""
+    return (
+        df.filter(pl.col("Part_Cost").is_not_null() & (pl.col("Part_Cost") > 0.0))
         .select(
             pl.concat_str(
                 [
@@ -72,4 +61,26 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
         .collect()
     )
 
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.9570d43d-31e1-4079-9917-d2f227e77811",
+        checks=ClaimPartItem.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
+)
+def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_claim_part_item(bmw_enriched.polars(lazy=True))
+    output_dataset.write_table(result)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.814fbf1f-c2ad-41c6-88e5-bd2d5bf74acb",
+        checks=ClaimPartItem.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+)
+def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_claim_part_item(bmw_enriched.polars(lazy=True))
     output_dataset.write_table(result)

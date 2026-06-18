@@ -19,21 +19,10 @@ from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
 
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.ed3c1303-7a88-452b-b1fe-d8ec35696285",
-        checks=ClaimLaborItem.checks(),
-    ),
-    bmw_enriched=Input("ri.foundry.main.dataset.7a077fd4-08bb-47ac-8924-b0ee16085ea6"),
-)
-def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
-    # -----------------------------------------------------------
-    # Group by Claim_ID: one labor item per claim
-    # Filter claims with non-null, positive Labor_Cost
-    # -----------------------------------------------------------
-    result = (
-        bmw_enriched.polars(lazy=True)
-        .group_by("Claim_ID")
+def _build_claim_labor_item(df: pl.LazyFrame) -> pl.DataFrame:
+    """Shared transformation logic for BMW claim labor item."""
+    return (
+        df.group_by("Claim_ID")
         .agg(
             pl.first("VIN"),
             pl.first("Labor_Cost"),
@@ -79,4 +68,26 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
         .collect()
     )
 
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.a92b0ac3-0a92-4d32-9762-afd32a7f4032",
+        checks=ClaimLaborItem.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
+)
+def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_claim_labor_item(bmw_enriched.polars(lazy=True))
+    output_dataset.write_table(result)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.7b563a34-167f-4f2c-a283-ec955cbd19d7",
+        checks=ClaimLaborItem.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+)
+def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_claim_labor_item(bmw_enriched.polars(lazy=True))
     output_dataset.write_table(result)

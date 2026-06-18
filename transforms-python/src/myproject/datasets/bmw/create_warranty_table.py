@@ -17,23 +17,10 @@ from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
 
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5",
-        checks=WarrantyClaim.checks(),
-    ),
-    bmw_enriched=Input("ri.foundry.main.dataset.7a077fd4-08bb-47ac-8924-b0ee16085ea6"),
-)
-def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
-    # -----------------------------------------------------------
-    # 1. Group by Claim_ID (each row in enriched is a spare-part line)
-    #    Labor_Cost, Handling_Charge, Surcharge: claim-level → first()
-    #    Part_Cost (Replacement_costs): line-level → sum()
-    #    Serial_part_number: one per line → collect as list
-    # -----------------------------------------------------------
+def _build_warranty_claim(lazy_df: pl.LazyFrame) -> pl.DataFrame:
+    """Shared transformation logic for BMW warranty claim."""
     df = (
-        bmw_enriched.polars(lazy=True)
-        .group_by("Claim_ID")
+        lazy_df.group_by("Claim_ID")
         .agg(
             pl.first("VIN"),
             pl.first("Mileage"),
@@ -152,4 +139,28 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
 
     result = df.collect()
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
+    return result
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.4e06b41b-3688-4430-b6e3-8757cb3b473c",
+        checks=WarrantyClaim.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
+)
+def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_warranty_claim(bmw_enriched.polars(lazy=True))
+    output_dataset.write_table(result)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.eb3e81c7-1606-44b0-bff4-bd2a848e9032",
+        checks=WarrantyClaim.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+)
+def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_warranty_claim(bmw_enriched.polars(lazy=True))
     output_dataset.write_table(result)

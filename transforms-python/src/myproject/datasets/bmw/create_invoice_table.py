@@ -6,27 +6,18 @@ from ...schemas.invoice import Invoice, InvoiceClaimLink
 from ...schemas.customer import Customer
 
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.317acf2f-ce9b-4be7-a653-7db114afd98b",
-        checks=Invoice.checks(),
-    ),
-    output_link=Output(
-        "ri.foundry.main.dataset.41d84183-3cd4-453d-91d2-508cf5fac3b9",
-        checks=InvoiceClaimLink.checks(),
-    ),
-    bmw_warranty_claim=Input("ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5"),
-)
-def compute(
-    output_dataset: LightweightOutput,
-    output_link: LightweightOutput,
-    bmw_warranty_claim: LightweightInput,
-):
-    claims_df = bmw_warranty_claim.polars()
+def _build_invoice(claims_df: pl.DataFrame):
+    """Shared transformation logic for BMW invoice. Returns (invoice_df, link_df)."""
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
 
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.BMW) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+        (
+            pl.lit(Customer.BMW)
+            + pl.lit("-")
+            + pl.col("project").fill_null("")
+            + pl.lit("-")
+            + pl.col("invoice_date").cast(pl.Utf8)
+        ).alias("invoice_pk"),
     )
 
     link_df = claims_with_pk.select(
@@ -34,7 +25,6 @@ def compute(
         pl.col("claim_pk").alias(InvoiceClaimLink.claim_pk),
         pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
     )
-    output_link.write_table(link_df)
 
     invoices = claims_with_pk.group_by("invoice_date", "project", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),
@@ -51,7 +41,7 @@ def compute(
         pl.col("total_cost_usd").sum().alias("total_cost_usd"),
     )
 
-    result = invoices.select(
+    invoice_df = invoices.select(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.BMW).alias(Invoice.customer_id),
@@ -69,7 +59,55 @@ def compute(
         pl.col("part_cost_usd").alias(Invoice.part_cost_usd),
         pl.col("extra_cost_usd").alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd").alias(Invoice.total_cost_usd),
-        (pl.lit(Customer.BMW) + pl.lit(" Invoice ") + pl.col("project").fill_null("") + pl.lit(" ") + pl.col("invoice_date").cast(pl.Utf8)).alias(Invoice.title),
+        (
+            pl.lit(Customer.BMW)
+            + pl.lit(" Invoice ")
+            + pl.col("project").fill_null("")
+            + pl.lit(" ")
+            + pl.col("invoice_date").cast(pl.Utf8)
+        ).alias(Invoice.title),
     )
 
-    output_dataset.write_table(result)
+    return invoice_df, link_df
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.3df68414-b9f3-43d3-bbbf-144613467336",
+        checks=Invoice.checks(),
+    ),
+    output_link=Output(
+        "ri.foundry.main.dataset.4a25feb7-8939-4736-93a8-5721fe6599fb",
+        checks=InvoiceClaimLink.checks(),
+    ),
+    bmw_warranty_claim=Input("ri.foundry.main.dataset.4e06b41b-3688-4430-b6e3-8757cb3b473c"),
+)
+def compute_1(
+    output_dataset: LightweightOutput,
+    output_link: LightweightOutput,
+    bmw_warranty_claim: LightweightInput,
+):
+    invoice_df, link_df = _build_invoice(bmw_warranty_claim.polars())
+    output_link.write_table(link_df)
+    output_dataset.write_table(invoice_df)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.73a120d9-b0d6-428f-8729-4e3f4055ded8",
+        checks=Invoice.checks(),
+    ),
+    output_link=Output(
+        "ri.foundry.main.dataset.6be6b39d-5d5b-4b87-9d41-793e01ad0938",
+        checks=InvoiceClaimLink.checks(),
+    ),
+    bmw_warranty_claim=Input("ri.foundry.main.dataset.eb3e81c7-1606-44b0-bff4-bd2a848e9032"),
+)
+def compute_2(
+    output_dataset: LightweightOutput,
+    output_link: LightweightOutput,
+    bmw_warranty_claim: LightweightInput,
+):
+    invoice_df, link_df = _build_invoice(bmw_warranty_claim.polars())
+    output_link.write_table(link_df)
+    output_dataset.write_table(invoice_df)

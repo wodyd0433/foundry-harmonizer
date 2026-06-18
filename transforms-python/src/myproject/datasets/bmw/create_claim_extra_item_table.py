@@ -80,12 +80,27 @@ def _build_extra_items(
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.84b04b6c-29fe-4c1b-a313-736ffada1437",
+        "ri.foundry.main.dataset.6e7cc1c5-2c8e-4fcd-8a23-a4a427ffc021",
         checks=ClaimExtraItem.checks(),
     ),
-    bmw_enriched=Input("ri.foundry.main.dataset.7a077fd4-08bb-47ac-8924-b0ee16085ea6"),
+    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
 )
-def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_extra_items(
+        bmw_enriched.polars(lazy=True),
+        _BMW_EXTRA_COLS,
+    )
+    output_dataset.write_table(result)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.11d89b20-3448-427f-8f8a-46e87ebd7cec",
+        checks=ClaimExtraItem.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+)
+def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
     result = _build_extra_items(
         bmw_enriched.polars(lazy=True),
         _BMW_EXTRA_COLS,

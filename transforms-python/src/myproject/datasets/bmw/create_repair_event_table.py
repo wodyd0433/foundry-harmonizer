@@ -12,19 +12,13 @@ from ...schemas.repair_event import RepairEvent
 from ..shared import MILEAGE_TYPE_MAP
 
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.490eb375-3f89-41ae-9ece-21e32f6e8b85",
-        checks=RepairEvent.checks(),
-    ),
-    bmw_enriched=Input("ri.foundry.main.dataset.7a077fd4-08bb-47ac-8924-b0ee16085ea6"),
-)
-def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+def _build_repair_event(lazy_df: pl.LazyFrame) -> pl.DataFrame:
+    """Shared transformation logic for BMW repair event."""
     # -----------------------------------------------------------
     # 1. Normalise to claim-level first (group by Claim_ID)
     # -----------------------------------------------------------
     claim_df = (
-        bmw_enriched.polars(lazy=True)
+        lazy_df
         .group_by("Claim_ID")
         .agg(
             pl.first("VIN"),
@@ -130,4 +124,28 @@ def compute(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
     ).collect()
 
     result = result.with_columns(pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP))
+    return result
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.08581315-eb82-4328-8243-77cbd869af18",
+        checks=RepairEvent.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
+)
+def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_repair_event(bmw_enriched.polars(lazy=True))
+    output_dataset.write_table(result)
+
+
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.deaedd33-c40d-4a6f-b3e8-59cc6b178a6b",
+        checks=RepairEvent.checks(),
+    ),
+    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+)
+def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
+    result = _build_repair_event(bmw_enriched.polars(lazy=True))
     output_dataset.write_table(result)
