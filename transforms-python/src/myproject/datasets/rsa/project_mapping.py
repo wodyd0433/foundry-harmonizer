@@ -77,15 +77,36 @@ def determine_project(
     vehicle_plant: str | None,
     vehicle_body: str | None,
     defective_part_bin: str | None,
+    supplier_account: str | None = None,
 ) -> str:
-    """Determine project with the following priority:
+    """Determine project based on Supplier_account routing:
 
-    1. Vehicle_plant based matching (DOUAI+body, FLINS, VALLADOLID, NOVO, PALENCIA)
-    2. Vehicle_project based matching (X61/X62, X38, X09, X10+part)
-    3. If nothing matches → "Non LGES Project"
+    - Supplier_account 418236 → Vehicle_plant based matching only
+    - Supplier_account 427740 → Vehicle_project based matching only
+    - Otherwise → try both (plant first, then project)
+
+    If nothing matches → "Non LGES Project"
     """
 
-    # --- Priority 1: Vehicle_plant ---
+    sa = str(supplier_account).strip() if supplier_account else None
+
+    if sa == "418236":
+        # --- Only Vehicle_plant based matching ---
+        return _match_by_plant(vehicle_plant, vehicle_body)
+
+    if sa == "427740":
+        # --- Only Vehicle_project based matching ---
+        return _match_by_project(vehicle_project, defective_part_bin)
+
+    # --- Fallback: try both (project first, then plant) ---
+    result = _match_by_project(vehicle_project, defective_part_bin)
+    if result != "Non LGES Project":
+        return result
+    return _match_by_plant(vehicle_plant, vehicle_body)
+
+
+def _match_by_plant(vehicle_plant: str | None, vehicle_body: str | None) -> str:
+    """Match project by Vehicle_plant."""
     if vehicle_plant:
         plant_upper = vehicle_plant.upper()
 
@@ -103,7 +124,11 @@ def determine_project(
         elif "PALENCIA" in plant_upper:
             return "BT9"
 
-    # --- Priority 2: Vehicle_project ---
+    return "Non LGES Project"
+
+
+def _match_by_project(vehicle_project: str | None, defective_part_bin: str | None) -> str:
+    """Match project by Vehicle_project prefix."""
     if vehicle_project:
         vp_upper = vehicle_project.strip().upper()
         for prefix, proj in _VEHICLE_PROJECT_MAP.items():
@@ -118,7 +143,6 @@ def determine_project(
                 if proj:
                     return proj
 
-    # --- Nothing matched ---
     return "Non LGES Project"
 
 
