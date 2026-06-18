@@ -20,6 +20,7 @@ from ...schemas.invoice import InvoiceClaimLink
     hkmc_link=Input("ri.foundry.main.dataset.8a96e4c8-d691-472b-b201-86f7ebe53734"),
     psa_link=Input("ri.foundry.main.dataset.0d6dd84c-d53b-4168-843c-5c2557188698"),
     volvo_link=Input("ri.foundry.main.dataset.6cc2d933-aee3-4d3d-87a3-8a792e4f9fd6"),
+    rsa_link=Input("ri.foundry.main.dataset.2ae5e93d-7411-4798-ad56-6495b09912e7"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -33,6 +34,7 @@ def compute(
     hkmc_link: LightweightInput,
     psa_link: LightweightInput,
     volvo_link: LightweightInput,
+    rsa_link: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -46,6 +48,7 @@ def compute(
             hkmc_link.polars(),
             psa_link.polars(),
             volvo_link.polars(),
+            rsa_link.polars(),
         ],
         how="diagonal",
     )

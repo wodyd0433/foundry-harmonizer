@@ -2,81 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
-
-
-def generate_claim_pk(customer_id_col: str, vin_col: str, claim_col: str) -> pl.Expr:
-    """Generate claim PK from customer_id, VIN, and claim number columns."""
-    return pl.col(customer_id_col) + pl.lit("-") + pl.col(vin_col) + pl.lit("-") + pl.col(claim_col)
-
-
-def determine_project(vehicle_plant: str, vehicle_body: str) -> str:
-    """Determine project based on vehicle plant and body."""
-    if vehicle_plant is None:
-        return None
-
-    plant_upper = vehicle_plant.upper()
-
-    if "DOUAI" in plant_upper:
-        if vehicle_body and "BCB" in vehicle_body.upper():
-            return "EV2020(BCB)"
-        elif vehicle_body and "HCB" in vehicle_body.upper():
-            return "EV2020(HCB)"
-    elif "FLINS" in plant_upper:
-        return "B10XLR"
-    elif "VALLADOLID" in plant_upper:
-        return "BT9"
-    elif "NOVO" in plant_upper:
-        return "BT6"
-    elif "PALENCIA" in plant_upper:
-        return "BT9"
-
-    # Fallback: match by vehicle_body code
-    if vehicle_body:
-        body_upper = vehicle_body.upper()
-        vehicle_body_map = {
-            "LJL": "B10LR",
-            "HHN": "B10NR",
-            "B10": "BT4XLR",
-            "B07": "BT6",
-            "F62": "BT1",
-            "U62": "BT1",
-            "E62": "BT1",
-            "F61": "BT1",
-            "L38": "BT2",
-            "M09": "BT3",
-            "HJB": "B10LR",
-            "BJA": "B10LR",
-        }
-        for code, project in vehicle_body_map.items():
-            if code in body_upper:
-                return project
-
-    return None
-
-
-def determine_component(project: str) -> str:
-    """Determine component based on project."""
-    if project is None:
-        return None
-
-    component_map = {
-        "BT1": "Pack",
-        "BT2": "Pack",
-        "BT3": "Module+BMS",
-        "BT4LR": "Module+BMS",
-        "BT4NR": "Module+BMS",
-        "BT4XLR": "Module",
-        "BT2LR": "Pack",
-        "B10NR": "Module+BMS",
-        "B10LR": "Module+BMS",
-        "B10XLR": "Module",
-        "BT6": "Module",
-        "BT9": "Module",
-        "EV2020(BCB)": "Module",
-        "EV2020(HCB)": "Module",
-    }
-
-    return component_map.get(project)
+from .project_mapping import determine_project, determine_component
 
 
 @transform.using(
@@ -99,7 +25,7 @@ def compute(
             pl.col("Labour_cost_amount").cast(pl.Float64).alias("Labour_cost_amount"),
             (pl.col("Liability_Rate").cast(pl.Float64) / 100.0).alias("Liability_Rate"),
         )
-        .filter(pl.col("Labour_cost_amount") > 0)
+        .filter(pl.col("Labour_cost_amount").is_finite() & (pl.col("Labour_cost_amount") != 0))
     )
 
     # Read exchange rate data and prepare for asof join
@@ -115,19 +41,45 @@ def compute(
         .sort("_fx_date")  # Sort by date ascending (required for asof join)
     )
 
-    # Parse Expense_month as date (it's already in date format)
-    input_df = input_df.with_columns(pl.col("Expense_month").cast(pl.Date).alias("expense_date_parsed"))
+    # Parse Expense_month as date
+    # Most values are date strings (e.g. "2022-09-01"), but some are Excel serial
+    # numbers (e.g. "45170" = days since 1899-12-30).
+    # Strategy: try str.to_date first; for rows where that returns null, treat the
+    # value as an Excel serial number.
+    input_df = (
+        input_df.with_columns(
+            pl.col("Expense_month").str.to_date("%Y-%m-%d", strict=False).alias("_date_parsed"),
+            pl.col("Expense_month").cast(pl.Int64, strict=False).alias("_serial_parsed"),
+        )
+        .with_columns(
+            pl.coalesce(
+                pl.col("_date_parsed"),
+                pl.when(pl.col("_serial_parsed").is_not_null())
+                .then(pl.lit("1899-12-30").str.to_date("%Y-%m-%d") + pl.duration(days=pl.col("_serial_parsed")))
+                .otherwise(pl.lit(None, dtype=pl.Date)),
+            ).alias("expense_date_parsed"),
+        )
+        .drop("_date_parsed", "_serial_parsed")
+    )
 
     # Apply project and component logic
     input_df = input_df.with_columns(
-        pl.struct(["Vehicle_plant", "Vehicle_body"])
-        .map_elements(lambda x: determine_project(x["Vehicle_plant"], x["Vehicle_body"]), return_dtype=pl.Utf8)
+        pl.struct(["Vehicle_project", "Vehicle_plant", "Vehicle_body", "Defective_part_BIN"])
+        .map_elements(
+            lambda x: determine_project(
+                x["Vehicle_project"], x["Vehicle_plant"], x["Vehicle_body"], x["Defective_part_BIN"]
+            ),
+            return_dtype=pl.Utf8,
+        )
         .alias("project_calculated")
     )
 
     input_df = input_df.with_columns(
-        pl.col("project_calculated")
-        .map_elements(lambda x: determine_component(x), return_dtype=pl.Utf8)
+        pl.struct(["project_calculated", "Defective_part_BIN"])
+        .map_elements(
+            lambda x: determine_component(x["project_calculated"], x["Defective_part_BIN"]),
+            return_dtype=pl.Utf8,
+        )
         .alias("component_calculated")
     )
 
@@ -221,6 +173,8 @@ def compute(
         ),
         # project
         pl.col("project_calculated").alias(ClaimLaborItem.project),
+        # component
+        pl.col("component_calculated").alias(ClaimLaborItem.component),
     ).select(ClaimLaborItem.SCHEMA.names())
 
     output_dataset.write_table(result)

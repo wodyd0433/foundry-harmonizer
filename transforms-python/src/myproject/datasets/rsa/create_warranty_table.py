@@ -81,7 +81,11 @@ def compute(
                     ).then(
                         pl.col("Repair_order_date").cast(pl.Utf8).str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False)
                     ),
-                    pl.col("Expense_month").cast(pl.Date, strict=False),
+                    pl.coalesce(
+                        pl.col("Expense_month").str.to_date("%Y-%m-%d", strict=False),
+                        pl.lit("1899-12-30").str.to_date("%Y-%m-%d")
+                        + pl.duration(days=pl.col("Expense_month").cast(pl.Int64, strict=False)),
+                    ),
                 ).alias("repair_date_parsed"),
                 # Parse received_date from Delivery_date
                 pl.when(pl.col("Delivery_date").is_not_null())
@@ -104,14 +108,24 @@ def compute(
             pl.col("claim_id"),
             pl.col("Repair_order_Number_BIN"),
             pl.col("Operation_identifier"),
+            pl.col("Invoice_file_number"),
             pl.col("repair_date_parsed").alias(WarrantyClaim.repair_date),
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
             pl.col("received_date_parsed").alias(WarrantyClaim.received_date),
-            pl.col("Repair_Country_BIN").alias("country_raw"),
+            pl.when(
+                pl.col("Repair_Country_BIN").is_null()
+                | (pl.col("Repair_Country_BIN").cast(pl.Utf8).str.strip_chars() == "-")
+                | (pl.col("Repair_Country_BIN").cast(pl.Utf8).str.strip_chars() == "")
+                | (pl.col("Repair_Country_BIN").cast(pl.Utf8).str.to_uppercase() == "NAN")
+            )
+            .then(pl.col("Repair_Country"))
+            .otherwise(pl.col("Repair_Country_BIN"))
+            .alias("country_raw"),
             pl.col("Expense_month"),
             pl.col("List_ID_Modules_BMS"),
             pl.col("BIN"),
             pl.col("NITG_BIN_Label"),
+            pl.col("source_file"),
         )
     )
 
@@ -177,8 +191,12 @@ def compute(
     # 4. Add remaining base columns
     # -----------------------------------------------------------
     result = claims_base.with_columns(
-        pl.col("Repair_order_Number_BIN").alias(WarrantyClaim.invoice_id),
-        pl.col("Expense_month").cast(pl.Date).alias(WarrantyClaim.invoice_date),
+        pl.col("Invoice_file_number").alias(WarrantyClaim.invoice_id),
+        pl.coalesce(
+            pl.col("Expense_month").str.to_date("%Y-%m-%d", strict=False),
+            pl.lit("1899-12-30").str.to_date("%Y-%m-%d")
+            + pl.duration(days=pl.col("Expense_month").cast(pl.Int64, strict=False)),
+        ).alias(WarrantyClaim.invoice_date),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
@@ -308,6 +326,14 @@ def compute(
     )
 
     # -----------------------------------------------------------
+    # 8b. Add claim_category and invoice_filename columns
+    # -----------------------------------------------------------
+    result = result.with_columns(
+        pl.lit("General").alias(WarrantyClaim.claim_category),
+        pl.col("source_file").alias(WarrantyClaim.invoice_filename),
+    )
+
+    # -----------------------------------------------------------
     # 9. Add serial_number, dtc, and voc columns
     # -----------------------------------------------------------
     # Pack projects: BT1, BT2, BT2LR
@@ -348,7 +374,13 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 10. Final select with schema ordering
+    # 10. Filter out claims with zero total cost
+    #     (all item costs were 0 or no matching items found)
+    # -----------------------------------------------------------
+    result = result.filter(pl.col(WarrantyClaim.total_cost) != 0)
+
+    # -----------------------------------------------------------
+    # 11. Final select with schema ordering
     # -----------------------------------------------------------
     result = result.select(WarrantyClaim.SCHEMA.names())
 

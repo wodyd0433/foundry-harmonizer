@@ -15,6 +15,7 @@ from ...schemas.vehicle import Vehicle
     hkmc_dataset=Input("ri.foundry.main.dataset.caa36dcb-5905-4cfd-90a8-12d73c92ad3c"),
     psa_dataset=Input("ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"),
     volvo_dataset=Input("ri.foundry.main.dataset.d3b50947-7724-4963-b83e-c92d0abefaa1"),
+    rsa_dataset=Input("ri.foundry.main.dataset.aa9d34d4-a1e7-4ea1-939c-f72caf69921f"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -28,6 +29,7 @@ def compute(
     hkmc_dataset: LightweightInput,
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
+    rsa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -41,6 +43,7 @@ def compute(
             hkmc_dataset.polars(),
             psa_dataset.polars(),
             volvo_dataset.polars(),
+            rsa_dataset.polars(),
         ]
     )
     output_dataset.write_table(result)

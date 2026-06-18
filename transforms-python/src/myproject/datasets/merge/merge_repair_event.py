@@ -15,6 +15,7 @@ from ...schemas.repair_event import RepairEvent
     hkmc_dataset=Input("ri.foundry.main.dataset.e3867dcf-e2fc-4e16-9d05-820d4ef6ce47"),
     psa_dataset=Input("ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"),
     volvo_dataset=Input("ri.foundry.main.dataset.051a36d2-cfb4-4a3e-bc12-91a109054973"),
+    rsa_dataset=Input("ri.foundry.main.dataset.4adde5fb-1270-48a2-825d-71f6ef7198aa"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -28,6 +29,7 @@ def compute(
     hkmc_dataset: LightweightInput,
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
+    rsa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -41,6 +43,7 @@ def compute(
             hkmc_dataset.polars(),
             psa_dataset.polars(),
             volvo_dataset.polars(),
+            rsa_dataset.polars(),
         ],
         how="diagonal",
     )

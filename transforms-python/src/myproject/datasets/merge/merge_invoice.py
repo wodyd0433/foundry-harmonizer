@@ -20,6 +20,7 @@ from ...schemas.invoice import Invoice
     hkmc_dataset=Input("ri.foundry.main.dataset.608e0a92-0eb3-47f3-9807-ca6b06340d02"),
     psa_dataset=Input("ri.foundry.main.dataset.8a6310a5-8949-4c60-b888-16097e27fbd5"),
     volvo_dataset=Input("ri.foundry.main.dataset.39cf538a-e53d-4b0a-8d52-4886fd929f19"),
+    rsa_dataset=Input("ri.foundry.main.dataset.f8f7ddab-6bb8-4d96-9e35-7be5091e614f"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -33,6 +34,7 @@ def compute(
     hkmc_dataset: LightweightInput,
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
+    rsa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -46,6 +48,7 @@ def compute(
             hkmc_dataset.polars(),
             psa_dataset.polars(),
             volvo_dataset.polars(),
+            rsa_dataset.polars(),
         ],
         how="diagonal",
     )

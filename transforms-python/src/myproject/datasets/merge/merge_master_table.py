@@ -18,6 +18,7 @@ from ...schemas.master_table import MasterTable
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
         "/Datasets/Customers/PSA/Harmonized/PSA Master Table"
     ),
+    rsa_dataset=Input("ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -28,6 +29,7 @@ def compute(
     bmw_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
     psa_dataset: LightweightInput,
+    rsa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -38,6 +40,7 @@ def compute(
             bmw_dataset.polars(),
             volvo_dataset.polars(),
             psa_dataset.polars(),
+            rsa_dataset.polars(),
         ]
     ).cast(MasterTable.SCHEMA)
     output_dataset.write_table(result)

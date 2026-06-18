@@ -316,6 +316,12 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d"
+- alias: "ri.foundry.main.dataset.2ae5e93d-7411-4798-ad56-6495b09912e7"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.2ae5e93d-7411-4798-ad56-6495b09912e7"
 - alias: "ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"
   modes:
   - "READ"
@@ -355,6 +361,12 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.36d0a6c0-0aa0-468a-9216-1e294a00d34d"
+- alias: "ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3"
 - alias: "ri.foundry.main.dataset.398aff97-e44c-4437-a401-77f9cafb01e8"
   modes:
   - "READ"
@@ -482,6 +494,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.4adde5fb-1270-48a2-825d-71f6ef7198aa"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.4adde5fb-1270-48a2-825d-71f6ef7198aa"
 - alias: "ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"
@@ -942,6 +955,12 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"
+- alias: "ri.foundry.main.dataset.aa9d34d4-a1e7-4ea1-939c-f72caf69921f"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.aa9d34d4-a1e7-4ea1-939c-f72caf69921f"
 - alias: "ri.foundry.main.dataset.ade4249a-132f-4421-848c-1e8d264f6913"
   modes:
   - "READ"
@@ -1226,6 +1245,12 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"
+- alias: "ri.foundry.main.dataset.f8f7ddab-6bb8-4d96-9e35-7be5091e614f"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f8f7ddab-6bb8-4d96-9e35-7be5091e614f"
 - alias: "ri.foundry.main.dataset.f9322af6-d801-4b35-9ee4-a519f5d2fc6e"
   modes:
   - "READ"
