@@ -12,7 +12,7 @@ from ...schemas.master_table import MasterTable
     jlr_dataset=Input("ri.foundry.main.dataset.de73a14b-6359-4d5d-95b7-47252b3e262d"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.13af73e3-fbc2-4511-ae70-ad988d3fe824"),
     pag_dataset=Input("ri.foundry.main.dataset.fad7875b-958c-4228-9895-5a6b96c9d8cc"),
-    bmw_dataset=Input("ri.foundry.main.dataset.68d11286-3aad-406d-81ec-dd2480e3da4d"),
+    bmw_dataset=Input("ri.foundry.main.dataset.f993957d-e0ba-4800-bdbf-8340f4c37156"),
     volvo_dataset=Input("ri.foundry.main.dataset.71f3033c-e10c-476c-8d9b-72dd05b66aa2"),
     psa_dataset=Input(
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing"

@@ -15,7 +15,7 @@ from ...schemas.invoice import InvoiceClaimLink
     jlr_link=Input("ri.foundry.main.dataset.afb24dbd-1d66-4c00-9f67-3e6b2746feb5"),
     fca_gsw_link=Input("ri.foundry.main.dataset.f9af021d-7cc2-4923-8afa-63b97055cb50"),
     pag_link=Input("ri.foundry.main.dataset.5cc0b370-e4c2-42c9-a8dd-9fcf5741e162"),
-    bmw_link=Input("ri.foundry.main.dataset.41d84183-3cd4-453d-91d2-508cf5fac3b9"),
+    bmw_link=Input("ri.foundry.main.dataset.4a25feb7-8939-4736-93a8-5721fe6599fb"),
     gm_link=Input("ri.foundry.main.dataset.7e235351-7fbb-45f8-9d50-c609191b4369"),
     hkmc_link=Input("ri.foundry.main.dataset.8a96e4c8-d691-472b-b201-86f7ebe53734"),
     psa_link=Input("ri.foundry.main.dataset.0d6dd84c-d53b-4168-843c-5c2557188698"),

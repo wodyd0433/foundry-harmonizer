@@ -10,7 +10,7 @@ from ...schemas.repair_event import RepairEvent
     jlr_dataset=Input("ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"),
     pag_dataset=Input("ri.foundry.main.dataset.1ba08e29-6127-4af3-a798-b1285ff4f13c"),
-    bmw_dataset=Input("ri.foundry.main.dataset.490eb375-3f89-41ae-9ece-21e32f6e8b85"),
+    bmw_dataset=Input("ri.foundry.main.dataset.08581315-eb82-4328-8243-77cbd869af18"),
     gm_dataset=Input("ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb"),
     hkmc_dataset=Input("ri.foundry.main.dataset.e3867dcf-e2fc-4e16-9d05-820d4ef6ce47"),
     psa_dataset=Input("ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"),

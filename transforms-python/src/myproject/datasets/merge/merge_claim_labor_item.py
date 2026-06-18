@@ -12,7 +12,7 @@ from ...schemas.claim_labor_item import ClaimLaborItem
     jlr_dataset=Input("ri.foundry.main.dataset.008fdc8d-2863-4a08-9b29-9fa0ebf660b6"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"),
     pag_dataset=Input("ri.foundry.main.dataset.f05e2752-7c63-4715-9c05-1404b7633473"),
-    bmw_dataset=Input("ri.foundry.main.dataset.ed3c1303-7a88-452b-b1fe-d8ec35696285"),
+    bmw_dataset=Input("ri.foundry.main.dataset.a92b0ac3-0a92-4d32-9762-afd32a7f4032"),
     gm_dataset=Input("ri.foundry.main.dataset.1ed42ee2-8e5a-44b9-b14c-7c60f831f981"),
     hkmc_dataset=Input("ri.foundry.main.dataset.0bee6a53-46f8-4bfd-93f0-68c58f0cfdeb"),
     psa_dataset=Input("ri.foundry.main.dataset.5bdeda45-ec8f-424e-bae4-85f445627f29"),

@@ -12,7 +12,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     jlr_dataset=Input("ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"),
     pag_dataset=Input("ri.foundry.main.dataset.7292073b-61db-47c8-bdac-41c2e9af1ece"),
-    bmw_dataset=Input("ri.foundry.main.dataset.29a93272-5489-4503-979e-8aaa045849b5"),
+    bmw_dataset=Input("ri.foundry.main.dataset.4e06b41b-3688-4430-b6e3-8757cb3b473c"),
     gm_dataset=Input("ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"),
     hkmc_dataset=Input("ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9"),
     psa_dataset=Input("ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"),
