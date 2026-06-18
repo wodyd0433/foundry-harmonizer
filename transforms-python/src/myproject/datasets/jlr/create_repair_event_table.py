@@ -175,7 +175,10 @@ def compute(
             pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
             _sm_extra.alias("extra_cost"),
             pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
-            pl.lit("General").alias("claim_category"),  # SM은 항상 General
+            # v2 (2026-06-18): SM도 실제 claim_category 사용 (H441→Action, Non-H441→General)
+            # 이전: pl.lit("General") 하드코딩 → SM H441 Action의 repair_event_pk가
+            # JLR-VIN-DATE-General로 생성되어 Warranty Claim(Action)과 join 실패 → repair_event_pk=null
+            pl.col("claim_category").fill_null("General").alias("claim_category"),
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
             # SM 미등록 VIN: vehicle_name=null → project=null → ClaimGuard X590 필터 누락
