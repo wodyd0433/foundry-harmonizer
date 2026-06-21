@@ -165,7 +165,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         pl.col("deliveryOrderNo"),
         pl.col("partNo").alias("part_removed"),
         pl.col("partNoBuildin").unique().alias("part_installed"),
-        (pl.count() - (pl.col("material") == 0).sum()).cast(pl.Float64).alias("result_parts_cnt"),
+        (pl.count() - (pl.col("material") == 0).sum()).cast(pl.Int64).alias("result_parts_cnt"),
         pl.col("wage").sum().alias("wage_sum"), pl.col("material").sum().alias("material_sum"),
         pl.col("handling").sum().alias("handling_sum"), pl.col("landing").sum().alias("landing_sum"),
         pl.col("total").sum().alias("total_sum"),
@@ -191,8 +191,9 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         "wage_origin", "material_origin", "handling_origin", "landing_origin",
         "technical_factor",
     ]
-    combined = pl.concat([nr_agg.select(_UC), an_agg.select(_UC)]).with_columns(
+    combined = pl.concat([nr_agg.select(_UC), an_agg.select(_UC)], how="vertical_relaxed").with_columns(
         pl.lit("PAG").alias("customer_id"),
+        pl.col("result_parts_cnt").cast(pl.Int64),
     ).filter(pl.col("total_sum") != 0)
 
     # ── 4. Exchange Rate ──
@@ -269,7 +270,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
     comb_exp = combined.with_row_index("_idx").explode("part_installed")
     comb_exp = comb_exp.join(doc_job, left_on=["vin", "claimNo", "debit_note_number", "part_installed"],
                              right_on=["vin", "claimNo", "debit_note_number", "cor_part_partNo"], how="left")
-    _reagg = [pl.col("job_parts_cnt").sum()]
+    _reagg = [pl.col("job_parts_cnt").sum().cast(pl.Int64)]
     for c in combined.columns:
         if c == "_idx":
             continue
