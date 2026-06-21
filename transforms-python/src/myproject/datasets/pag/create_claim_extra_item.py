@@ -73,12 +73,17 @@ def compute(output, common, mob_j1, mob_12v):
         "entry_returnDate",
     ]
 
-    mob = pl.concat(
-        [
-            mob_j1.polars().select(_mob_cols),
-            mob_12v.polars().select(_mob_cols),
-        ],
-        how="vertical_relaxed",
+    _mob_j1_df = mob_j1.polars()
+    _mob_12v_df = mob_12v.polars()
+    _mob_frames = []
+    if _mob_j1_df.columns:
+        _mob_frames.append(_mob_j1_df.select(_mob_cols))
+    if _mob_12v_df.columns:
+        _mob_frames.append(_mob_12v_df.select(_mob_cols))
+    mob = (
+        pl.concat(_mob_frames, how="vertical_relaxed")
+        if _mob_frames
+        else pl.DataFrame(schema={c: pl.Utf8 for c in _mob_cols})
     )
 
     mob = mob.with_columns(
