@@ -184,7 +184,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_date("job_card_date", "occurrence_date"),
         _safe_date("repair_date", "repair_date_parsed") if "repair_date" in df.columns else pl.lit(None).cast(pl.Date).alias("repair_date_parsed"),
         _safe_date("proc_date", "received_date"),
-        _safe_date("bill_approval_date", "invoice_date"),
+        _safe_date("statement_date", "invoice_date"),
     )
 
     # serial_number — BOLT만 old_serial_number 컬럼 보유
