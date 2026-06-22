@@ -81,17 +81,11 @@ def compute(
         pl.lit(DEFAULT_MILEAGE_TYPE).alias(WarrantyClaim.mileage_type),
     )
 
-    # ----- 6. Assign repair_event_pk (same VIN + same ro_number + same repair_date = same event) -----
-    # Extract ro_number from claim_id (first segment before '-')
-    claims = claims.with_columns(
-        pl.col("claim_id").str.split("-").list.first().alias("_ro_number"),
-    )
+    # ----- 6. Assign repair_event_pk (same VIN + same repair_date = same event) -----
     claims = claims.with_columns(
         pl.concat_str([
             pl.lit(Customer.HKMC + "-"),
             pl.col("vin"),
-            pl.lit("-"),
-            pl.col("_ro_number"),
             pl.lit("-"),
             pl.col(WarrantyClaim.repair_date).cast(pl.Utf8),
         ]).alias(WarrantyClaim.repair_event_pk),
