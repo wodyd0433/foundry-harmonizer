@@ -246,11 +246,10 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            # SM: 별도 project X590_SM 사용 (part_cost_duplicate, extra_cost_duplicate 제외 구독)
-            pl.concat_str([
-                pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]),
-                pl.lit("_SM"),
-            ]).alias(WarrantyClaim.project),
+            # v4.0: SM도 X590으로 통합 (ClaimGuard 표시 통일)
+            # SM 전용 룰 제외(part_cost_duplicate, extra_cost_duplicate)는 각 룰 코드에서 처리
+            pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")])
+            .alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
