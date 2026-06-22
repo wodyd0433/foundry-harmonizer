@@ -3,14 +3,6 @@ import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
 
-# 기간(mail_received_date)별 고정 TF율
-# 2503: 68%, 2511: 68.64%
-PERIOD_TF_RATES = {
-    "2503": 0.68,
-    "2511": 0.6864,
-    "2603": 0.6626,
-}
-
 
 @transform.using(
     output_dataset=Output(
@@ -24,7 +16,9 @@ PERIOD_TF_RATES = {
     basic_info=Input(
         "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a",
     ),
-    # Enriched claims: used only to determine mail_received_date (period) per claim
+    # Enriched claims: source of truth for the effective TF rate.
+    #   `Calculated_TF_LG` is computed upstream from ford_48v_invoice_master
+    #   (confirmed_tf_rate preferred, temporary_tf_rate fallback) per invoice.
     enriched_claims=Input(
         "ri.foundry.main.dataset.61433e81-fab0-4b67-bb69-f58b8384ff11",
     ),
@@ -51,16 +45,19 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # Period lookup: VIN + Claim_Key → mail_received_date
-    # from the enriched claims dataset (Claim CS Manager Output_48V)
+    # Claim-level TF lookup from enriched claims (Claim CS Manager Output_48V).
+    # `Calculated_TF_LG` already incorporates the invoice-master derived rate
+    # (per period / per category / confirmed-vs-temporary) so the harmonizer
+    # does NOT need to hardcode any period table.
     # -----------------------------------------------------------
-    period_lookup = (
+    tf_lookup = (
         tf_df
         .select(
             pl.col("VIN"),
             pl.col("Claim_Key"),
-            pl.col("mail_received_date"),
             pl.col("dtc_category"),
+            pl.col("category1"),
+            pl.col("Calculated_TF_LG"),
         )
         .unique(subset=["VIN", "Claim_Key"])
     )
@@ -84,13 +81,13 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Join with project lookup and period lookup
+    # 3. Join with project lookup and TF lookup
     # -----------------------------------------------------------
     result = (
         parts_pivot
         .join(project_lookup, on=["VIN", "Claim_ID"], how="left")
         .join(
-            period_lookup,
+            tf_lookup,
             left_on=["VIN", "Claim_ID"],
             right_on=["VIN", "Claim_Key"],
             how="left",
@@ -104,27 +101,36 @@ def compute(
             pl.col("Part Cost").cast(pl.Float64, strict=False).alias(ClaimPartItem.part_cost),
             pl.col("Part QTY").cast(pl.Int64, strict=False).alias(ClaimPartItem.quantity),
             pl.col("_project"),
-            pl.col("mail_received_date"),
             pl.col("dtc_category"),
+            pl.col("category1"),
+            pl.col("Calculated_TF_LG"),
         )
     )
 
     # -----------------------------------------------------------
-    # 4. Apply TF rates by period + dtc_category
-    #    BECM  → period rate (2503: 68%, 2511: 68.64%)
-    #    PCM_ONLY → forced 0.0 (not eligible for TF negotiation)
-    #    NO_DTC   → forced 0.0 (no DTC scan data available)
+    # 4. Resolve effective TF rate per part.
+    #
+    #    Source of truth: `Calculated_TF_LG` from enriched claims
+    #    (= ford_48v_invoice_master.confirmed_tf_rate, falling back to
+    #    temporary_tf_rate, per invoice / period / category).
+    #
+    #    Business override (General-only):
+    #        DTC absence on a General claim means the claim is not eligible
+    #        for the negotiated TF rate, so TF is forced to 0 regardless of
+    #        what the master says.
+    #            dtc_category ∈ {NO_DTC, PCM_ONLY}  →  0.0
+    #
+    #    For Action / Specific claims, DTC absence is expected (recall /
+    #    campaign / specific fix), so the master rate (currently 0.75)
+    #    applies unconditionally.
     # -----------------------------------------------------------
-    _period_tf = pl.lit(None).cast(pl.Float64)
-    for period, rate in PERIOD_TF_RATES.items():
-        _period_tf = pl.when(pl.col("mail_received_date") == period).then(pl.lit(rate)).otherwise(_period_tf)
-
     result = result.with_columns(
-        pl.when(pl.col("dtc_category") == "BECM")
-        .then(_period_tf)
-        .when(pl.col("dtc_category").is_in(["PCM_ONLY", "NO_DTC"]))
+        pl.when(
+            (pl.col("category1") == "general")
+            & pl.col("dtc_category").is_in(["NO_DTC", "PCM_ONLY"])
+        )
         .then(pl.lit(0.0))
-        .otherwise(pl.lit(None).cast(pl.Float64))
+        .otherwise(pl.col("Calculated_TF_LG"))
         .alias("_tf"),
     )
 
@@ -146,7 +152,7 @@ def compute(
 
     # -----------------------------------------------------------
     # 6. Calculate TF-adjusted costs
-    #    technical_factor = fixed rate per period
+    #    technical_factor = effective TF rate (master-driven)
     #    part_cost_tf = part_cost * technical_factor
     # -----------------------------------------------------------
     result = result.with_columns(
