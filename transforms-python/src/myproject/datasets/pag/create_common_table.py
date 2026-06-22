@@ -325,6 +325,9 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
     # Join VA + FC on fapId, then carry vin/claimNo/dbn from VA
     va_fc = va.join(fc, on="fapId", how="inner")
 
+    # Deduplicate: keep only unique (dtc, dtc_description) pairs per claim
+    va_fc = va_fc.unique(subset=["vin", "claimNo", "debit_note_number", "value", "description"])
+
     # Extract module number from description (format: CMC_XX or CMCXX where XX is a number)
     # Count distinct modules per repair event, not total DTC codes
     # e.g. CMC_2_Selftest → "2", Diag_F_CMC20_Performance_SDD → "20"
