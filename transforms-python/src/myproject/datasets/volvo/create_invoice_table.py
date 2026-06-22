@@ -28,10 +28,10 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
         .agg(
             pl.first("document_number"),
             pl.first("currency"),
-            pl.col("labor_cost").sum(),
-            pl.col("material_cost").sum().alias("part_cost"),
-            (pl.col("markup_cost").fill_null(0.0) + pl.col("handling_cost").fill_null(0.0)).sum().alias("extra_cost"),
-            pl.col("total_cost").sum(),
+            (pl.col("labor_cost") * pl.col("tf")).sum().alias("labor_cost"),
+            (pl.col("material_cost") * pl.col("tf")).sum().alias("part_cost"),
+            ((pl.col("markup_cost").fill_null(0.0) + pl.col("handling_cost").fill_null(0.0)) * pl.col("tf")).sum().alias("extra_cost"),
+            (pl.col("total_cost") * pl.col("tf")).sum().alias("total_cost"),
             pl.len().cast(pl.Int64).alias("claim_count"),
         )
         .select(
