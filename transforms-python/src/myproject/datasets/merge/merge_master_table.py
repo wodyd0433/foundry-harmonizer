@@ -19,6 +19,12 @@ from ...schemas.master_table import MasterTable
         "/Datasets/Customers/PSA/Harmonized/PSA Master Table"
     ),
     rsa_dataset=Input("ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3"),
+    # Ford Master Table — covers both 48V and C727 projects (already
+    # unified via `ford_tft_unified` before Ford Warranty Claim is built).
+    ford_dataset=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
+        "/Datasets/Customers/Ford/48V/Harmonized/Ford Master Table"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -30,6 +36,7 @@ def compute(
     volvo_dataset: LightweightInput,
     psa_dataset: LightweightInput,
     rsa_dataset: LightweightInput,
+    ford_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -41,6 +48,7 @@ def compute(
             volvo_dataset.polars(),
             psa_dataset.polars(),
             rsa_dataset.polars(),
+            ford_dataset.polars(),
         ]
     ).cast(MasterTable.SCHEMA)
     output_dataset.write_table(result)
