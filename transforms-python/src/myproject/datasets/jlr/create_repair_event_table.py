@@ -178,7 +178,14 @@ def compute(
             pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("labor_cost"),
             pl.col("Part_Cost").cast(pl.Float64, strict=False).alias("part_cost"),
             _sm_extra.alias("extra_cost"),
-            pl.col("Total").cast(pl.Float64, strict=False).alias("total_cost"),
+            # total_cost: Total 컬럼이 null인 경우(SM H441 등) 개별 비용 컴포넌트 합산으로 폴백
+            # 이유: SM 인보이스 파일에 Total 컬럼이 없거나 null → RE.total_cost=0 → ClaimGuard Amount=£0
+            pl.coalesce([
+                pl.col("Total").cast(pl.Float64, strict=False),
+                pl.col("Labor_Cost").cast(pl.Float64, strict=False).fill_null(0.0)
+                + pl.col("Part_Cost").cast(pl.Float64, strict=False).fill_null(0.0)
+                + _sm_extra,
+            ]).alias("total_cost"),
             # v2 (2026-06-18): SM도 실제 claim_category 사용 (H441→Action, Non-H441→General)
             # 이전: pl.lit("General") 하드코딩 → SM H441 Action의 repair_event_pk가
             # JLR-VIN-DATE-General로 생성되어 Warranty Claim(Action)과 join 실패 → repair_event_pk=null
@@ -204,9 +211,13 @@ def compute(
                 "part_cost_tf"
             ),
             (_sm_extra * (pl.col("technical_factor") / 100.0)).alias("extra_cost_tf"),
-            (pl.col("Total").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
-                "total_cost_tf"
-            ),
+            # total_cost_tf: total_cost(컴포넌트 폴백 적용) × TF
+            (pl.coalesce([
+                pl.col("Total").cast(pl.Float64, strict=False),
+                pl.col("Labor_Cost").cast(pl.Float64, strict=False).fill_null(0.0)
+                + pl.col("Part_Cost").cast(pl.Float64, strict=False).fill_null(0.0)
+                + _sm_extra,
+            ]) * (pl.col("technical_factor") / 100.0)).alias("total_cost_tf"),
         )
         claims_base = pl.concat([qtr_claims, sm_claims])
 
