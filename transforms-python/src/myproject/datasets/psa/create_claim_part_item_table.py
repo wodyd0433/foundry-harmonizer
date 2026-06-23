@@ -79,7 +79,10 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.col(ClaimPartItem.claim_pk),
         pl.col("vin").alias(ClaimPartItem.vin),
         pl.lit(Customer.PSA).alias(ClaimPartItem.customer_id),
-        pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.part_number),
+        pl.when(pl.col("recall_type") == "corrosion")
+            .then(pl.lit("CORROSION"))
+            .otherwise(pl.lit(None).cast(pl.Utf8))
+            .alias(ClaimPartItem.part_number),
         pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.part_description),
         pl.lit(None).cast(pl.Int64).alias(ClaimPartItem.quantity),
         pl.col("_part_cost").alias(ClaimPartItem.part_cost),
