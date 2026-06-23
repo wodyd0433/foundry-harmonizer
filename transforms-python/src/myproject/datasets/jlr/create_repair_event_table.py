@@ -134,7 +134,11 @@ def compute(
                 pl.first("technical_factor"),
                 pl.first("vehicle_name"),
                 pl.first("invoice_date"),
-                (pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0) * (pl.col("technical_factor") / 100.0)).sum().alias("total_cost_tf"),
+                # Pack total_cost_tf: TF 미적용 (원금 그대로).
+                # 이유: ClaimGuard Amount에 원청구 금액(Total Agreed) 표시 목적.
+                # 50/50 클레임(TF=50%)에 TF를 적용하면 원금 대비 절반만 표시됨.
+                # contestable 계산은 compute_contestable_cost.py의 total_cost(RAW) cap 사용 → 영향 없음.
+                pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0).sum().alias("total_cost_tf"),
             )
             .select(
                 pl.col("VIN").alias("vin"),
