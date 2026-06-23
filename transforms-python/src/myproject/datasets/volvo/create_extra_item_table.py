@@ -3,7 +3,6 @@
 Each claim produces up to two extra item rows:
   1. handling: handling_cost
   2. markup: markup_cost
-Cost columns have already been multiplied by number_of_modules upstream.
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
 
@@ -12,6 +11,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_extra_item import ClaimExtraItem
+from ._union_ev_phev import union_ev_phev
 
 
 def _build_extra_row(df, cost_col: str, extra_code: str):
@@ -61,11 +61,14 @@ def _build_extra_row(df, cost_col: str, extra_code: str):
         checks=ClaimExtraItem.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
+    unified = union_ev_phev(volvo_ev, volvo_phev)
+
     # Group by vin+claim_number+period: sum costs
     df = (
-        volvo_ev.polars(lazy=True)
+        unified
         .group_by("vin", "claim_number", "period")
         .agg(
             pl.col("handling_cost").fill_null(0.0).sum(),

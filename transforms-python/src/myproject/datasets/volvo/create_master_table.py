@@ -1,6 +1,6 @@
 """Volvo Master Table — one row per claim, QMS-compatible format.
 
-Maps EV Warranty Claim Integrated data to the MasterTable schema.
+Maps EV + PHEV Warranty Claim Integrated data to the MasterTable schema.
 No aggregation needed as input is already at claim level.
 """
 
@@ -11,6 +11,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.master_table import MasterTable
 from ..shared import MILEAGE_TYPE_MAP
+from ._union_ev_phev import union_ev_phev
 
 
 @transform.using(
@@ -19,10 +20,13 @@ from ..shared import MILEAGE_TYPE_MAP
         checks=MasterTable.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
+    unified = union_ev_phev(volvo_ev, volvo_phev)
+
     result = (
-        volvo_ev.polars(lazy=True)
+        unified
         .with_columns(
             pl.col("dtc_llm")
             .map_elements(
@@ -30,6 +34,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
                 return_dtype=pl.List(pl.Utf8),
             )
             .alias("dtc_parsed"),
+            # serial_number is List[Utf8] — extract first element as String for master table
+            pl.col("serial_number").list.first().alias("serial_number_str"),
         )
         .select(
             pl.col("claim_number").alias(MasterTable.claim_id),
@@ -50,7 +56,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
             pl.col("invoiceDate").alias(MasterTable.invoice_date),
             pl.col("project").alias(MasterTable.project),
             pl.col("failing_part").alias(MasterTable.part_number),
-            pl.col("module_id").alias(MasterTable.serial_number),
+            pl.col("serial_number").alias(MasterTable.serial_number),
             pl.col("dtc_parsed").alias(MasterTable.dtc),
             pl.col("voc_summary").alias(MasterTable.voc),
             pl.col("customer_complaint").alias(MasterTable.comment),

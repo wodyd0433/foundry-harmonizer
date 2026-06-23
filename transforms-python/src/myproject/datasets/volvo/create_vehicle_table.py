@@ -1,6 +1,6 @@
 """Volvo Vehicle — one row per unique VIN.
 
-Derived from EV Warranty Claim Integrated by deduplicating on VIN.
+Derived from EV + PHEV Warranty Claim Integrated by deduplicating on VIN.
 Model year is derived from VIN 10th character encoding.
 """
 
@@ -8,6 +8,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 from ...schemas.vehicle import Vehicle
+from ._union_ev_phev import union_ev_phev
 
 
 # VIN 10th character → Model Year mapping
@@ -35,10 +36,13 @@ def vin_to_model_year(vin: str) -> str:
         checks=Vehicle.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
+    unified = union_ev_phev(volvo_ev, volvo_phev)
+
     result = (
-        volvo_ev.polars(lazy=True)
+        unified
         .filter(pl.col("vin").is_not_null())
         .group_by("vin")
         .agg(

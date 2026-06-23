@@ -9,6 +9,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
+from ._union_ev_phev import union_ev_phev
 
 
 @transform.using(
@@ -17,13 +18,16 @@ from ...schemas.claim_labor_item import ClaimLaborItem
         checks=ClaimLaborItem.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     exchange_rate = pl.lit(1.0)
+
+    unified = union_ev_phev(volvo_ev, volvo_phev)
 
     # Group by vin+claim_number+period: sum costs
     df = (
-        volvo_ev.polars(lazy=True)
+        unified
         .filter(pl.col("labor_cost").is_not_null() & (pl.col("labor_cost") > 0.0))
         .group_by("vin", "claim_number", "period")
         .agg(

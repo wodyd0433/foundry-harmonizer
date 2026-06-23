@@ -1,8 +1,7 @@
 """Volvo Claim Part Item — one row per claim with part (module) cost.
 
-Volvo EV input is already at claim level (one row per claim).
-Each claim has a single failing part (battery module).
-Cost columns have already been multiplied by number_of_modules upstream.
+EV + PHEV input: each claim has a single failing part (battery module).
+Group by vin+claim_number+period to sum material costs.
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
 
@@ -11,6 +10,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
+from ._union_ev_phev import union_ev_phev
 
 
 @transform.using(
@@ -19,19 +19,22 @@ from ...schemas.claim_part_item import ClaimPartItem
         checks=ClaimPartItem.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     exchange_rate = pl.lit(1.0)
 
-    # Group by vin+claim_number+period: sum costs, flatten module arrays
+    unified = union_ev_phev(volvo_ev, volvo_phev)
+
+    # Group by vin+claim_number+period: sum costs, aggregate quantity
     df = (
-        volvo_ev.polars(lazy=True)
+        unified
         .filter(pl.col("failing_part").is_not_null() & pl.col("material_cost").is_not_null() & (pl.col("material_cost") > 0.0))
         .group_by("vin", "claim_number", "period")
         .agg(
             pl.first("failing_part"),
             pl.first("failing_part_desc"),
-            pl.col("number_of_modules").sum(),
+            pl.col("quantity").sum(),
             pl.col("material_cost").sum(),
             pl.first("currency"),
             pl.first("tf"),
@@ -65,7 +68,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
             pl.lit(Customer.VOLVO).alias(ClaimPartItem.customer_id),
             pl.col("failing_part").alias(ClaimPartItem.part_number),
             pl.col("failing_part_desc").alias(ClaimPartItem.part_description),
-            pl.col("number_of_modules").cast(pl.Int64).alias(ClaimPartItem.quantity),
+            pl.col("quantity").cast(pl.Int64).alias(ClaimPartItem.quantity),
             pl.col("material_cost").alias(ClaimPartItem.part_cost),
             pl.col("currency").alias(ClaimPartItem.currency_code),
             exchange_rate.alias(ClaimPartItem.exchange_rate_to_usd),

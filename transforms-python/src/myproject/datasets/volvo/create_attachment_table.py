@@ -1,8 +1,10 @@
-"""Volvo Claim Attachment — two attachment rows per claim (invoice + aeki source files).
+"""Volvo Claim Attachment — two attachment rows per claim (invoice + source files).
 
 Each claim can have up to two attached files:
   1. Invoice file (media_item_rid_invoice, source="invoice")
-  2. AEKI raw data file (media_item_rid_aeki, source="aeki")
+  2. Source data file (media_item_rid_source, source="source")
+     - EV: AEKI raw data file
+     - PHEV: Spec document file
 
 Both attachments link to the same claim_pk and repair_event_pk.
 """
@@ -12,6 +14,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_attachment import ClaimAttachment
+from ._union_ev_phev import union_ev_phev
 
 
 @transform.using(
@@ -20,15 +23,16 @@ from ...schemas.claim_attachment import ClaimAttachment
         checks=ClaimAttachment.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
-    df = volvo_ev.polars(lazy=True)
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
+    unified = union_ev_phev(volvo_ev, volvo_phev)
 
     # Build linked_pks: [claim_pk, repair_event_pk]
     claim_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("claim_number"), pl.lit("-"), pl.col("period")])
     repair_event_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)])
 
-    base = df.with_columns(
+    base = unified.with_columns(
         pl.concat_list([claim_pk_expr, repair_event_pk_expr]).alias("_linked_pks"),
     )
 
@@ -45,20 +49,20 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
         )
     )
 
-    # Attachment 2: AEKI
-    aeki_att = (
-        base.filter(pl.col("media_item_rid_aeki").is_not_null())
+    # Attachment 2: Source (AEKI for EV, Spec for PHEV)
+    source_att = (
+        base.filter(pl.col("media_item_rid_source").is_not_null())
         .select(
-            pl.col("media_item_rid_aeki").alias(ClaimAttachment.claim_attachment_pk),
-            pl.col("filename_aeki").alias(ClaimAttachment.filename),
-            pl.col("media_item_rid_aeki").alias(ClaimAttachment.media_reference),
-            pl.col("media_item_rid_aeki").alias(ClaimAttachment.media_item_rid),
-            pl.lit("aeki").alias(ClaimAttachment.source),
+            pl.col("media_item_rid_source").alias(ClaimAttachment.claim_attachment_pk),
+            pl.col("filename_source").alias(ClaimAttachment.filename),
+            pl.col("media_item_rid_source").alias(ClaimAttachment.media_reference),
+            pl.col("media_item_rid_source").alias(ClaimAttachment.media_item_rid),
+            pl.lit("source").alias(ClaimAttachment.source),
             pl.col("_linked_pks").alias(ClaimAttachment.linked_pks),
         )
     )
 
     # Union both attachment types and deduplicate by PK
-    result = pl.concat([invoice_att, aeki_att]).unique(subset=[ClaimAttachment.claim_attachment_pk]).collect()
+    result = pl.concat([invoice_att, source_att]).unique(subset=[ClaimAttachment.claim_attachment_pk]).collect()
 
     output_dataset.write_table(result)

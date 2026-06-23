@@ -1,4 +1,4 @@
-"""Volvo Repair Event — aggregated from EV Warranty Claim Integrated (one event per VIN + repair_date).
+"""Volvo Repair Event — aggregated from EV + PHEV Warranty Claim Integrated (one event per VIN + repair_date).
 
 Repair events are derived by grouping warranty claim lines by (VIN, repair_date).
 Cost columns are summed across claims sharing the same repair event.
@@ -11,6 +11,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 from ..shared import MILEAGE_TYPE_MAP
+from ._union_ev_phev import union_ev_phev
 
 
 @transform.using(
@@ -19,16 +20,19 @@ from ..shared import MILEAGE_TYPE_MAP
         checks=RepairEvent.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
+    unified = union_ev_phev(volvo_ev, volvo_phev)
+
     df = (
-        volvo_ev.polars(lazy=True)
+        unified
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(
             pl.col("labor_cost").fill_null(0.0),
             pl.col("material_cost").fill_null(0.0).alias("part_cost"),
             (pl.col("markup_cost").fill_null(0.0) + pl.col("handling_cost").fill_null(0.0)).alias("extra_cost"),
-            pl.col("total_cost_aeki").fill_null(0.0).alias("_total_cost"),
+            pl.col("total_cost_source").fill_null(0.0).alias("_total_cost"),
             pl.col("tf").fill_null(1.0).alias("technical_factor"),
         )
     )

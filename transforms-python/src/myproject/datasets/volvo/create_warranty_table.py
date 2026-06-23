@@ -1,10 +1,10 @@
-"""Volvo Warranty Claim — from EV Warranty Claim Integrated.
+"""Volvo Warranty Claim — from EV + PHEV Warranty Claim Integrated.
 
 Multiple rows per claim represent different modules replaced.
 Group by (vin, claim_number, period) to aggregate:
-  - module_id, location_in_bat: flatten into single list
+  - serial_number: flatten into single list
   - cost columns: sum
-  - number_of_modules: sum
+  - quantity: sum
   - other columns: first()
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
@@ -16,6 +16,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
+from ._union_ev_phev import union_ev_phev
 
 
 @transform.using(
@@ -24,13 +25,16 @@ from ..shared import MILEAGE_TYPE_MAP
         checks=WarrantyClaim.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
-def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
+def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     exchange_rate = pl.lit(1.0)
+
+    unified = union_ev_phev(volvo_ev, volvo_phev)
 
     # 1. Group by vin + claim_number + period (each row = 1 module)
     df = (
-        volvo_ev.polars(lazy=True)
+        unified
         .group_by("vin", "claim_number", "period")
         .agg(
             pl.first("repair_date"),
@@ -51,8 +55,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput):
             pl.col("material_cost").sum().alias("part_cost"),
             (pl.col("markup_cost").fill_null(0.0) + pl.col("handling_cost").fill_null(0.0)).sum().alias("extra_cost"),
             pl.col("total_cost").sum(),
-            # Flatten arrays (append all module_ids into one list)
-            pl.col("module_id").flatten().alias("serial_number_agg"),
+            # Flatten arrays (append all serial_numbers into one list)
+            pl.col("serial_number").flatten().alias("serial_number_agg"),
         )
     )
 
