@@ -17,6 +17,10 @@ from ...schemas.claim_extra_item import ClaimExtraItem
     psa_dataset=Input("ri.foundry.main.dataset.1d43854e-8723-4b9c-aa54-9ece12b5ff96"),
     volvo_dataset=Input("ri.foundry.main.dataset.39d6e458-b070-4c9e-8ad9-c79bdcf640d3"),
     rsa_dataset=Input("ri.foundry.main.dataset.ceddf59a-ba03-425c-82d2-9a310ce00e8a"),
+    vw_dataset=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Claim Extra Item"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -30,6 +34,7 @@ def compute(
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
     rsa_dataset: LightweightInput,
+    vw_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -43,6 +48,7 @@ def compute(
             psa_dataset.polars(),
             volvo_dataset.polars(),
             rsa_dataset.polars(),
+            vw_dataset.polars(),
         ],
         how="diagonal_relaxed",
     )

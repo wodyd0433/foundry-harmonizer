@@ -99,11 +99,54 @@ mappings:
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.7b5c8bfa-f8cc-4436-a736-09d6b01b57d3"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Claim Extra Item"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.17105342-9371-4f37-b632-92ac572e4e2d"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Claim Labor Item"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.168f3509-1c33-4648-86b6-c1abe9d3b116"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Claim Part Item"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.178b8b2a-bc9d-4bea-b3d7-a81ff28f59ea"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
     \ Field Action_Specific/Harmonized/VW Harmonized"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Repair Event"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.b7268c89-9711-4eb7-bd16-7a90cdb48ac7"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Vehicle"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.ba63b82a-9e7c-45ab-81f4-0106d8f36356"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Warranty Claim"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.2627055c-0676-423d-bfa3-c519573dfbea"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Invoice\
     \ Validation Aggregate"
   modes:

@@ -16,6 +16,10 @@ from ...schemas.vehicle import Vehicle
     psa_dataset=Input("ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"),
     volvo_dataset=Input("ri.foundry.main.dataset.d3b50947-7724-4963-b83e-c92d0abefaa1"),
     rsa_dataset=Input("ri.foundry.main.dataset.aa9d34d4-a1e7-4ea1-939c-f72caf69921f"),
+    vw_dataset=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Vehicle"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -30,6 +34,7 @@ def compute(
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
     rsa_dataset: LightweightInput,
+    vw_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -44,6 +49,7 @@ def compute(
             psa_dataset.polars(),
             volvo_dataset.polars(),
             rsa_dataset.polars(),
+            vw_dataset.polars(),
         ]
     )
     output_dataset.write_table(result)

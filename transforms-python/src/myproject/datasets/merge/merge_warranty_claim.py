@@ -18,6 +18,10 @@ from ...schemas.warranty_claim import WarrantyClaim
     psa_dataset=Input("ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"),
     volvo_dataset=Input("ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd"),
     rsa_dataset=Input("ri.foundry.main.dataset.98f41c8e-ae6c-4eb9-a666-141990f13501"),
+    vw_dataset=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Warranty Claim"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -32,6 +36,7 @@ def compute(
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
     rsa_dataset: LightweightInput,
+    vw_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -46,6 +51,7 @@ def compute(
             psa_dataset.polars(),
             volvo_dataset.polars(),
             rsa_dataset.polars(),
+            vw_dataset.polars(),
         ],
         how="diagonal",
     )
