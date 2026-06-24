@@ -9,7 +9,6 @@ Group by (vin, claim_number, period) to aggregate:
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
 
-import json
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -71,14 +70,6 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         ]))
         .otherwise(None)
         .alias(WarrantyClaim.repair_event_pk),
-        # dtc: parse dtc_llm JSON
-        pl.col("dtc_llm")
-        .map_elements(
-            lambda s: json.loads(s) if s and s != "[]" else None,
-            return_dtype=pl.List(pl.Utf8),
-        )
-        .alias("dtc_parsed"),
-        # serial_number: drop nulls, set empty list to null
         pl.when(pl.col("serial_number_agg").list.len() > 0)
         .then(pl.col("serial_number_agg").list.drop_nulls())
         .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
@@ -125,7 +116,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         (pl.col("extra_cost_tf") * exchange_rate).alias(WarrantyClaim.extra_cost_usd_tf),
         ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * exchange_rate).alias(WarrantyClaim.total_cost_usd_tf),
         pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
-        pl.col("dtc_parsed").alias(WarrantyClaim.dtc),
+        pl.col("dtc_llm").alias(WarrantyClaim.dtc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
