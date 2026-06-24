@@ -96,7 +96,12 @@ def compute(
             pl.col("claim_category"),  # v2: 실제 category 유지
             pl.lit(Customer.JLR).alias("customer_id"),
             pl.lit(None).cast(pl.Date).alias("received_date"),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
+            # QTR: vehicle_name → project 추출. null/빈 VIN으로 VFDB 조회 실패 시 X590 폴백.
+            # SM과 동일 패턴 (단일 프로젝트 JLR X590, 2026-06-24)
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit("X590"),
+            ]).alias("project"),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
             (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias(
                 "labor_cost_tf"
@@ -152,7 +157,11 @@ def compute(
                 pl.col("claim_category"),  # v2: Pack도 실제 category 유지
                 pl.lit(Customer.JLR).alias("customer_id"),
                 pl.lit(None).cast(pl.Date).alias("received_date"),
-                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias("project"),
+                # Pack: vehicle_name → project 추출. X590 폴백 (SM과 동일 패턴, 2026-06-24)
+                pl.coalesce([
+                    pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                    pl.lit("X590"),
+                ]).alias("project"),
                 pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias("invoice_date"),
                 (pl.col("Labor_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("labor_cost_tf"),
                 (pl.col("Part_Cost").cast(pl.Float64, strict=False) * (pl.col("technical_factor") / 100.0)).alias("part_cost_tf"),
