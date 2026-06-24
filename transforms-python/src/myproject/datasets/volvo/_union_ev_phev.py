@@ -28,6 +28,7 @@ _PHEV_DROP = ["dtc_becm"]
 _EV_RENAME = {
     "number_of_modules": "quantity",
     "media_item_rid_aeki": "media_item_rid_source",
+    "media_reference_aeki": "media_reference_source",
     "filename_aeki": "filename_source",
     "module_id_cleaned": "serial_number",
     "total_cost_aeki": "total_cost_source",
@@ -36,6 +37,7 @@ _EV_RENAME = {
 _PHEV_RENAME = {
     "fitted_part_qty": "quantity",
     "media_item_rid_spec": "media_item_rid_source",
+    "media_reference_spec": "media_reference_source",
     "filename_spec": "filename_source",
     "total_cost_spec": "total_cost_source",
     "material_cost_spec": "material_cost_source",

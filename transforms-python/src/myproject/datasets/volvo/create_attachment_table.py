@@ -42,7 +42,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         .select(
             pl.col("media_item_rid_invoice").alias(ClaimAttachment.claim_attachment_pk),
             pl.col("filename_invoice").alias(ClaimAttachment.filename),
-            pl.col("media_item_rid_invoice").alias(ClaimAttachment.media_reference),
+            pl.col("media_reference_invoice").alias(ClaimAttachment.media_reference),
             pl.col("media_item_rid_invoice").alias(ClaimAttachment.media_item_rid),
             pl.lit("invoice").alias(ClaimAttachment.source),
             pl.col("_linked_pks").alias(ClaimAttachment.linked_pks),
@@ -55,7 +55,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         .select(
             pl.col("media_item_rid_source").alias(ClaimAttachment.claim_attachment_pk),
             pl.col("filename_source").alias(ClaimAttachment.filename),
-            pl.col("media_item_rid_source").alias(ClaimAttachment.media_reference),
+            pl.col("media_reference_source").alias(ClaimAttachment.media_reference),
             pl.col("media_item_rid_source").alias(ClaimAttachment.media_item_rid),
             pl.lit("source").alias(ClaimAttachment.source),
             pl.col("_linked_pks").alias(ClaimAttachment.linked_pks),
