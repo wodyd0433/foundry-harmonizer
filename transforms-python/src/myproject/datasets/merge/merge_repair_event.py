@@ -4,7 +4,9 @@ from ...schemas.repair_event import RepairEvent
 
 
 @transform.using(
-    output_dataset=Output("ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c", checks=RepairEvent.checks()),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c", checks=RepairEvent.checks(),
+    ),
     fca_dataset=Input("ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282"),
     ford_dataset=Input("ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"),
     jlr_dataset=Input("ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1"),
@@ -16,10 +18,7 @@ from ...schemas.repair_event import RepairEvent
     psa_dataset=Input("ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"),
     volvo_dataset=Input("ri.foundry.main.dataset.051a36d2-cfb4-4a3e-bc12-91a109054973"),
     rsa_dataset=Input("ri.foundry.main.dataset.4adde5fb-1270-48a2-825d-71f6ef7198aa"),
-    vw_dataset=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Repair Event"
-    ),
+    vw_dataset=Input("ri.foundry.main.dataset.b7268c89-9711-4eb7-bd16-7a90cdb48ac7"),
 )
 def compute(
     output_dataset: LightweightOutput,

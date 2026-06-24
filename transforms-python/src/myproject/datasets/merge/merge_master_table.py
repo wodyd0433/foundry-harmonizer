@@ -5,8 +5,7 @@ from ...schemas.master_table import MasterTable
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.cda676e7-9cf1-4665-8a25-3a87cdff7982",
-        checks=MasterTable.checks(),
+        "ri.foundry.main.dataset.cda676e7-9cf1-4665-8a25-3a87cdff7982", checks=MasterTable.checks(),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.1d37051a-6765-4d4a-b4d3-4b42d6d613a7"),
     jlr_dataset=Input("ri.foundry.main.dataset.de73a14b-6359-4d5d-95b7-47252b3e262d"),
@@ -14,17 +13,9 @@ from ...schemas.master_table import MasterTable
     pag_dataset=Input("ri.foundry.main.dataset.fad7875b-958c-4228-9895-5a6b96c9d8cc"),
     bmw_dataset=Input("ri.foundry.main.dataset.f993957d-e0ba-4800-bdbf-8340f4c37156"),
     volvo_dataset=Input("ri.foundry.main.dataset.71f3033c-e10c-476c-8d9b-72dd05b66aa2"),
-    psa_dataset=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/PSA/Harmonized/PSA Master Table"
-    ),
+    psa_dataset=Input("ri.foundry.main.dataset.0d0beb66-afa0-4420-9ef4-1186bed98c2c"),
     rsa_dataset=Input("ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3"),
-    # Ford Master Table — covers both 48V and C727 projects (already
-    # unified via `ford_tft_unified` before Ford Warranty Claim is built).
-    ford_dataset=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-        "/Datasets/Customers/Ford/48V/Harmonized/Ford Master Table"
-    ),
+    ford_dataset=Input("ri.foundry.main.dataset.ce153cde-c670-4653-b6b4-ad55ff8653d1"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -49,6 +40,8 @@ def compute(
             psa_dataset.polars(),
             rsa_dataset.polars(),
             ford_dataset.polars(),
-        ]
-    ).cast(MasterTable.SCHEMA)
+        ],
+        how="diagonal",
+    )
+    result = result.select(MasterTable.SCHEMA.names()).cast(MasterTable.SCHEMA)
     output_dataset.write_table(result)

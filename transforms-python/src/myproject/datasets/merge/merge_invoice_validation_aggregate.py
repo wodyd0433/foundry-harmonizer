@@ -1,40 +1,26 @@
-"""Invoice Validation Aggregate — Enriches each Invoice with aggregated validation metrics.
-
-This transform joins Invoice Repair Event Link → Repair Event Validation Summary (REVS)
-and Claim Validation Result (CVR) to produce per-invoice summary statistics covering:
-  - Group 1: Repair event counts by flag level (critical/warning vs. info/pass)
-  - Group 2: Critical flag aggregates (contestable cost, event count, rule list)
-  - Group 3: Warning flag aggregates (contestable cost, event count, rule list, distribution)
-  - Group 4: Combined contestable cost and ratios
-
-Intended as a second backing datasource for the Invoice object type (shared primary key: invoice_pk).
-LLM-generated narrative properties (warning summary, negotiation narrative) are out of scope here
-and will be handled separately via AIP Logic.
-"""
-
 import json
 
 import polars as pl
-from transforms.api import Check, Input, Output, transform
-
+from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import InvoiceValidationAggregate
 
 
 @transform.using(
-    output=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Invoice Validation Aggregate",
-        checks=InvoiceValidationAggregate.checks(),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.33cd6b0e-e358-4926-bfe2-3b287a2131e9", checks=InvoiceValidationAggregate.checks(),
     ),
-    # Invoice → Repair Event bridge (deduplicated)
     link=Input("ri.foundry.main.dataset.fd4a5bc2-1c77-4c82-8aa1-fe308500612b"),
-    # Repair Event Validation Summary — one row per repair event
     revs=Input("ri.foundry.main.dataset.42a5c307-45d8-40c3-8c1a-820ea97c39ea"),
-    # Invoice base — needed for total_cost_usd to compute contestable ratios
     invoice=Input("ri.foundry.main.dataset.6da62128-0253-4c98-908b-64df7014d9e9"),
-    # Claim Validation Result — one row per validation rule per repair event
     cvr=Input("ri.foundry.main.dataset.f6343fe3-21bd-4cd6-adc2-5542fbd40176"),
 )
-def compute(output, link, revs, invoice, cvr) -> None:
+def compute(
+    output_dataset: LightweightOutput,
+    link: LightweightInput,
+    revs: LightweightInput,
+    invoice: LightweightInput,
+    cvr: LightweightInput,
+) -> None:
     link_df = link.polars()
     revs_df = revs.polars()
     invoice_df = invoice.polars().select("invoice_pk", "total_cost_usd")
@@ -92,9 +78,6 @@ def compute(output, link, revs, invoice, cvr) -> None:
     )
 
     # ── Triggered critical rules ───────────────────────────────────────────────
-    # Collect distinct rule IDs from repair events that have ≥1 critical flag.
-    # Note: triggered_rules on REVS contains all rules for that event regardless
-    # of severity; we filter to events with critical flags as an approximation.
     critical_rules = (
         joined.filter(pl.col("critical_validation_count") > 0)
         .select("invoice_pk", "triggered_rules")
@@ -116,8 +99,6 @@ def compute(output, link, revs, invoice, cvr) -> None:
 
     # ── Rule distribution helper ───────────────────────────────────────────────
     def _serialize_rule_dist(rules: list) -> str:
-        """Serialise a list of {validation_type, event_count, contestable_amount} structs to JSON,
-        sorted by event_count descending so the widget can display them in priority order."""
         return json.dumps(
             {
                 r["validation_type"]: {
@@ -130,8 +111,6 @@ def compute(output, link, revs, invoice, cvr) -> None:
         )
 
     def _build_rule_dist(severity: str) -> pl.DataFrame:
-        """Compute per-(invoice, validation_type) event count + contestable amount
-        for a given severity level and serialise to a JSON string column."""
         return (
             cvr_df.filter((pl.col("severity") == severity) & pl.col("is_flagged"))
             .join(link_df, on="repair_event_pk", how="inner")
@@ -188,8 +167,7 @@ def compute(output, link, revs, invoice, cvr) -> None:
             ]
         )
         .drop("total_cost_usd")
-        # Ensure column order matches InvoiceValidationAggregate.COLUMNS
         .select(InvoiceValidationAggregate.COLUMNS)
     )
 
-    output.write_table(result)
+    output_dataset.write_table(result)

@@ -1,5 +1,3 @@
-"""Merge Invoice Claim Link — Combines all customer-specific link datasets into a single bridge table."""
-
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import InvoiceClaimLink
@@ -7,8 +5,7 @@ from ...schemas.invoice import InvoiceClaimLink
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.1c85ab39-8b01-43b5-9f29-6c52eb2e645e",
-        checks=InvoiceClaimLink.checks(),
+        "ri.foundry.main.dataset.1c85ab39-8b01-43b5-9f29-6c52eb2e645e", checks=InvoiceClaimLink.checks(),
     ),
     fca_link=Input("ri.foundry.main.dataset.308582c6-45da-4c87-b568-a67c5dc3ad9a"),
     ford_link=Input("ri.foundry.main.dataset.3f1d225d-2c42-498a-8a03-a7ef9e5d9e40"),

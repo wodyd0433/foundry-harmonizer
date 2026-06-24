@@ -5,7 +5,7 @@ from ...schemas.warranty_claim import WarrantyClaim
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d", checks=WarrantyClaim.checks()
+        "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d", checks=WarrantyClaim.checks(),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e"),
     ford_dataset=Input("ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4"),
@@ -18,10 +18,7 @@ from ...schemas.warranty_claim import WarrantyClaim
     psa_dataset=Input("ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"),
     volvo_dataset=Input("ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd"),
     rsa_dataset=Input("ri.foundry.main.dataset.98f41c8e-ae6c-4eb9-a666-141990f13501"),
-    vw_dataset=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Warranty Claim"
-    ),
+    vw_dataset=Input("ri.foundry.main.dataset.2627055c-0676-423d-bfa3-c519573dfbea"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -55,5 +52,5 @@ def compute(
         ],
         how="diagonal",
     )
-    result = result.cast(WarrantyClaim.SCHEMA).select(WarrantyClaim.SCHEMA.names())
+    result = result.select(WarrantyClaim.SCHEMA.names()).cast(WarrantyClaim.SCHEMA)
     output_dataset.write_table(result)

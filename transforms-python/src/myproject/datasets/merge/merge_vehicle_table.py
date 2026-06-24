@@ -5,10 +5,19 @@ from ...schemas.vehicle_report import VehicleReport
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.3d30a1eb-beac-4c08-aa91-846b5d8e23c4", checks=VehicleReport.checks()
+        "ri.foundry.main.dataset.3d30a1eb-beac-4c08-aa91-846b5d8e23c4", checks=VehicleReport.checks(),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.5bb980da-1a49-415d-8225-1a1c5c72546c"),
 )
-def compute(output_dataset: LightweightOutput, fca_dataset: LightweightInput) -> None:
-    result = pl.concat([fca_dataset.polars()]).select(VehicleReport.ONTOLOGY_SCHEMA.names())
+def compute(
+    output_dataset: LightweightOutput,
+    fca_dataset: LightweightInput,
+) -> None:
+    result = pl.concat(
+        [
+            fca_dataset.polars(),
+        ],
+        how="diagonal",
+    )
+    result = result.select(VehicleReport.ONTOLOGY_SCHEMA.names())
     output_dataset.write_table(result)

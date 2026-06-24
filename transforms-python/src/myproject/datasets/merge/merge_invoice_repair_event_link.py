@@ -1,5 +1,3 @@
-"""Invoice Repair Event Link — Deduplicated bridge from Invoice to Repair Event."""
-
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -13,7 +11,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 def compute(
     output_dataset: LightweightOutput,
     invoice_claim_link: LightweightInput,
-):
+) -> None:
     df = invoice_claim_link.polars()
 
     # Deduplicate to unique (invoice_pk, repair_event_pk) pairs

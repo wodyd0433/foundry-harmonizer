@@ -1,5 +1,3 @@
-"""Merge Invoice — Combines all customer-specific Invoice datasets into a single unified table."""
-
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import Invoice
@@ -7,8 +5,7 @@ from ...schemas.invoice import Invoice
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.6da62128-0253-4c98-908b-64df7014d9e9",
-        checks=Invoice.checks(),
+        "ri.foundry.main.dataset.6da62128-0253-4c98-908b-64df7014d9e9", checks=Invoice.checks(),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.84d65926-2211-4456-ac42-adc2831b2fa4"),
     ford_dataset=Input("ri.foundry.main.dataset.67225c25-c409-44b6-8367-d88603376426"),

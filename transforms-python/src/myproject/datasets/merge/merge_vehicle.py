@@ -4,7 +4,9 @@ from ...schemas.vehicle import Vehicle
 
 
 @transform.using(
-    output_dataset=Output("ri.foundry.main.dataset.60126a64-6925-4fd5-a9c5-17d8978054d0", checks=Vehicle.checks()),
+    output_dataset=Output(
+        "ri.foundry.main.dataset.60126a64-6925-4fd5-a9c5-17d8978054d0", checks=Vehicle.checks(),
+    ),
     fca_dataset=Input("ri.foundry.main.dataset.71a51075-82a3-45e4-a807-c29ad7fec372"),
     ford_dataset=Input("ri.foundry.main.dataset.54133739-513e-4f37-9743-c532d5c79a8e"),
     jlr_dataset=Input("ri.foundry.main.dataset.40d15429-5985-4fe4-8c56-37b3825b8bb6"),
@@ -16,10 +18,7 @@ from ...schemas.vehicle import Vehicle
     psa_dataset=Input("ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"),
     volvo_dataset=Input("ri.foundry.main.dataset.d3b50947-7724-4963-b83e-c92d0abefaa1"),
     rsa_dataset=Input("ri.foundry.main.dataset.aa9d34d4-a1e7-4ea1-939c-f72caf69921f"),
-    vw_dataset=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Vehicle"
-    ),
+    vw_dataset=Input("ri.foundry.main.dataset.ba63b82a-9e7c-45ab-81f4-0106d8f36356"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -50,6 +49,8 @@ def compute(
             volvo_dataset.polars(),
             rsa_dataset.polars(),
             vw_dataset.polars(),
-        ]
+        ],
+        how="diagonal",
     )
+    result = result.select(Vehicle.SCHEMA.names()).cast(Vehicle.SCHEMA)
     output_dataset.write_table(result)

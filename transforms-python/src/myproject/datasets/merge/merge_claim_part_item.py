@@ -5,7 +5,7 @@ from ...schemas.claim_part_item import ClaimPartItem
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.cc97ce1a-a227-4dc0-b9e1-7b4516607bea", checks=ClaimPartItem.checks()
+        "ri.foundry.main.dataset.cc97ce1a-a227-4dc0-b9e1-7b4516607bea", checks=ClaimPartItem.checks(),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.4899a0c7-5f09-401a-9852-2f0e656eaf26"),
     ford_dataset=Input("ri.foundry.main.dataset.132ea433-428f-49c7-b6f7-768759cea35f"),
@@ -18,10 +18,7 @@ from ...schemas.claim_part_item import ClaimPartItem
     psa_dataset=Input("ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"),
     volvo_dataset=Input("ri.foundry.main.dataset.0ed32aba-7484-44ca-8329-8cec5f35446d"),
     rsa_dataset=Input("ri.foundry.main.dataset.dcf3e58e-a03d-4e19-a96e-fdef7d8636aa"),
-    vw_dataset=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Claim Part Item"
-    ),
+    vw_dataset=Input("ri.foundry.main.dataset.178b8b2a-bc9d-4bea-b3d7-a81ff28f59ea"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -53,7 +50,7 @@ def compute(
             rsa_dataset.polars(),
             vw_dataset.polars(),
         ],
-        how="diagonal_relaxed",
+        how="diagonal",
     )
-    result = result.select(ClaimPartItem.SCHEMA.names())
+    result = result.select(ClaimPartItem.SCHEMA.names()).cast(ClaimPartItem.SCHEMA)
     output_dataset.write_table(result)
