@@ -48,7 +48,6 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.first("currency"),
             pl.first("tf").fill_null(1.0).alias("technical_factor"),
             pl.first("filename_invoice"),
-            pl.first("voc_summary"),
             pl.first("dtc_llm"),
             # Sum costs (each row = per-module cost)
             pl.col("labor_cost").sum(),
@@ -127,7 +126,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * exchange_rate).alias(WarrantyClaim.total_cost_usd_tf),
         pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
         pl.col("dtc_parsed").alias(WarrantyClaim.dtc),
-        pl.col("voc_summary").alias(WarrantyClaim.voc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("filename_invoice").alias(WarrantyClaim.invoice_filename),
