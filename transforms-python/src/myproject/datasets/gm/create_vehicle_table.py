@@ -15,21 +15,22 @@ from ...schemas.customer import Customer
     vitm_source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
 )
 def compute(output_dataset, bolt_source, vitm_source):
-    bolt_df = bolt_source.polars().select("VIN", "Model_Year", "Model")
-    vitm_df = vitm_source.polars().select("VIN", "Model_Year", "Model")
+    # Both BOLT and VITM sources use lowercase column names; model_year is Long.
+    bolt_df = bolt_source.polars().select("vin", "model_year", "model")
+    vitm_df = vitm_source.polars().select("vin", "model_year", "model")
 
     combined = pl.concat([bolt_df, vitm_df])
-    combined = combined.filter(pl.col("VIN").is_not_null())
+    combined = combined.filter(pl.col("vin").is_not_null())
 
-    agg = combined.group_by("VIN").agg(
-        pl.col("Model_Year").drop_nulls().last(),
-        pl.col("Model").drop_nulls().last(),
+    agg = combined.group_by("vin").agg(
+        pl.col("model_year").drop_nulls().last(),
+        pl.col("model").drop_nulls().last(),
     )
 
     result = agg.select(
-        pl.col("VIN").alias("vin"),
-        pl.col("Model_Year").alias("model_year"),
-        pl.col("Model").alias("model"),
+        pl.col("vin"),
+        pl.col("model_year").cast(pl.Utf8),  # source is Long; Vehicle schema expects Utf8
+        pl.col("model"),
         pl.lit(None).cast(pl.Date).alias("assembly_date"),
         pl.lit(None).cast(pl.Date).alias("warranty_start_date"),
         pl.lit(None).cast(pl.Date).alias("sold_date"),
