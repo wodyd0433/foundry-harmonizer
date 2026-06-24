@@ -117,12 +117,7 @@ def compute(
     # Concatenate both dataframes
     combined_df = pl.concat([logistic_df, resulting_df])
 
-    # Generate group_idx for each extra_code within VIN and Repair_order_Number_BIN
-    combined_df = combined_df.with_columns(
-        pl.col("extra_code").cum_count().over("VIN", "Repair_order_Number_BIN", "extra_code").alias("_group_idx")
-    )
-
-    # Add claim_id column: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
+    # Add claim_id column first: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
     combined_df = combined_df.with_columns(
         pl.when(
             pl.col("Repair_order_Number_BIN").is_not_null() & (pl.col("Repair_order_Number_BIN").cast(pl.Utf8) != "-")
@@ -130,6 +125,11 @@ def compute(
         .then(pl.col("Repair_order_Number_BIN").cast(pl.Utf8))
         .otherwise(pl.col("Repair_order_Number").cast(pl.Utf8))
         .alias("claim_id")
+    )
+
+    # Generate group_idx for each extra_code within VIN, claim_id, and extra_code
+    combined_df = combined_df.with_columns(
+        pl.col("extra_code").cum_count().over("VIN", "claim_id", "extra_code").alias("_group_idx")
     )
 
     # Build the result with all required columns

@@ -105,18 +105,25 @@ def compute(
         .alias("component_calculated")
     )
 
-    # Add customer_id and part_number, then generate group_idx by part_number
+    # Add customer_id and part_number
     input_df = input_df.with_columns(
         pl.lit(Customer.RSA).alias("customer_id_col"),
         pl.col("Defective_part_BIN").alias("part_number_col"),
     )
 
-    # Generate group_idx based on VIN, Repair_order_Number_BIN, and part_number
+    # Add claim_id column first: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
     input_df = input_df.with_columns(
-        pl.col("part_number_col")
-        .cum_count()
-        .over("VIN", "Repair_order_Number_BIN", "part_number_col")
-        .alias("_group_idx")
+        pl.when(
+            pl.col("Repair_order_Number_BIN").is_not_null() & (pl.col("Repair_order_Number_BIN").cast(pl.Utf8) != "-")
+        )
+        .then(pl.col("Repair_order_Number_BIN").cast(pl.Utf8))
+        .otherwise(pl.col("Repair_order_Number").cast(pl.Utf8))
+        .alias("claim_id")
+    )
+
+    # Generate group_idx based on VIN, claim_id, and part_number
+    input_df = input_df.with_columns(
+        pl.col("part_number_col").cum_count().over("VIN", "claim_id", "part_number_col").alias("_group_idx")
     )
 
     # Join with exchange rate using asof join with backward strategy
@@ -130,16 +137,6 @@ def compute(
         )
         .with_columns([pl.col("_fx_rate").alias("exchange_rate")])
         .drop(["_fx_rate", "_fx_date"])
-    )
-
-    # Add claim_id column: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
-    input_df = input_df.with_columns(
-        pl.when(
-            pl.col("Repair_order_Number_BIN").is_not_null() & (pl.col("Repair_order_Number_BIN").cast(pl.Utf8) != "-")
-        )
-        .then(pl.col("Repair_order_Number_BIN").cast(pl.Utf8))
-        .otherwise(pl.col("Repair_order_Number").cast(pl.Utf8))
-        .alias("claim_id")
     )
 
     # Build the result with all required columns

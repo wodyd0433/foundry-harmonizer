@@ -27,6 +27,8 @@ _VEHICLE_PROJECT_MAP = {
     "X62": "BT1",
     "X38": "BT2LR",
     "X09": "BT3",
+    "X07": "BT6",
+    "XJB": "BT9",
 }
 
 # Vehicle_plant keyword → project

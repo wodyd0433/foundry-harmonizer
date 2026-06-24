@@ -4,6 +4,89 @@ from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 
 
+# ---------------------------------------------------------------------------
+# Helper: Union-Find based repair_event_pk assignment (7-day grouping)
+# ---------------------------------------------------------------------------
+
+
+def _assign_repair_event_pk(df: pl.DataFrame) -> pl.DataFrame:
+    """Assign repair_event_pk by grouping claims within 7 days for the same VIN.
+
+    Algorithm (per VIN group):
+      1. Sort claims by repair_date.
+      2. Walk through sorted claims; if the current claim's repair_date is
+         within 7 days of the group's latest date, merge into the same group.
+         Otherwise, start a new group.
+      3. Each group's repair_event_pk = RSA-{VIN}-{min repair_date}-{group_idx}
+         where group_idx is a 1-based counter per VIN to ensure uniqueness.
+    """
+    from datetime import date as _date
+
+    vin_col = "vin"
+    date_col = WarrantyClaim.repair_date
+    pk_col = WarrantyClaim.claim_pk
+
+    # Collect the columns we need into Python for the grouping logic
+    work = df.select(pk_col, vin_col, date_col).to_dicts()
+
+    # Group indices by VIN
+    vin_groups: dict[str, list[int]] = {}
+    for i, row in enumerate(work):
+        v = row[vin_col]
+        if v is not None:
+            vin_groups.setdefault(v, []).append(i)
+
+    # Assign group to each row index
+    row_event_pk: list[str | None] = [None] * len(work)
+
+    for vin_val, indices in vin_groups.items():
+        # Sort by repair_date (nulls last)
+        indices.sort(key=lambda i: work[i][date_col] or _date(9999, 12, 31))
+
+        # Walk through and form groups using a greedy approach:
+        # Compare each claim to the group's max_date (not just the first claim).
+        # If within 7 days of the group's max_date → extend group.
+        groups: list[list[int]] = []
+        current_group: list[int] = []
+        current_max_date: _date | None = None
+
+        for idx in indices:
+            d = work[idx][date_col]
+            if d is None:
+                # Null dates: attach to current group if one exists, else start new
+                current_group.append(idx)
+                continue
+
+            if current_max_date is None or (d - current_max_date).days <= 7:
+                # Extend current group
+                current_group.append(idx)
+                if current_max_date is None or d > current_max_date:
+                    current_max_date = d
+            else:
+                # Start new group
+                if current_group:
+                    groups.append(current_group)
+                current_group = [idx]
+                current_max_date = d
+
+        if current_group:
+            groups.append(current_group)
+
+        # Assign repair_event_pk for each group
+        for group_idx, members in enumerate(groups, start=1):
+            dates = [work[m][date_col] for m in members if work[m][date_col] is not None]
+            if dates:
+                min_date = min(dates)
+                event_pk = f"{Customer.RSA}-{vin_val}-{min_date}-{group_idx}"
+            else:
+                event_pk = None
+            for m in members:
+                row_event_pk[m] = event_pk
+
+    # Map back to DataFrame
+    return df.with_columns(pl.Series(name=WarrantyClaim.repair_event_pk, values=row_event_pk, dtype=pl.Utf8))
+
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.98f41c8e-ae6c-4eb9-a666-141990f13501",
@@ -219,21 +302,10 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 6. Generate repair_event_pk using earliest repair_date per VIN + claim_id
-    #    For claims with same VIN and claim_id, use the minimum repair_date
+    # 6. Generate repair_event_pk by grouping claims within 7 days
+    #    for the same VIN. Uses greedy grouping on sorted dates.
     # -----------------------------------------------------------
-    result = result.with_columns(
-        pl.col(WarrantyClaim.repair_date).min().over(["vin", "claim_id"]).alias("_min_repair_date")
-    )
-
-    result = result.with_columns(
-        pl.when(pl.col("_min_repair_date").is_not_null())
-        .then(
-            pl.lit(Customer.RSA) + pl.lit("-") + pl.col("vin") + pl.lit("-") + pl.col("_min_repair_date").cast(pl.Utf8)
-        )
-        .otherwise(None)
-        .alias(WarrantyClaim.repair_event_pk)
-    ).drop("_min_repair_date")
+    result = _assign_repair_event_pk(result)
 
     # -----------------------------------------------------------
     # 7. Aggregate costs from labor, part, and extra items per claim
