@@ -12,6 +12,7 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.vehicle import Vehicle
+from . import _constants as C
 
 
 @transform.using(
@@ -24,10 +25,21 @@ from ...schemas.vehicle import Vehicle
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
         "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Harmonized"
     ),
+    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )
-def compute(output_dataset: LightweightOutput, vw_harmonized: LightweightInput) -> None:
+def compute(
+    output_dataset: LightweightOutput,
+    vw_harmonized: LightweightInput,
+    module_pn_master: LightweightInput,
+) -> None:
+    # apply_project_mapping: master 에 매칭되는 module PN 을 가진 repair_event 는
+    # 해당 PJT 부여, 매칭 안된 event 는 Invalid_VW 로 분류 (drop 하지 않음).
+    # → Vehicle 에 모든 VIN 보존.
     result = (
-        vw_harmonized.polars(lazy=True)
+        C.apply_project_mapping(
+            vw_harmonized.polars(lazy=True),
+            module_pn_master.polars(lazy=True),
+        )
         .filter(pl.col("vin").is_not_null())
         # 1 row per VIN. drop_nulls().first() : null 이 아닌 첫 값 우선 (PSA 패턴).
         .group_by("vin")

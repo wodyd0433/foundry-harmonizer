@@ -99,6 +99,13 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/00.\
+    \ Master/VW Module PN Project Master"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
     \ Field Action_Specific/Combined/VW_combined"
   modes:

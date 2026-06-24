@@ -39,9 +39,20 @@ VW Harmonized 의 cost 매핑 및 PK 구성에 관한 컨벤션을 한 곳에 �
   분류). VW 의 ``Nebenkosten`` 은 단일 "기타 비용" 카테고리이므로 PSA 의
   ``"OTHER"`` 와 일관되게 ``"OTHER"`` 채택.
 
-[Project]
-- VW 의 TPI 번호 (예: "2071065/3") 의 ``/`` 앞 부분을 project ID 로 사용.
-- TPI 가 없는 데이터셋(KTSL_S435) 은 fallback 값 사용.
+[Project — Master 기반 PN→PJT 매핑]
+- VW Field Action 은 3 개 차종 프로젝트로 구성: ``eUp_VW`` / ``MEB_VW`` /
+  ``EVO_VW``. PJT 명 컨벤션은 ``{차종}_{제조사}`` 형식 (예: ``MEB_VW``).
+- 도메인 담당자 제공 lookup master (``VW Module PN Project Master``) 의
+  ``module_pn → pjt`` 매핑으로 분류.
+- 입력 ``demounted_part`` (탈거된 모듈, 원래 차량 PJT 판단 근거) 우선,
+  null 일 경우 ``mounted_part`` 사용.
+- BatterieModule data_source 의 PN 어순 (``XXXXXX0Z1Y``) 은 표준 어순
+  (``0Z1XXXXXXY``) 으로 normalize 후 join.
+- 매핑 단위: ``repair_event_pk`` — 동일 event 안 어느 한 line item 이라도
+  module match 가 있으면 그 event 전체에 동일 PJT 부여 (broadcast).
+- 매핑 실패한 repair event (어느 line item 도 module match 0) 는
+  ``"Invalid_VW"`` 로 분류 (drop 하지 않고 downstream 까지 전파).
+  → 향후 validation rule 들이 이 invalid 청구도 검증하여 추적 가능.
 """
 
 import polars as pl
@@ -63,17 +74,93 @@ COMPONENT = "Module"
 LABOR_CODE = "labor"      # Volvo 동일
 EXTRA_CODE = "OTHER"      # PSA 동일
 
-# Project: TPI 의 "{number}/{sub}" 중 number 부분을 project ID 로 사용.
-PROJECT_FALLBACK = "FIELD_ACTION_UNKNOWN"
+# Module PN → PJT lookup master 의 경로
+MODULE_PN_MASTER_PATH = (
+    "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+    "Datasets/Customers/VW/00. Master/VW Module PN Project Master"
+)
+
+# Master 매칭 실패한 repair event 에 부여할 project 값. downstream 까지 전파되어
+# validation rule 들이 이 invalid 청구도 검증할 수 있다.
+INVALID_PROJECT = "Invalid_VW"
 
 
-def project_expr() -> pl.Expr:
-    """TPI 에서 project ID 추출. ``"2071065/3"`` → ``"2071065"``."""
-    return (
-        pl.when(pl.col("tpi").is_not_null())
-        .then(pl.col("tpi").str.split("/").list.first())
-        .otherwise(pl.lit(PROJECT_FALLBACK))
+def _normalize_part_number_expr(col_name: str) -> pl.Expr:
+    """BatterieModule data_source 의 part number 어순을 표준 어순으로 normalize.
+
+    BatterieModule 은 PN 을 ``XXXXXX0Z1Y`` 형태 (group + prefix + suffix) 로
+    저장하지만 LGP_TPI / KTSL_S435 / master 는 ``0Z1XXXXXXY`` 형태 (prefix
+    + group + suffix) 를 사용. 어느 데이터셋에서나 동일 부품이 동일 표기로
+    매칭되도록 BatterieModule 의 swap-form 을 표준 form 으로 변환한다.
+
+    현재 master 에 등재된 모듈 PN 의 BatterieModule swap-form 4 개:
+        9155920Z1J, 9155990Z1J, 9155920Z1H, 9155990Z1H
+            → 표준 form:
+        0Z1915592J, 0Z1915599J, 0Z1915592H, 0Z1915599H
+
+    규칙 (총 10 글자 swap-form):
+        position 0..5 = group1+group2 (6 자리 숫자)
+        position 6..8 = prefix "0Z1" (3 자리)
+        position 9    = suffix (1 글자 알파벳)
+
+    Future-proof 차원에서 "0Z1" 이 정확히 position 6..8 에 위치하는 경우만
+    swap. 그 외 (예: master 형태 0Z1*) 는 그대로 유지.
+    """
+    col = pl.col(col_name)
+    is_swap_form = (
+        col.str.len_chars() == 10
+    ) & (
+        col.str.slice(6, 3) == "0Z1"
     )
+    swapped = pl.lit("0Z1") + col.str.slice(0, 6) + col.str.slice(9, 1)
+    return pl.when(is_swap_form).then(swapped).otherwise(col)
+
+
+def apply_project_mapping(
+    claims_lazy: pl.LazyFrame, master_lazy: pl.LazyFrame
+) -> pl.LazyFrame:
+    """VW Harmonized 의 각 row 에 PJT 컬럼 (``project``) 부여.
+
+    절차:
+      1. demounted_part 우선 normalize, 없으면 mounted_part normalize.
+      2. master 와 join → line item 단위 PJT 매칭.
+      3. ``repair_event_pk`` 단위로 PJT broadcast — event 안 매칭이 1 개라도
+         있으면 그 event 의 모든 line items 에 동일 PJT 부여.
+      4. event 전체 매칭 0인 경우 ``INVALID_PROJECT`` (``"Invalid_VW"``) 부여.
+         drop 하지 않고 downstream 까지 전파.
+
+    Returns:
+        ``claims_lazy`` 의 모든 원본 컬럼 + ``project`` 컬럼 (null 없음).
+    """
+    norm_demounted = _normalize_part_number_expr("demounted_part")
+    norm_mounted = _normalize_part_number_expr("mounted_part")
+    norm_pn = pl.coalesce(norm_demounted, norm_mounted).alias("_norm_pn")
+
+    with_match = (
+        claims_lazy.with_columns(norm_pn)
+        .join(
+            master_lazy.select(
+                pl.col("module_pn").alias("_norm_pn"),
+                pl.col("pjt").alias("_line_pjt"),
+            ),
+            on="_norm_pn",
+            how="left",
+        )
+        .with_columns(
+            # repair_event 단위 broadcast: event 안의 유일한 non-null PJT (있으면).
+            # 한 event 안에 다른 모듈 PN 이 섞일 가능성은 거의 없지만, 그런 경우
+            # 첫 번째 non-null 을 사용 (deterministic).
+            # event 전체 매칭 0 인 경우 INVALID_PROJECT 로 fallback.
+            pl.col("_line_pjt")
+            .drop_nulls()
+            .first()
+            .over("repair_event_pk")
+            .fill_null(pl.lit(INVALID_PROJECT))
+            .alias("project")
+        )
+        .drop("_norm_pn", "_line_pjt")
+    )
+    return with_match
 
 
 # PK 생성에서 동일 (vin, repair_date) 안의 행을 정렬할 때 사용할 컬럼.

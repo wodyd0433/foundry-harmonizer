@@ -23,21 +23,28 @@ from . import _constants as C
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
         "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Harmonized"
     ),
+    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )
-def compute(output_dataset: LightweightOutput, vw_harmonized: LightweightInput) -> None:
+def compute(
+    output_dataset: LightweightOutput,
+    vw_harmonized: LightweightInput,
+    module_pn_master: LightweightInput,
+) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
     aggregated = (
-        vw_harmonized.polars(lazy=True)
+        C.apply_project_mapping(
+            vw_harmonized.polars(lazy=True),
+            module_pn_master.polars(lazy=True),
+        )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
-        .with_columns(C.project_expr().alias("_project"))
         .group_by("repair_event_pk")
         .agg(
-            # 동일 repair event 안에서는 vin / repair_date 가 같으므로 first().
+            # 동일 repair event 안에서는 vin / repair_date / project 가 같으므로 first().
             pl.first("vin"),
             pl.first("repair_date"),
             pl.first("mileage"),
-            pl.first("_project"),
+            pl.first("project").alias("_project"),
             # 청구 라인 수
             pl.len().cast(pl.Int64).alias("claim_count"),
             # Cost SUM (reversal +/- 짝은 abs(tf) 로직 덕분에 cancel 됨)

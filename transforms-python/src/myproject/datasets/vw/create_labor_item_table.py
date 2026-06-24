@@ -26,19 +26,27 @@ from . import _constants as C
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
         "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Harmonized"
     ),
+    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )
-def compute(output_dataset: LightweightOutput, vw_harmonized: LightweightInput) -> None:
+def compute(
+    output_dataset: LightweightOutput,
+    vw_harmonized: LightweightInput,
+    module_pn_master: LightweightInput,
+) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
     # PK 는 모든 item transform 에서 동일 source row 가 같은 값을 갖도록 filter
     # 이전에 부여 (create_warranty_table.py 의 동일 패턴 참조).
     result = (
-        C.add_pk_columns(vw_harmonized.polars(lazy=True))
+        C.apply_project_mapping(
+            C.add_pk_columns(vw_harmonized.polars(lazy=True)),
+            module_pn_master.polars(lazy=True),
+        )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(
             C.claim_pk_expr().alias("_claim_pk"),
             (pl.col("tf").cast(pl.Float64).abs() / 100.0).alias("_tf_decimal"),
-            C.project_expr().alias("_project"),
+            pl.col("project").alias("_project"),
             # cost_per_hour = labor_cost_tf100 / labor_hour (단, labor_hour > 0 일 때)
             pl.when(pl.col("labor_hour") > 0)
             .then(pl.col("labor_cost_tf100") / pl.col("labor_hour"))

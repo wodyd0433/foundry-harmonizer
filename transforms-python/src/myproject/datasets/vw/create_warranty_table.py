@@ -28,16 +28,26 @@ from . import _constants as C
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
         "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Harmonized"
     ),
+    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )
-def compute(output_dataset: LightweightOutput, vw_harmonized: LightweightInput) -> None:
+def compute(
+    output_dataset: LightweightOutput,
+    vw_harmonized: LightweightInput,
+    module_pn_master: LightweightInput,
+) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
     # IMPORTANT: PK 부여를 filter **이전** 에 수행해야 한다.
     # 각 item transform (Part / Labor / Extra) 마다 filter 조건이 다른데,
     # 같은 source row 는 모든 transform 에서 동일한 claim_pk 를 가져야 join 키로
     # 작동한다.
+    # apply_project_mapping 은 add_pk_columns 후 호출 — 모든 item transform 에서
+    # 동일하게 drop 되어 PK 일관성 유지.
     result = (
-        C.add_pk_columns(vw_harmonized.polars(lazy=True))
+        C.apply_project_mapping(
+            C.add_pk_columns(vw_harmonized.polars(lazy=True)),
+            module_pn_master.polars(lazy=True),
+        )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(C.claim_pk_expr().alias("_claim_pk"))
         .select(
@@ -59,7 +69,7 @@ def compute(output_dataset: LightweightOutput, vw_harmonized: LightweightInput) 
             # invoice_id / invoice_date 는 향후 VW Downloader 보강 (raw 에는 존재).
             pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_id),
             pl.lit(None, dtype=pl.Date).alias(WarrantyClaim.invoice_date),
-            C.project_expr().alias(WarrantyClaim.project),
+            pl.col("project").alias(WarrantyClaim.project),
             # ─── Cost (TF=100 raw) ───────────────────────────────────────────
             pl.col("labor_cost_tf100").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost_tf100").alias(WarrantyClaim.part_cost),
