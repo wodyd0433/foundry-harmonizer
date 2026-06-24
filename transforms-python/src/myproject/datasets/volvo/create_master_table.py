@@ -4,7 +4,6 @@ Maps EV + PHEV Warranty Claim Integrated data to the MasterTable schema.
 No aggregation needed as input is already at claim level.
 """
 
-import json
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
@@ -28,13 +27,6 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     result = (
         unified
         .with_columns(
-            pl.col("dtc_llm")
-            .map_elements(
-                lambda s: json.loads(s) if s and s != "[]" else None,
-                return_dtype=pl.List(pl.Utf8),
-            )
-            .alias("dtc_parsed"),
-            # serial_number is List[Utf8] — extract first element as String for master table
             pl.col("serial_number").list.first().alias("serial_number_str"),
         )
         .select(
@@ -57,7 +49,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("project").alias(MasterTable.project),
             pl.col("failing_part").alias(MasterTable.part_number),
             pl.col("serial_number").alias(MasterTable.serial_number),
-            pl.col("dtc_parsed").alias(MasterTable.dtc),
+            pl.col("dtc_llm").alias(MasterTable.dtc),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc),
             pl.col("customer_complaint").alias(MasterTable.comment),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
