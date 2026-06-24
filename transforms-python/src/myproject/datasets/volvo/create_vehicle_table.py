@@ -47,8 +47,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         .group_by("vin")
         .agg(
             pl.first("model_name"),
-            pl.first("car_on_line_date"),
-            pl.first("retail_delivery_date"),
+            pl.first("assembly_date"),
+            pl.first("delivery_date"),
         )
         .with_columns(
             pl.col("vin").map_elements(vin_to_model_year, return_dtype=pl.Utf8).alias("model_year"),
@@ -57,10 +57,10 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("vin").alias(Vehicle.vin),
             pl.col("model_year").alias(Vehicle.model_year),
             pl.col("model_name").alias(Vehicle.model),
-            pl.col("car_on_line_date").alias(Vehicle.assembly_date),
-            pl.col("retail_delivery_date").alias(Vehicle.warranty_start_date),
-            pl.col("retail_delivery_date").alias(Vehicle.sold_date),
-            pl.col("retail_delivery_date").alias(Vehicle.customer_delivery_date),
+            pl.col("assembly_date").alias(Vehicle.assembly_date),
+            pl.col("delivery_date").alias(Vehicle.warranty_start_date),
+            pl.col("delivery_date").alias(Vehicle.sold_date),
+            pl.col("delivery_date").alias(Vehicle.customer_delivery_date),
         )
         .collect()
     )
