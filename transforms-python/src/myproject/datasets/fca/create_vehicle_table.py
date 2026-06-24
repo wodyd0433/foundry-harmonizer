@@ -1,6 +1,7 @@
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 
 
 @transform.using(
@@ -62,6 +63,8 @@ def compute(
         Vehicle.warranty_start_date,
         Vehicle.sold_date,
         Vehicle.customer_delivery_date,
+        pl.lit(Customer.FCA).alias(Vehicle.customer_id),
+        pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
     )
 
     output_dataset.write_table(result)

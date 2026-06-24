@@ -2,6 +2,7 @@
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 
 # VIN 10th character (index 9) → 4-digit year (ISO 3779 / SAE J853)
 MODEL_YEAR_MAP = {
@@ -50,6 +51,8 @@ def compute(
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.lit(Customer.JLR).alias(Vehicle.customer_id),
+            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
         )
     )
 
@@ -74,6 +77,8 @@ def compute(
             pl.col(Vehicle.warranty_start_date),
             pl.col(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.lit(Customer.JLR).alias(Vehicle.customer_id),
+            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
         )
     )
 

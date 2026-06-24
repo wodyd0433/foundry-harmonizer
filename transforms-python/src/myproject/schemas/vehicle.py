@@ -13,6 +13,8 @@ class Vehicle:
             "warranty_start_date": pl.Date,
             "sold_date": pl.Date,
             "customer_delivery_date": pl.Date,
+            "customer_id": pl.Utf8,
+            "project": pl.Utf8,
         }
     )
 
@@ -24,6 +26,8 @@ class Vehicle:
         warranty_start_date,
         sold_date,
         customer_delivery_date,
+        customer_id,
+        project,
     ) = SCHEMA.names()
 
     @staticmethod

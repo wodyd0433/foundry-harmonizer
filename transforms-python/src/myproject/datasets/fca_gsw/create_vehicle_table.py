@@ -33,6 +33,7 @@ Mapping:
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +178,8 @@ def compute(
         pl.col(Vehicle.warranty_start_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.sold_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
+        pl.lit(Customer.FCA).alias(Vehicle.customer_id),
+        pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
     )
 
     output_dataset.write_table(result)

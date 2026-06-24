@@ -12,6 +12,7 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 from . import _constants as C
 
 
@@ -61,6 +62,8 @@ def compute(
             # VW raw 데이터에는 별도의 sold_date / customer_delivery_date 컬럼 없음.
             pl.lit(None, dtype=pl.Date).alias(Vehicle.sold_date),
             pl.lit(None, dtype=pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.lit(Customer.VW).alias(Vehicle.customer_id),
+            pl.lit(None, dtype=pl.Utf8).alias(Vehicle.project),
         )
         .collect()
     )

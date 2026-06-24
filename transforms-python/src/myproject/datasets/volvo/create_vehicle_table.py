@@ -8,6 +8,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 from ._union_ev_phev import union_ev_phev
 
 
@@ -61,6 +62,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("delivery_date").alias(Vehicle.warranty_start_date),
             pl.col("delivery_date").alias(Vehicle.sold_date),
             pl.col("delivery_date").alias(Vehicle.customer_delivery_date),
+            pl.lit(Customer.VOLVO).alias(Vehicle.customer_id),
+            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
         )
         .collect()
     )

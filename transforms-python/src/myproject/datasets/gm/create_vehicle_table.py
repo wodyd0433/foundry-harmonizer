@@ -6,6 +6,7 @@ No project-specific exclusions needed — all GM vehicles are included.
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 
 
 @transform.using(
@@ -33,6 +34,8 @@ def compute(output_dataset, bolt_source, vitm_source):
         pl.lit(None).cast(pl.Date).alias("warranty_start_date"),
         pl.lit(None).cast(pl.Date).alias("sold_date"),
         pl.lit(None).cast(pl.Date).alias("customer_delivery_date"),
+        pl.lit(Customer.GM).alias(Vehicle.customer_id),
+        pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
     )
 
     output_dataset.write_table(result)

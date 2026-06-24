@@ -12,6 +12,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 from ...schemas.vehicle import Vehicle
+from ...schemas.customer import Customer
 
 # VIN 10th character (index 9) → 4-digit model year (ISO 3779 / SAE J853)
 MODEL_YEAR_MAP = {
@@ -63,6 +64,8 @@ def _build_vehicle(lazy_df: pl.LazyFrame) -> pl.DataFrame:
             pl.col("Registration_date").alias(Vehicle.warranty_start_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.lit(Customer.BMW).alias(Vehicle.customer_id),
+            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
         )
         .collect()
     )
