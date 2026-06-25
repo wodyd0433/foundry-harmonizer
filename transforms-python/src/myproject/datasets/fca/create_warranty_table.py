@@ -278,6 +278,22 @@ def compute(
         .alias(WarrantyClaim.claim_category),
     )
 
+    # -----------------------------------------------------------
+    # 6c. Fill null invoice_id from invoice_filename
+    #     e.g. "19284MX_202603_COST_RECOVERY_REPORT (2).xlsx" → "19284MX"
+    # -----------------------------------------------------------
+    _invoice_id_from_filename = (
+        pl.col(WarrantyClaim.invoice_filename)
+        .cast(pl.Utf8)
+        .str.extract(r"^([^_]+)_", 1)
+    )
+    result = result.with_columns(
+        pl.when(pl.col(WarrantyClaim.invoice_id).is_null())
+        .then(_invoice_id_from_filename)
+        .otherwise(pl.col(WarrantyClaim.invoice_id))
+        .alias(WarrantyClaim.invoice_id),
+    )
+
     result = result.select(
         pl.col(WarrantyClaim.claim_pk),
         pl.col("claim_id").alias(WarrantyClaim.claim_id),

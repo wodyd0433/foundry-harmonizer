@@ -124,8 +124,9 @@ def compute(
         pl.col("harmonizer_market").alias(WarrantyClaim.country),
         # (12) market: 숫자형 시장 코드
         pl.col("market_code").alias(WarrantyClaim.market),
-        # (13) invoice_id: null 고정 — pre-invoice 단계
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.invoice_id),
+        # (13) invoice_id: parse from invoice_filename (path)
+        #      e.g. "LG ES _Batteries HV_May 2026_SV.xlsx" → "May 2026"
+        pl.col("path").cast(pl.Utf8).str.extract(r"_([A-Za-z]+ \d{4})_[^_]*\.xlsx", 1).alias(WarrantyClaim.invoice_id),
         # (14) invoice_date: 회계 정산 확정일 (accounting_date, 100% non-null)
         #      - 변경 이유: debit_not_date는 빈칸(326건)이 있어 클레임가드 조회 기준으로 부정확
         #      - accounting_date: 정산이 실제로 완료된 날짜, 완전성 보장

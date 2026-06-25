@@ -204,7 +204,7 @@ def compute(
             .then(pl.col("Repair_Country"))
             .otherwise(pl.col("Repair_Country_BIN"))
             .alias("country_raw"),
-            pl.col("Expense_month"),
+            pl.col("Invoice_month"),
             pl.col("List_ID_Modules_BMS"),
             pl.col("BIN"),
             pl.col("NITG_BIN_Label"),
@@ -273,13 +273,26 @@ def compute(
     # -----------------------------------------------------------
     # 4. Add remaining base columns
     # -----------------------------------------------------------
+    # 4a. invoice_id: use Invoice_file_number; if null/NaN, parse from source_file
+    #     e.g. "RSA/.../418236_2402_WA.xlsx" → extract "2402" → "IWA2402"
+    _invoice_file_number = pl.col("Invoice_file_number").cast(pl.Utf8).str.strip_chars()
+    _invoice_id_from_filename = pl.lit("IWA") + pl.col("source_file").cast(pl.Utf8).str.extract(
+        r"/[^/]*?_(\d{4})_[^/]*$", 1
+    )
+
     result = claims_base.with_columns(
-        pl.col("Invoice_file_number").alias(WarrantyClaim.invoice_id),
-        pl.coalesce(
-            pl.col("Expense_month").str.to_date("%Y-%m-%d", strict=False),
-            pl.lit("1899-12-30").str.to_date("%Y-%m-%d")
-            + pl.duration(days=pl.col("Expense_month").cast(pl.Int64, strict=False)),
-        ).alias(WarrantyClaim.invoice_date),
+        pl.when(
+            _invoice_file_number.is_null()
+            | (_invoice_file_number == "")
+            | (_invoice_file_number.str.to_uppercase() == "NAN")
+        )
+        .then(_invoice_id_from_filename)
+        .otherwise(_invoice_file_number)
+        .alias(WarrantyClaim.invoice_id),
+        # 4b. invoice_date: use Invoice_month (YYYYMM → 1st of that month)
+        (pl.col("Invoice_month").cast(pl.Utf8).str.strip_chars() + pl.lit("01"))
+        .str.to_date("%Y%m%d", strict=False)
+        .alias(WarrantyClaim.invoice_date),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
     )
