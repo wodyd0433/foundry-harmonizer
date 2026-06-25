@@ -23,8 +23,7 @@ def _build_master_table(lazy_df: pl.LazyFrame) -> pl.DataFrame:
             pl.first("Mileage"),
             pl.first("Mileage_type"),
             pl.first("Repair_date"),
-            pl.first("Application_number"),
-            pl.first("Credit_note_date"),
+            pl.first("_source_filename"),
             pl.first("Project"),
             pl.first("Spare_part_number"),
             pl.col("Serial_part_number").alias("serial_number_agg"),
@@ -61,8 +60,11 @@ def _build_master_table(lazy_df: pl.LazyFrame) -> pl.DataFrame:
             pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
             pl.col("Country").alias(MasterTable.country),
             pl.col("Country").alias(MasterTable.market),
-            pl.col("Application_number").alias(MasterTable.invoice_id),
-            pl.col("Credit_note_date").alias(MasterTable.invoice_date),
+            pl.col("_source_filename").str.extract(r"YEI-LG_Energy_Solution-(\d{4})-MD_").alias(MasterTable.invoice_id),
+            pl.col("_source_filename")
+            .str.extract(r"-MD_(\d{4}-\d{2}-\d{2})")
+            .str.to_date("%Y-%m-%d")
+            .alias(MasterTable.invoice_date),
             pl.col("Project").alias(MasterTable.project),
             pl.col("Spare_part_number").alias(MasterTable.part_number),
             pl.col("serial_number_final").alias(MasterTable.serial_number),

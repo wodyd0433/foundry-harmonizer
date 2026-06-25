@@ -102,8 +102,13 @@ def _build_warranty_claim(lazy_df: pl.LazyFrame) -> pl.DataFrame:
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
             pl.col("Country").alias(WarrantyClaim.country),
             pl.col("Country").alias(WarrantyClaim.market),
-            pl.col("Application_number").alias(WarrantyClaim.invoice_id),
-            pl.col("Credit_note_date").alias(WarrantyClaim.invoice_date),
+            pl.col("_source_filename")
+            .str.extract(r"YEI-LG_Energy_Solution-(\d{4})-MD_")
+            .alias(WarrantyClaim.invoice_id),
+            pl.col("_source_filename")
+            .str.extract(r"-MD_(\d{4}-\d{2}-\d{2})")
+            .str.to_date("%Y-%m-%d")
+            .alias(WarrantyClaim.invoice_date),
             pl.col("Project").alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost_sum").alias(WarrantyClaim.part_cost),

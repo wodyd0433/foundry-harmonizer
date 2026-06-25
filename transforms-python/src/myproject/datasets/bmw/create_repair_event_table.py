@@ -18,14 +18,16 @@ def _build_repair_event(lazy_df: pl.LazyFrame) -> pl.DataFrame:
     # 1. Normalise to claim-level first (group by Claim_ID)
     # -----------------------------------------------------------
     claim_df = (
-        lazy_df
-        .group_by("Claim_ID")
+        lazy_df.group_by("Claim_ID")
         .agg(
             pl.first("VIN"),
             pl.first("Repair_date"),
             pl.first("Mileage"),
             pl.first("Mileage_type"),
-            pl.first("Credit_note_date").alias("invoice_date"),
+            pl.first("_source_filename")
+            .str.extract(r"-MD_(\d{4}-\d{2}-\d{2})")
+            .str.to_date("%Y-%m-%d")
+            .alias("invoice_date"),
             pl.first("Project"),
             pl.first("Labor_Cost"),
             pl.col("Part_Cost").sum().alias("part_cost_sum"),
