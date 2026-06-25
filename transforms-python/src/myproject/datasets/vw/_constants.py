@@ -163,6 +163,59 @@ def apply_project_mapping(
     return with_match
 
 
+def add_demounted_mounted_pjt(
+    claims_lazy: pl.LazyFrame, master_lazy: pl.LazyFrame
+) -> pl.LazyFrame:
+    """각 라인에 ``demounted_pjt`` / ``mounted_pjt`` 컬럼을 부여.
+
+    ``apply_project_mapping`` (event 단위 단일 PJT broadcast) 과 달리, 이 함수는
+    탈거 부품과 장착 부품 **각각** 을 PN→PJT 마스터로 조회하여 line 단위로 두 개의
+    PJT 컬럼을 노출한다. ``vw_invalid_module_claim`` validation rule 이 교체 전후
+    PJT 일치 여부 / 비-LGES 부품 여부를 판정하는 데 사용한다.
+
+    조회 규칙:
+      - ``demounted_part`` / ``mounted_part`` 를 각각
+        ``_normalize_part_number_expr`` 로 정규화 (BatterieModule swap-form 보정).
+      - 정규화된 PN 을 master (``module_pn → pjt``) 와 left join.
+      - part 가 null 이거나 master 에 없으면 해당 ``*_pjt`` 는 null.
+
+    validation rule 의 해석 (line 단위, 양쪽 부품이 모두 존재하는 라인만 평가):
+      - 정상: ``demounted_pjt`` 와 ``mounted_pjt`` 가 둘 다 non-null 이고 동일.
+      - 오청구: 한쪽이라도 null (비-LGES 부품) 또는 서로 다른 PJT (불가능한 교체).
+
+    Returns:
+        ``claims_lazy`` 의 모든 원본 컬럼 + ``demounted_pjt`` + ``mounted_pjt``.
+    """
+    master_lookup = master_lazy.select(
+        pl.col("module_pn"),
+        pl.col("pjt"),
+    ).unique(subset=["module_pn"])
+
+    return (
+        claims_lazy.with_columns(
+            _normalize_part_number_expr("demounted_part").alias("_demounted_norm"),
+            _normalize_part_number_expr("mounted_part").alias("_mounted_norm"),
+        )
+        .join(
+            master_lookup.select(
+                pl.col("module_pn").alias("_demounted_norm"),
+                pl.col("pjt").alias("demounted_pjt"),
+            ),
+            on="_demounted_norm",
+            how="left",
+        )
+        .join(
+            master_lookup.select(
+                pl.col("module_pn").alias("_mounted_norm"),
+                pl.col("pjt").alias("mounted_pjt"),
+            ),
+            on="_mounted_norm",
+            how="left",
+        )
+        .drop("_demounted_norm", "_mounted_norm")
+    )
+
+
 # PK 생성에서 동일 (vin, repair_date) 안의 행을 정렬할 때 사용할 컬럼.
 # 모든 stable cost / part / claim_key / data_source 값을 정렬에 포함하여
 # build 간 row 순서가 결정론적이게 한다.

@@ -22,6 +22,12 @@ VW Downloader 가 생성한 `VW_combined` (BatterieModule + KTSL_S435 + LGP_TPI 
        * ``extra_cost_tf100``   (정의서의 ``Other_Cost_TF100`` 에 대응)
        * ``total_cost_tf100``
 
+4. **모듈 PN → PJT 조회 (demounted_pjt / mounted_pjt)**
+   - 탈거/장착 부품 번호를 각각 PN→PJT 마스터로 조회하여 line 단위 PJT 두 컬럼 부여.
+   - ``vw_invalid_module_claim`` validation rule 이 교체 전후 PJT 일치 여부 및
+     비-LGES 부품 여부를 판정하는 근거.
+   - part 가 null 이거나 master 에 없으면 해당 pjt 는 null.
+
 3. 기존 컬럼은 그대로 보존하고, 위의 새 컬럼만 부가한다.
    - 원본 cost 컬럼은 "post-TF (실제 청구)" 의미를 그대로 유지한다.
    - 다운스트림 Harmonizer transform 들이 표준 스키마 (RepairEvent / WarrantyClaim /
@@ -40,6 +46,7 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.customer import Customer
+from . import _constants as C
 
 
 # 정의서 규칙: TF 컬럼이 없거나 null/0 인 경우 100% 로 간주
@@ -80,9 +87,12 @@ def _back_calculate_to_tf100(cost_col: str) -> pl.Expr:
         "Datasets/Customers/VW/02. Field Action_Specific/Combined/"
         "VW_combined"
     ),
+    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )
 def compute(
-    vw_combined: LightweightInput, output_dataset: LightweightOutput
+    vw_combined: LightweightInput,
+    module_pn_master: LightweightInput,
+    output_dataset: LightweightOutput,
 ) -> None:
     """VW_combined → VW Harmonized 변환."""
     df = (
@@ -106,5 +116,8 @@ def compute(
             _back_calculate_to_tf100("total_cost").alias("total_cost_tf100"),
         )
     )
+
+    # ---- 4. demounted_pjt / mounted_pjt (PN→PJT 마스터 line 단위 조회) ----
+    df = C.add_demounted_mounted_pjt(df, module_pn_master.polars(lazy=True))
 
     output_dataset.write_table(df)
