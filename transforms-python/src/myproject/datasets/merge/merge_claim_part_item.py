@@ -12,7 +12,7 @@ from ...schemas.claim_part_item import ClaimPartItem
     jlr_dataset=Input("ri.foundry.main.dataset.8ea1bf16-ff8e-4e0e-b023-e3d6419e43b6"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.f1d7ca2a-07f3-437e-a4c6-21fa3507721f"),
     pag_dataset=Input("ri.foundry.main.dataset.4a20fa4a-cf32-41d6-b13f-b672b1ff4bd3"),
-    bmw_dataset=Input("ri.foundry.main.dataset.9570d43d-31e1-4079-9917-d2f227e77811"),
+    bmw_dataset=Input("ri.foundry.main.dataset.814fbf1f-c2ad-41c6-88e5-bd2d5bf74acb"),
     gm_dataset=Input("ri.foundry.main.dataset.7085b332-7a83-4aa2-b262-3998e075d3df"),
     hkmc_dataset=Input("ri.foundry.main.dataset.a6394396-ee6b-4df9-862a-5f15d50067bc"),
     psa_dataset=Input("ri.foundry.main.dataset.4b0f7865-9c89-46a0-a9e4-c905826fb697"),

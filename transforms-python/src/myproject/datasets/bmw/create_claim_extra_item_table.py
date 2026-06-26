@@ -15,7 +15,7 @@ from ...schemas.customer import Customer
 from ...schemas.claim_extra_item import ClaimExtraItem
 
 # BMW extra cost columns (already float in enriched)
-_BMW_EXTRA_COLS = ["Handling_Charge", "Surcharge"]
+_BMW_EXTRA_COLS = ["Handling_Charge", "Surcharge", "Additional_parts_total"]
 
 
 def _build_extra_items(

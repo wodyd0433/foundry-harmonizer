@@ -12,7 +12,7 @@ from ...schemas.vehicle import Vehicle
     jlr_dataset=Input("ri.foundry.main.dataset.40d15429-5985-4fe4-8c56-37b3825b8bb6"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.9dafd95a-0b19-488d-870a-4759c197a3cb"),
     pag_dataset=Input("ri.foundry.main.dataset.1e2cd922-5b0e-4f50-b866-3d5a628313f4"),
-    bmw_dataset=Input("ri.foundry.main.dataset.6eec846c-588c-4a17-9c9b-05d90e0dba10"),
+    bmw_dataset=Input("ri.foundry.main.dataset.df0586d1-0561-4b8c-bef1-eafa738d7482"),
     gm_dataset=Input("ri.foundry.main.dataset.97c3882e-59b4-43ef-b126-f242a87a458e"),
     hkmc_dataset=Input("ri.foundry.main.dataset.caa36dcb-5905-4cfd-90a8-12d73c92ad3c"),
     psa_dataset=Input("ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"),

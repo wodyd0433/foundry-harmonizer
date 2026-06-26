@@ -11,7 +11,7 @@ from ...schemas.master_table import MasterTable
     jlr_dataset=Input("ri.foundry.main.dataset.de73a14b-6359-4d5d-95b7-47252b3e262d"),
     fca_gsw_dataset=Input("ri.foundry.main.dataset.13af73e3-fbc2-4511-ae70-ad988d3fe824"),
     pag_dataset=Input("ri.foundry.main.dataset.fad7875b-958c-4228-9895-5a6b96c9d8cc"),
-    bmw_dataset=Input("ri.foundry.main.dataset.f993957d-e0ba-4800-bdbf-8340f4c37156"),
+    bmw_dataset=Input("ri.foundry.main.dataset.7f979953-de22-4923-a54e-d0c27c8d72f3"),
     volvo_dataset=Input("ri.foundry.main.dataset.71f3033c-e10c-476c-8d9b-72dd05b66aa2"),
     psa_dataset=Input("ri.foundry.main.dataset.0d0beb66-afa0-4420-9ef4-1186bed98c2c"),
     rsa_dataset=Input("ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3"),
