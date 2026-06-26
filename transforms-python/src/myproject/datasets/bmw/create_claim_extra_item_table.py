@@ -1,12 +1,13 @@
 """BMW Claim Extra Item — Handling_Charge, Surcharge, Additional_parts_total, Other_costs as extra cost items.
 
-BMW invoice extra cost columns (claim-level, repeated on every part line):
+BMW invoice extra cost columns vary per row (not necessarily repeated):
   - Handling_Charge: dealer handling charge
   - Surcharge (Surcharge_for_purchasing_costs): purchasing surcharge
   - Additional_parts_total : 5% of part costs
   - Other_costs: other miscellaneous costs
 
-One extra item row is generated per (Claim_ID, extra_type) where cost > 0.
+One extra item row is generated per (row, extra_type) where cost > 0.
+We process row-by-row (no group_by) and use a sequential index for PK uniqueness.
 technical_factor = 0.50 (stored as fraction in enriched, not percentage).
 """
 
@@ -25,29 +26,16 @@ def _build_extra_items(
     extra_cols: list[str],
 ) -> pl.DataFrame:
     """Unpivot extra cost columns into rows, filtering out zero/null entries."""
-    # Aggregate claim-level extra costs (take first since they repeat per line)
-    # Other_costs is STRING in enriched data, so cast to Float64 before aggregation
-    agg_exprs = [pl.first(c).cast(pl.Float64, strict=False).fill_null(0.0).alias(c) for c in extra_cols]
+    # Other_costs is STRING in enriched data, so cast to Float64
+    cast_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).alias(c) for c in extra_cols]
 
-    claim_extra = df.group_by("Claim_ID").agg(
-        pl.first("VIN"),
-        pl.first("Credit_note_date"),
-        pl.first("currency_code"),
-        pl.first("technical_factor"),
-        pl.first("exchange_rate_to_usd"),
-        pl.first("Project"),
-        pl.first("Part_basket"),
-        *agg_exprs,
-    )
-
-    # Add row index per (VIN, Claim_ID) for uniqueness
-    claim_extra = claim_extra.with_columns(
+    base = df.with_columns(*cast_exprs).with_columns(
         pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_group_idx"),
     )
 
     frames = []
     for col_name in extra_cols:
-        frame = claim_extra.select(
+        frame = base.select(
             pl.concat_str(
                 [
                     pl.lit("BMW-"),

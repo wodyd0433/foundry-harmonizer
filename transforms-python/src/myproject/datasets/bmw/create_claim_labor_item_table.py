@@ -1,8 +1,8 @@
-"""BMW Claim Labor Item — one row per Claim_ID for labor (Remuneration) cost.
+"""BMW Claim Labor Item — one row per part line with non-zero Labor_Cost.
 
-BMW invoice: Labor_Cost (Remuneration_cost) is a claim-level value repeated on
-every part line. We group by Claim_ID and take first() to get one labor item
-per claim, filtering out claims with zero or null labor cost.
+BMW invoice: each row in enriched is a part line. Labor_Cost may vary per line
+even within the same (Claim_ID, Part_basket). We process row-by-row (no group_by)
+and use a sequential index for PK uniqueness.
 
 Notes:
   - labor_hours: not available in BMW invoice → NULL
@@ -22,20 +22,8 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 def _build_claim_labor_item(df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW claim labor item."""
     return (
-        df.group_by("Claim_ID")
-        .agg(
-            pl.first("VIN"),
-            pl.first("Labor_Cost"),
-            pl.first("Credit_note_date"),
-            pl.first("currency_code"),
-            pl.first("technical_factor"),
-            pl.first("exchange_rate_to_usd"),
-            pl.first("Project"),
-            pl.first("Part_basket"),
-        )
-        .filter(pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0))
+        df.filter(pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0))
         .with_columns(
-            # BMW invoices have no labor code; use "labor" as a standard placeholder
             pl.lit("labor").alias(ClaimLaborItem.labor_code),
             pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_group_idx"),
         )
