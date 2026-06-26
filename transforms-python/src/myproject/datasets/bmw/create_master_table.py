@@ -1,4 +1,10 @@
-"""BMW Master Table — QMS-compatible claim-level flat table from bmw_enriched.
+"""BMW Master Table — QMS-compatible claim-level flat table from warranty_claim + vehicle.
+
+Pipeline dependency:
+  1. claim_part_item, claim_labor_item, claim_extra_item (from bmw_enriched)
+  2. warranty_claim (from bmw_enriched + item tables)
+  3. repair_event (from warranty_claim)
+  4. master_table (this file) — from warranty_claim + vehicle
 
 One row per Claim_ID with vehicle info, dates, part/serial/DTC info.
 """
@@ -6,76 +12,38 @@ One row per Claim_ID with vehicle info, dates, part/serial/DTC info.
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
-from ...schemas.customer import Customer
 from ...schemas.master_table import MasterTable
 
 
-def _build_master_table(lazy_df: pl.LazyFrame) -> pl.DataFrame:
-    """Shared transformation logic for BMW master table."""
-    return (
-        lazy_df.group_by("Claim_ID")
-        .agg(
-            pl.first("VIN"),
-            pl.first("Series"),
-            pl.first("Production_date"),
-            pl.first("Registration_date"),
-            pl.first("Country"),
-            pl.first("Mileage"),
-            pl.first("Mileage_type"),
-            pl.first("Repair_date"),
-            pl.first("_source_filename"),
-            pl.first("Project"),
-            pl.first("Spare_part_number"),
-            pl.col("Serial_part_number").alias("serial_number_agg"),
-            pl.first("Defect_code"),
-            pl.first("Defect_description"),
-        )
-        .with_columns(
-            # serial_number: collect non-null part serials into a list
-            pl.col("serial_number_agg").list.drop_nulls().alias("serial_number_raw"),
-            # dtc: single defect code → list
-            pl.when(pl.col("Defect_code").is_not_null() & (pl.col("Defect_code") != ""))
-            .then(pl.concat_list(pl.col("Defect_code")))
-            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
-            .alias("dtc_list"),
-        )
-        .with_columns(
-            pl.when(pl.col("serial_number_raw").list.len() > 0)
-            .then(pl.col("serial_number_raw"))
-            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
-            .alias("serial_number_final"),
-        )
-        .select(
-            pl.col("Claim_ID").alias(MasterTable.claim_id),
-            pl.col("VIN").alias(MasterTable.vin),
-            pl.col("Series").alias(MasterTable.vehicle_name),
-            pl.col("Production_date").alias(MasterTable.assembly_date),
-            pl.col("Registration_date").alias(MasterTable.warranty_start_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),
-            pl.lit(Customer.BMW).alias(MasterTable.customer_id),
-            pl.col("Mileage").alias(MasterTable.mileage),
-            pl.col("Mileage_type").alias(MasterTable.mileage_type),
-            pl.col("Repair_date").alias(MasterTable.repair_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.occurrence_date),
-            pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
-            pl.col("Country").alias(MasterTable.country),
-            pl.col("Country").alias(MasterTable.market),
-            pl.col("_source_filename").str.extract(r"YEI-LG_Energy_Solution-(\d{4})-MD_").alias(MasterTable.invoice_id),
-            pl.col("_source_filename")
-            .str.extract(r"-MD_(\d{4}-\d{2}-\d{2})")
-            .str.to_date("%Y-%m-%d")
-            .alias(MasterTable.invoice_date),
-            pl.col("Project").alias(MasterTable.project),
-            pl.col("Spare_part_number").alias(MasterTable.part_number),
-            pl.col("serial_number_final").alias(MasterTable.serial_number),
-            pl.col("dtc_list").alias(MasterTable.dtc),
-            pl.col("Defect_description").alias(MasterTable.voc),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),
-        )
-        .collect()
+def _build_master_table(warranty_df: pl.DataFrame, vehicle_df: pl.DataFrame) -> pl.DataFrame:
+    """Build master table from warranty claims joined with vehicle info."""
+    master_df = warranty_df.join(vehicle_df, on="vin", how="left").select(
+        pl.col("claim_id").alias(MasterTable.claim_id),
+        pl.col("vin").alias(MasterTable.vin),
+        pl.col("model").alias(MasterTable.vehicle_name),
+        pl.col("assembly_date").alias(MasterTable.assembly_date),
+        pl.col("warranty_start_date").alias(MasterTable.warranty_start_date),
+        pl.lit(None).cast(pl.Date).alias(MasterTable.vehicle_received_date),
+        pl.col("customer_id").alias(MasterTable.customer_id),
+        pl.col("mileage").alias(MasterTable.mileage),
+        pl.col("mileage_type").alias(MasterTable.mileage_type),
+        pl.col("repair_date").alias(MasterTable.repair_date),
+        pl.col("occurrence_date").alias(MasterTable.occurrence_date),
+        pl.col("received_date").alias(MasterTable.received_date),
+        pl.col("country").alias(MasterTable.country),
+        pl.col("market").alias(MasterTable.market),
+        pl.col("invoice_id").alias(MasterTable.invoice_id),
+        pl.col("invoice_date").alias(MasterTable.invoice_date),
+        pl.col("project").alias(MasterTable.project),
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.part_number),
+        pl.col("serial_number").alias(MasterTable.serial_number),
+        pl.col("dtc").alias(MasterTable.dtc),
+        pl.col("voc").alias(MasterTable.voc),
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),
     )
+    return master_df
 
 
 @transform.using(
@@ -83,10 +51,15 @@ def _build_master_table(lazy_df: pl.LazyFrame) -> pl.DataFrame:
         "ri.foundry.main.dataset.f993957d-e0ba-4800-bdbf-8340f4c37156",
         checks=MasterTable.checks(),
     ),
-    bmw_enriched=Input("ri.foundry.main.dataset.81115616-22ad-45f5-8df9-a1ff06f8f330"),
+    bmw_warranty_claim=Input("ri.foundry.main.dataset.4e06b41b-3688-4430-b6e3-8757cb3b473c"),
+    bmw_vehicle=Input("ri.foundry.main.dataset.6eec846c-588c-4a17-9c9b-05d90e0dba10"),
 )
-def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
-    result = _build_master_table(bmw_enriched.polars(lazy=True))
+def compute_1(
+    output_dataset: LightweightOutput,
+    bmw_warranty_claim: LightweightInput,
+    bmw_vehicle: LightweightInput,
+):
+    result = _build_master_table(bmw_warranty_claim.polars(), bmw_vehicle.polars())
     output_dataset.write_table(result)
 
 
@@ -95,8 +68,13 @@ def compute_1(output_dataset: LightweightOutput, bmw_enriched: LightweightInput)
         "ri.foundry.main.dataset.7f979953-de22-4923-a54e-d0c27c8d72f3",
         checks=MasterTable.checks(),
     ),
-    bmw_enriched=Input("ri.foundry.main.dataset.6994bf0f-3d35-4ecf-9900-42c257e49a01"),
+    bmw_warranty_claim=Input("ri.foundry.main.dataset.eb3e81c7-1606-44b0-bff4-bd2a848e9032"),
+    bmw_vehicle=Input("ri.foundry.main.dataset.df0586d1-0561-4b8c-bef1-eafa738d7482"),
 )
-def compute_2(output_dataset: LightweightOutput, bmw_enriched: LightweightInput):
-    result = _build_master_table(bmw_enriched.polars(lazy=True))
+def compute_2(
+    output_dataset: LightweightOutput,
+    bmw_warranty_claim: LightweightInput,
+    bmw_vehicle: LightweightInput,
+):
+    result = _build_master_table(bmw_warranty_claim.polars(), bmw_vehicle.polars())
     output_dataset.write_table(result)
