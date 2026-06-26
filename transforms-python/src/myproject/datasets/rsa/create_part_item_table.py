@@ -82,7 +82,7 @@ def compute(
 
     # Apply project and component logic
     input_df = input_df.with_columns(
-        pl.struct(["Vehicle_project", "Vehicle_plant", "Vehicle_body", "Defective_part_BIN", "Supplier_account"])
+        pl.struct(["Vehicle_project", "Vehicle_plant", "Vehicle_body", "Defective_part_BIN", "Supplier_account", "Defective_part", "Set_Label"])
         .map_elements(
             lambda x: determine_project(
                 x["Vehicle_project"],
@@ -90,6 +90,8 @@ def compute(
                 x["Vehicle_body"],
                 x["Defective_part_BIN"],
                 supplier_account=x["Supplier_account"],
+                defective_part=x["Defective_part"],
+                set_label=x["Set_Label"],
             ),
             return_dtype=pl.Utf8,
         )

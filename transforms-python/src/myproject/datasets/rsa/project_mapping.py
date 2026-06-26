@@ -1,6 +1,8 @@
 """Shared RSA project / component mapping logic."""
 
-# Defective_part_BIN → project mapping for Vehicle_project X10
+# ---------------------------------------------------------------------------
+# Defective_part_BIN (or Defective_part) → project mapping for X10 (427740)
+# ---------------------------------------------------------------------------
 _X10_PART_MAP = {
     "295B99236R": "BT4NR",
     "295B99908R": "BT4NR",
@@ -21,7 +23,29 @@ _X10_PART_MAP = {
     "293A09896R": "BT4NR",
 }
 
+# ---------------------------------------------------------------------------
+# Set_Label → project mapping for X10 (last-resort fallback)
+#
+# 근거:
+#   - "REPROG BMS XLR"       : BMS 리프로그래밍 (XLR 모듈) → BT4XLR (사용자 확인)
+#   - "MODULE LONG RANGE *"  : Long Range 모듈 교체          → BT4LR
+#   - "MODULE NORM RANGE *"  : Normal Range 모듈 교체        → BT4NR
+#   - "MOD NORM RANG *"      : 동일 (약어)                   → BT4NR
+#
+# 미확인 항목 (추후 추가 예정):
+#   - "BMS VE"               : 미확인 (NaN→NaN 포함, 김성은님 확인 중)
+#   - "REPROG BMS LR+NR"     : LR/NR 혼합 표기, 미확인
+# ---------------------------------------------------------------------------
+_X10_SET_LABEL_MAP = {
+    "REPROG BMS XLR":           "BT4XLR",
+    "MODULE LONG RANGE X10_X61": "BT4LR",
+    "MODULE NORM RANGE X10_X09": "BT4NR",
+    "MOD NORM RANG X10_X09 X61": "BT4NR",
+}
+
+# ---------------------------------------------------------------------------
 # Vehicle_project prefix → project
+# ---------------------------------------------------------------------------
 _VEHICLE_PROJECT_MAP = {
     "X61": "BT1",
     "X62": "BT1",
@@ -31,7 +55,9 @@ _VEHICLE_PROJECT_MAP = {
     "XJB": "BT9",
 }
 
+# ---------------------------------------------------------------------------
 # Vehicle_plant keyword → project
+# ---------------------------------------------------------------------------
 _PLANT_MAP = {
     "DOUAI": None,  # handled separately (BCB / HCB)
     "FLINS": "BT4XLR",
@@ -40,7 +66,9 @@ _PLANT_MAP = {
     "PALENCIA": "BT9",
 }
 
+# ---------------------------------------------------------------------------
 # Defective_part_BIN values that override component to "BMS"
+# ---------------------------------------------------------------------------
 _BMS_PARTS = {
     "293A02054R",
     "293A02596R",
@@ -58,7 +86,9 @@ _BMS_PARTS = {
     "293A09896R",
 }
 
+# ---------------------------------------------------------------------------
 # project → component
+# ---------------------------------------------------------------------------
 _COMPONENT_MAP = {
     "BT1": "Pack",
     "BT2": "Pack",
@@ -73,6 +103,11 @@ _COMPONENT_MAP = {
     "EV2020(HCB)": "Module",
 }
 
+# ---------------------------------------------------------------------------
+# 유효하지 않은 부품번호 sentinel 값
+# ---------------------------------------------------------------------------
+_EMPTY_PART_SENTINELS = {"", "-", "NAN"}
+
 
 def determine_project(
     vehicle_project: str | None,
@@ -80,11 +115,14 @@ def determine_project(
     vehicle_body: str | None,
     defective_part_bin: str | None,
     supplier_account: str | None = None,
+    defective_part: str | None = None,
+    set_label: str | None = None,
 ) -> str:
     """Determine project based on Supplier_account routing:
 
     - Supplier_account 418236 → Vehicle_plant based matching only
-    - Supplier_account 427740 → Vehicle_project based matching only
+    - Supplier_account 427740 → Vehicle_project based matching
+                                 (X10의 경우 3단계 fallback: BIN → part → set_label)
     - Otherwise → try both (plant first, then project)
 
     If nothing matches → "Non LGES Project"
@@ -97,11 +135,15 @@ def determine_project(
         return _match_by_plant(vehicle_plant, vehicle_body)
 
     if sa == "427740":
-        # --- Only Vehicle_project based matching ---
-        return _match_by_project(vehicle_project, defective_part_bin)
+        # --- Vehicle_project based matching (X10: 3단계 fallback) ---
+        return _match_by_project(
+            vehicle_project, defective_part_bin, defective_part, set_label
+        )
 
     # --- Fallback: try both (project first, then plant) ---
-    result = _match_by_project(vehicle_project, defective_part_bin)
+    result = _match_by_project(
+        vehicle_project, defective_part_bin, defective_part, set_label
+    )
     if result != "Non LGES Project":
         return result
     return _match_by_plant(vehicle_plant, vehicle_body)
@@ -129,19 +171,49 @@ def _match_by_plant(vehicle_plant: str | None, vehicle_body: str | None) -> str:
     return "Non LGES Project"
 
 
-def _match_by_project(vehicle_project: str | None, defective_part_bin: str | None) -> str:
-    """Match project by Vehicle_project prefix."""
+def _lookup_x10_part(part: str | None) -> str | None:
+    """단일 부품번호를 _X10_PART_MAP에서 조회. 유효하지 않으면 None 반환."""
+    if part:
+        key = part.strip().upper()
+        if key not in _EMPTY_PART_SENTINELS:
+            return _X10_PART_MAP.get(key)
+    return None
+
+
+def _match_by_project(
+    vehicle_project: str | None,
+    defective_part_bin: str | None,
+    defective_part: str | None = None,
+    set_label: str | None = None,
+) -> str:
+    """Match project by Vehicle_project prefix.
+
+    X10 (427740) 전용 3단계 fallback:
+      1. Defective_part_BIN  — 배터리 BIN 레벨 부품번호 (기본)
+      2. Defective_part      — 차량 레벨 부품번호 (BIN이 "-"/NaN일 때)
+      3. Set_Label           — 작업 유형 레이블 (부품번호 모두 없을 때)
+    """
     if vehicle_project:
         vp_upper = vehicle_project.strip().upper()
         for prefix, proj in _VEHICLE_PROJECT_MAP.items():
             if vp_upper.startswith(prefix):
                 return proj
 
-        # X10: need to look up Defective_part_BIN
+        # X10: 3단계 fallback
         if vp_upper.startswith("X10"):
-            if defective_part_bin:
-                part_key = defective_part_bin.strip().upper()
-                proj = _X10_PART_MAP.get(part_key)
+            # Step 1: Defective_part_BIN
+            proj = _lookup_x10_part(defective_part_bin)
+            if proj:
+                return proj
+
+            # Step 2: Defective_part (BIN 컬럼이 비어있을 때 차량 레벨 컬럼 사용)
+            proj = _lookup_x10_part(defective_part)
+            if proj:
+                return proj
+
+            # Step 3: Set_Label (부품번호로도 매핑 불가한 경우 — REPROG 등)
+            if set_label:
+                proj = _X10_SET_LABEL_MAP.get(set_label.strip())
                 if proj:
                     return proj
 
