@@ -1,4 +1,4 @@
-"""BMW Claim Labor Item — one row per part line with non-zero Labor_Cost.
+"""BMW Claim Labor Item — one row per part line, including zero-cost rows.
 
 BMW invoice: each row in enriched is a part line. Labor_Cost may vary per line
 even within the same (Claim_ID, Part_basket). We process row-by-row (no group_by)
@@ -10,6 +10,9 @@ Notes:
   - labor_code: not available in BMW invoice; defaulted to "labor"
   - labor_description: not available → NULL
   - technical_factor = 0.50 (stored as fraction in enriched, not percentage).
+
+Note: All rows are included (no filter on Labor_Cost > 0) to preserve stable
+sequential indices across downstream pipeline stages.
 """
 
 import polars as pl
@@ -22,10 +25,9 @@ from ...schemas.claim_labor_item import ClaimLaborItem
 def _build_claim_labor_item(df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW claim labor item."""
     return (
-        df.filter(pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0))
-        .with_columns(
+        df.with_columns(
             pl.lit("labor").alias(ClaimLaborItem.labor_code),
-            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_group_idx"),
+            pl.cum_count("Claim_ID").over("VIN", "Claim_ID", "Part_basket").alias("_group_idx"),
         )
         .select(
             pl.concat_str(

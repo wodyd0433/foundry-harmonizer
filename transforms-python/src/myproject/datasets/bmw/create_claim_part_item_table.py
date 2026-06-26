@@ -1,10 +1,12 @@
-"""BMW Claim Part Item — one row per spare-part line (Line_No) with non-zero Part_Cost.
+"""BMW Claim Part Item — one row per spare-part line, including zero-cost rows.
 
 BMW invoice: each row in enriched is already a part line item.
   - Part_Cost (Replacement_costs): the cost of the spare part for this line.
   - Spare_part_number: part number for this line.
-  - Line_No: line identifier within the claim.
   - technical_factor = 0.50 (stored as fraction in enriched, not percentage).
+
+Note: All rows are included (no filter on Part_Cost > 0) to preserve stable
+sequential indices across downstream pipeline stages.
 """
 
 import polars as pl
@@ -17,9 +19,10 @@ from ...schemas.claim_part_item import ClaimPartItem
 def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW claim part item."""
     return (
-        df.filter(pl.col("Part_Cost").is_not_null() & (pl.col("Part_Cost") > 0.0))
-        .with_columns(
-            pl.cum_count("Serial_part_number").over("VIN", "Claim_ID", "Serial_part_number").alias("_group_idx"),
+        df.with_columns(
+            pl.cum_count("Serial_part_number")
+            .over("VIN", "Claim_ID", "Serial_part_number", "Part_basket")
+            .alias("_group_idx"),
         )
         .select(
             pl.concat_str(

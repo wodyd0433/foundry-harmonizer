@@ -6,9 +6,12 @@ BMW invoice extra cost columns vary per row (not necessarily repeated):
   - Additional_parts_total : 5% of part costs
   - Other_costs: other miscellaneous costs
 
-One extra item row is generated per (row, extra_type) where cost > 0.
+One extra item row is generated per (row, extra_type), including zero-cost rows.
 We process row-by-row (no group_by) and use a sequential index for PK uniqueness.
 technical_factor = 0.50 (stored as fraction in enriched, not percentage).
+
+Note: All rows are included (no filter on extra_cost > 0) to preserve stable
+sequential indices across downstream pipeline stages.
 """
 
 import polars as pl
@@ -30,7 +33,7 @@ def _build_extra_items(
     cast_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).alias(c) for c in extra_cols]
 
     base = df.with_columns(*cast_exprs).with_columns(
-        pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_group_idx"),
+        pl.cum_count("Claim_ID").over("VIN", "Claim_ID", "Part_basket").alias("_group_idx"),
     )
 
     frames = []
@@ -73,7 +76,7 @@ def _build_extra_items(
             ),
             pl.col("Project").alias(ClaimExtraItem.project),
             pl.lit("Pack").alias(ClaimExtraItem.component),
-        ).filter(pl.col(ClaimExtraItem.extra_cost) > 0.0)
+        )
         frames.append(frame.collect())
 
     return pl.concat(frames) if frames else pl.DataFrame(schema=ClaimExtraItem.SCHEMA)
