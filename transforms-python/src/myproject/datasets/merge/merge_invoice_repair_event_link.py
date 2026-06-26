@@ -15,9 +15,15 @@ def compute(
     df = invoice_claim_link.polars()
 
     # Deduplicate to unique (invoice_pk, repair_event_pk) pairs
+    # null invoice_pk / repair_event_pk 모두 제거:
+    # - null invoice_pk: BMW 등 일부 고객사에서 invoice와 연결되지 않은 repair event 발생
+    #   → downstream PK check (InvoiceValidationAggregate.checks()) 실패 원인
     result = (
         df.select("invoice_pk", "repair_event_pk")
-        .filter(pl.col("repair_event_pk").is_not_null())
+        .filter(
+            pl.col("repair_event_pk").is_not_null()
+            & pl.col("invoice_pk").is_not_null()
+        )
         .unique()
     )
 
