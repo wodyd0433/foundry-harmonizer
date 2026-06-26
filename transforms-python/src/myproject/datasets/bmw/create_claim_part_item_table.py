@@ -18,6 +18,9 @@ def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW claim part item."""
     return (
         df.filter(pl.col("Part_Cost").is_not_null() & (pl.col("Part_Cost") > 0.0))
+        .with_columns(
+            pl.cum_count("Serial_part_number").over("VIN", "Claim_ID", "Serial_part_number").alias("_group_idx"),
+        )
         .select(
             pl.concat_str(
                 [
@@ -26,10 +29,12 @@ def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
                     pl.lit("-"),
                     pl.col("Claim_ID"),
                     pl.lit("-"),
-                    pl.col("Line_No").fill_null("0"),
+                    pl.col("Serial_part_number").fill_null("unknown"),
                     pl.lit("-"),
-                    pl.col("Spare_part_number").fill_null("unknown"),
+                    pl.col("Part_basket").fill_null("unknown"),
                     pl.lit("-part"),
+                    pl.lit("-"),
+                    pl.col("_group_idx").cast(pl.Utf8),
                 ]
             ).alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str(

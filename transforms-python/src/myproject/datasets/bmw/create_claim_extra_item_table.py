@@ -36,7 +36,13 @@ def _build_extra_items(
         pl.first("technical_factor"),
         pl.first("exchange_rate_to_usd"),
         pl.first("Project"),
+        pl.first("Part_basket"),
         *agg_exprs,
+    )
+
+    # Add row index per (VIN, Claim_ID) for uniqueness
+    claim_extra = claim_extra.with_columns(
+        pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_group_idx"),
     )
 
     frames = []
@@ -49,6 +55,10 @@ def _build_extra_items(
                     pl.lit("-"),
                     pl.col("Claim_ID"),
                     pl.lit(f"-extra-{col_name}"),
+                    pl.lit("-"),
+                    pl.col("Part_basket").fill_null("unknown"),
+                    pl.lit("-"),
+                    pl.col("_group_idx").cast(pl.Utf8),
                 ]
             ).alias(ClaimExtraItem.claim_extra_item_pk),
             pl.concat_str(

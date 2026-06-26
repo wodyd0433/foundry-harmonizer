@@ -31,15 +31,24 @@ def _build_claim_labor_item(df: pl.LazyFrame) -> pl.DataFrame:
             pl.first("technical_factor"),
             pl.first("exchange_rate_to_usd"),
             pl.first("Project"),
+            pl.first("Part_basket"),
         )
         .filter(pl.col("Labor_Cost").is_not_null() & (pl.col("Labor_Cost") > 0.0))
         .with_columns(
             # BMW invoices have no labor code; use "labor" as a standard placeholder
             pl.lit("labor").alias(ClaimLaborItem.labor_code),
+            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_group_idx"),
         )
         .select(
             pl.concat_str(
-                [pl.lit(Customer.BMW), pl.col("VIN"), pl.col("Claim_ID"), pl.col(ClaimLaborItem.labor_code)],
+                [
+                    pl.lit(Customer.BMW),
+                    pl.col("VIN"),
+                    pl.col("Claim_ID"),
+                    pl.col(ClaimLaborItem.labor_code),
+                    pl.col("Part_basket").fill_null("unknown"),
+                    pl.col("_group_idx").cast(pl.Utf8),
+                ],
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
