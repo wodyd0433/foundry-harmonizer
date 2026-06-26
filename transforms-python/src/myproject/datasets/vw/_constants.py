@@ -256,10 +256,43 @@ def add_pk_columns(df: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def claim_pk_expr() -> pl.Expr:
-    """WarrantyClaim.claim_pk 생성: 각 VW Harmonized 행 1개 = 1 claim_pk.
+    """WarrantyClaim.claim_pk — 대리점은 claim 단위, 본사는 행 단위 (하이브리드).
 
-    형식: ``"VW-{vin}-{repair_date}-{_row_seq}"``
-    선결 조건: ``add_pk_columns(df)`` 로 ``_row_seq`` 컬럼이 추가되어 있어야 함.
+    - 대리점 (``is_dealership=True``, KTSL): ``"VW-{vin}-{repair_date}-{claim_key}"``
+      → 한 claim_key(영수증) 의 모든 라인이 동일 claim_pk → 1 claim = 1 WarrantyClaim
+      헤더로 집계되고, ClaimPart/Labor/ExtraItem 라인들이 이 claim_pk 를 FK 로 참조
+      (다른 제조사와 동일한 헤더+라인 구조).
+    - 본사 (``is_dealership=False``, BatterieModule/LGP_TPI): ``"VW-{vin}-{repair_date}-{_row_seq}"``
+      → 행 단위 유지. LGP_TPI 취소/재청구(reversal) 행들은 같은 claim_key 를 공유하므로
+      claim_key 기반이면 claim_pk 가 충돌한다. 행 단위(_row_seq)로 보존하여 이력을
+      끝까지 유지하면서 PK 고유성도 확보.
+
+    선결 조건: ``add_pk_columns(df)`` 로 ``_row_seq`` 컬럼, 그리고 ``is_dealership`` /
+    ``claim_key`` 컬럼이 있어야 함.
+    """
+    base = pl.concat_str(
+        [
+            pl.lit("VW-"),
+            pl.col("vin"),
+            pl.lit("-"),
+            pl.col("repair_date").cast(pl.Utf8),
+            pl.lit("-"),
+        ]
+    )
+    return (
+        pl.when(pl.col("is_dealership").fill_null(False))
+        .then(base + pl.col("claim_key"))
+        .otherwise(base + pl.col("_row_seq").cast(pl.Utf8))
+    )
+
+
+def line_seq_pk_expr() -> pl.Expr:
+    """라인 단위 고유 PK (ClaimPart/Labor/ExtraItem 의 item PK 생성용).
+
+    형식: ``"VW-{vin}-{repair_date}-{_row_seq}"`` — 항상 행 단위 고유.
+    claim_pk 는 대리점에선 claim 단위(여러 라인이 공유)라 item PK 로 못 쓰므로,
+    item PK 는 이 라인 고유 키에 ``-PART`` / ``-LABOR`` / ``-EXTRA`` suffix 를 붙인다.
+    선결 조건: ``add_pk_columns(df)`` 로 ``_row_seq`` 컬럼이 있어야 함.
     """
     return pl.concat_str(
         [

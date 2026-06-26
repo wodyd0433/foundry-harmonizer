@@ -50,12 +50,14 @@ def compute(
         )
         .with_columns(
             C.claim_pk_expr().alias("_claim_pk"),
+            C.line_seq_pk_expr().alias("_line_pk"),
             (pl.col("tf").cast(pl.Float64).abs() / 100.0).alias("_tf_decimal"),
             pl.col("project").alias("_project"),
         )
         .select(
-            # PSA 패턴: claim_pk + suffix
-            (pl.col("_claim_pk") + pl.lit("-PART")).alias(
+            # item PK 는 라인 고유 키(_line_pk)+suffix. claim_pk 는 claim 단위(대리점)라
+            # 한 claim 안에서 라인마다 중복되므로 item PK 로 쓸 수 없음.
+            (pl.col("_line_pk") + pl.lit("-PART")).alias(
                 ClaimPartItem.claim_part_item_pk
             ),
             pl.col("_claim_pk").alias(ClaimPartItem.claim_pk),

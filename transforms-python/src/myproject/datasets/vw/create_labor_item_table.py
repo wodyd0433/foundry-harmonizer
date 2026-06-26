@@ -45,6 +45,7 @@ def compute(
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
         .with_columns(
             C.claim_pk_expr().alias("_claim_pk"),
+            C.line_seq_pk_expr().alias("_line_pk"),
             (pl.col("tf").cast(pl.Float64).abs() / 100.0).alias("_tf_decimal"),
             pl.col("project").alias("_project"),
             # cost_per_hour = labor_cost_tf100 / labor_hour (단, labor_hour > 0 일 때)
@@ -54,7 +55,8 @@ def compute(
             .alias("_cost_per_hour"),
         )
         .select(
-            (pl.col("_claim_pk") + pl.lit("-LABOR")).alias(
+            # item PK 는 라인 고유 키(_line_pk)+suffix (claim_pk 는 claim 단위라 라인 중복)
+            (pl.col("_line_pk") + pl.lit("-LABOR")).alias(
                 ClaimLaborItem.claim_labor_item_pk
             ),
             pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
