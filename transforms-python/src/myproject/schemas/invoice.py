@@ -82,6 +82,27 @@ class InvoiceValidationAggregate:
         "total_contestable_cost",
         "contestable_cost_ratio",
         "contestable_cost_ratio_critical",
+        # Group 5: Claim-centric cost breakdown by highest_severity
+        # Counts
+        "claim_count_critical",
+        "claim_count_warning",
+        "claim_count_info",
+        "claim_count_pass",
+        # Total cost before TF (PSA: use this directly)
+        "claim_total_cost_critical",
+        "claim_total_cost_warning",
+        "claim_total_cost_info",
+        "claim_total_cost_pass",
+        # Total cost after TF (default customers: use this)
+        "claim_total_cost_tf_critical",
+        "claim_total_cost_tf_warning",
+        "claim_total_cost_tf_info",
+        "claim_total_cost_tf_pass",
+        # Contestable cost apportioned to claims by their RE's highest_severity
+        "claim_contestable_cost_critical",
+        "claim_contestable_cost_warning",
+        "claim_contestable_cost_info",
+        "claim_contestable_cost_pass",
     ]
 
     @staticmethod
