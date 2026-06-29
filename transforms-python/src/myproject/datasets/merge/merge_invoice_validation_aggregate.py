@@ -65,7 +65,10 @@ def compute(
     cvr: LightweightInput,
     warranty_claim: LightweightInput,
 ) -> None:
-    link_df = link.polars()
+    # Exclude claims without an invoice_pk (e.g. BMW, which doesn't yet produce
+    # invoice_pk in its harmonised link table). Those claims will be included once
+    # the BMW invoice-claim link is updated by the POC team.
+    link_df = link.polars().filter(pl.col("invoice_pk").is_not_null())
     revs_df = revs.polars()
     invoice_df = invoice.polars().select("invoice_pk", "total_cost_usd")
     cvr_df = cvr.polars()
