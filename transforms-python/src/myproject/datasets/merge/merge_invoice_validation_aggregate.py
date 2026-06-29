@@ -179,52 +179,32 @@ def compute(
         .alias("claim_contestable_cost")
     )
 
-    # Step C — aggregate by (invoice_pk, highest_severity) then pivot
-    claim_agg = claims_enriched.group_by(["invoice_pk", "highest_severity"]).agg(
+    # Step C — aggregate all severity columns in a single group_by on invoice_pk.
+    # Using conditional aggregation avoids pivot() which can produce duplicate
+    # index rows when invoice_pk appears with multiple highest_severity values.
+    sev = pl.col("highest_severity")
+    claim_pivot = claims_enriched.group_by("invoice_pk").agg(
         [
-            pl.len().cast(pl.Int32).alias("claim_count"),
-            pl.col("total_cost").sum().alias("claim_total_cost"),
-            pl.col("total_cost_tf").sum().alias("claim_total_cost_tf"),
-            pl.col("claim_contestable_cost").sum().alias("claim_contestable_cost"),
-        ]
-    )
-
-    # Pivot: one column per severity per metric
-    claim_pivot = claim_agg.pivot(
-        on="highest_severity",
-        index="invoice_pk",
-        values=["claim_count", "claim_total_cost", "claim_total_cost_tf", "claim_contestable_cost"],
-        aggregate_function="sum",
-    )
-
-    # Ensure all severity columns are present (fill missing severities with 0)
-    for sev in _SEVERITIES:
-        for metric, dtype in [
-            ("claim_count", pl.Int32),
-            ("claim_total_cost", pl.Float64),
-            ("claim_total_cost_tf", pl.Float64),
-            ("claim_contestable_cost", pl.Float64),
-        ]:
-            col = f"{metric}_{sev}"
-            if col not in claim_pivot.columns:
-                claim_pivot = claim_pivot.with_columns(pl.lit(None).cast(dtype).alias(col))
-
-    claim_pivot = claim_pivot.with_columns(
-        [
-            pl.col(f"claim_count_{sev}").fill_null(0).cast(pl.Int32)
-            for sev in _SEVERITIES
-        ]
-        + [
-            pl.col(f"claim_total_cost_{sev}").fill_null(0.0)
-            for sev in _SEVERITIES
-        ]
-        + [
-            pl.col(f"claim_total_cost_tf_{sev}").fill_null(0.0)
-            for sev in _SEVERITIES
-        ]
-        + [
-            pl.col(f"claim_contestable_cost_{sev}").fill_null(0.0)
-            for sev in _SEVERITIES
+            # counts
+            (sev == "critical").sum().cast(pl.Int32).alias("claim_count_critical"),
+            (sev == "warning").sum().cast(pl.Int32).alias("claim_count_warning"),
+            (sev == "info").sum().cast(pl.Int32).alias("claim_count_info"),
+            (sev == "pass").sum().cast(pl.Int32).alias("claim_count_pass"),
+            # total_cost (before TF)
+            pl.col("total_cost").filter(sev == "critical").sum().alias("claim_total_cost_critical"),
+            pl.col("total_cost").filter(sev == "warning").sum().alias("claim_total_cost_warning"),
+            pl.col("total_cost").filter(sev == "info").sum().alias("claim_total_cost_info"),
+            pl.col("total_cost").filter(sev == "pass").sum().alias("claim_total_cost_pass"),
+            # total_cost_tf (after TF)
+            pl.col("total_cost_tf").filter(sev == "critical").sum().alias("claim_total_cost_tf_critical"),
+            pl.col("total_cost_tf").filter(sev == "warning").sum().alias("claim_total_cost_tf_warning"),
+            pl.col("total_cost_tf").filter(sev == "info").sum().alias("claim_total_cost_tf_info"),
+            pl.col("total_cost_tf").filter(sev == "pass").sum().alias("claim_total_cost_tf_pass"),
+            # contestable cost (apportioned)
+            pl.col("claim_contestable_cost").filter(sev == "critical").sum().alias("claim_contestable_cost_critical"),
+            pl.col("claim_contestable_cost").filter(sev == "warning").sum().alias("claim_contestable_cost_warning"),
+            pl.col("claim_contestable_cost").filter(sev == "info").sum().alias("claim_contestable_cost_info"),
+            pl.col("claim_contestable_cost").filter(sev == "pass").sum().alias("claim_contestable_cost_pass"),
         ]
     )
 
