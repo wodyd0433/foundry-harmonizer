@@ -88,11 +88,6 @@ class InvoiceValidationAggregate:
         "claim_count_warning",
         "claim_count_info",
         "claim_count_pass",
-        # Total cost before TF (PSA: use this directly)
-        "claim_total_cost_critical",
-        "claim_total_cost_warning",
-        "claim_total_cost_info",
-        "claim_total_cost_pass",
         # Total cost after TF (default customers: use this)
         "claim_total_cost_tf_critical",
         "claim_total_cost_tf_warning",

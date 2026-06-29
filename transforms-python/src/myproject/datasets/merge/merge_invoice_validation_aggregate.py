@@ -73,7 +73,7 @@ def compute(
     invoice_df = invoice.polars().select("invoice_pk", "total_cost_usd")
     cvr_df = cvr.polars()
     wc_df = warranty_claim.polars().select(
-        "claim_pk", "total_cost", "total_cost_tf"
+        "claim_pk", "total_cost_tf"
     )
 
     # ── Repair-event link (invoice_pk ↔ repair_event_pk, deduplicated) ────────
@@ -150,30 +150,30 @@ def compute(
         "repair_event_pk",
         "highest_severity",
         "total_contestable_cost",
-        pl.col("total_cost").alias("re_total_cost"),
+        pl.col("total_cost_tf").alias("re_total_cost_tf"),
     )
 
     claims_enriched = (
         link_df                                               # invoice_pk, claim_pk, repair_event_pk
-        .join(wc_df, on="claim_pk", how="left")              # + total_cost, total_cost_tf
+        .join(wc_df, on="claim_pk", how="left")              # + total_cost_tf
         .join(revs_for_claims, on="repair_event_pk", how="left")  # + highest_severity, re_total_cost
         .with_columns(pl.col("highest_severity").fill_null("pass"))
     )
 
     # Step B — apportion RE's total_contestable_cost to each claim proportionally
-    #   by the claim's share of the RE's total cost.
+    #   by the claim's TF-adjusted cost share of the RE's TF total.
     #
-    #   claim_contestable = RE.total_contestable_cost × (claim.total_cost / RE.total_cost)
+    #   claim_contestable = RE.total_contestable_cost × (claim.total_cost_tf / RE.total_cost_tf)
     #
-    #   All contestable entities are at the claim level (confirmed), so this
-    #   correctly distributes the RE total without double-counting across invoices.
+    #   Using TF values consistently (all customers now use TF).
+    #   Negative contestable amounts are included — they represent amounts POC owes.
     #
     claims_enriched = claims_enriched.with_columns(
         pl.when(
-            pl.col("re_total_cost").is_not_null() & (pl.col("re_total_cost") > 0)
+            pl.col("re_total_cost_tf").is_not_null() & (pl.col("re_total_cost_tf") != 0)
         )
         .then(
-            pl.col("total_contestable_cost") * pl.col("total_cost") / pl.col("re_total_cost")
+            pl.col("total_contestable_cost") * pl.col("total_cost_tf") / pl.col("re_total_cost_tf")
         )
         .otherwise(pl.lit(0.0))
         .alias("claim_contestable_cost")
@@ -190,11 +190,6 @@ def compute(
             (sev == "warning").sum().cast(pl.Int32).alias("claim_count_warning"),
             (sev == "info").sum().cast(pl.Int32).alias("claim_count_info"),
             (sev == "pass").sum().cast(pl.Int32).alias("claim_count_pass"),
-            # total_cost (before TF)
-            pl.col("total_cost").filter(sev == "critical").sum().alias("claim_total_cost_critical"),
-            pl.col("total_cost").filter(sev == "warning").sum().alias("claim_total_cost_warning"),
-            pl.col("total_cost").filter(sev == "info").sum().alias("claim_total_cost_info"),
-            pl.col("total_cost").filter(sev == "pass").sum().alias("claim_total_cost_pass"),
             # total_cost_tf (after TF)
             pl.col("total_cost_tf").filter(sev == "critical").sum().alias("claim_total_cost_tf_critical"),
             pl.col("total_cost_tf").filter(sev == "warning").sum().alias("claim_total_cost_tf_warning"),
