@@ -253,13 +253,21 @@ def compute(
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
-            pl.col("Total").alias(WarrantyClaim.total_cost),
+            # SM H441(Action) 클레임은 Total 컬럼이 null → Labor+Part+Extra 합산으로 계산
+            # SM General 클레임은 Total이 채워져 있으나 동일 공식으로 통일 (검증 완료)
+            pl.coalesce([
+                pl.col("Total").cast(pl.Float64, strict=False),
+                pl.col("Labor_Cost").fill_null(0.0) + pl.col("Part_Cost").fill_null(0.0) + pl.col("extra_cost").fill_null(0.0),
+            ]).alias(WarrantyClaim.total_cost),
             pl.lit("GBP").cast(pl.Utf8).alias(WarrantyClaim.currency_code),
             pl.lit(1.30).cast(pl.Float64).alias(WarrantyClaim.exchange_rate_to_usd),
             (pl.col("Labor_Cost") * 1.30).alias(WarrantyClaim.labor_cost_usd),
             (pl.col("Part_Cost") * 1.30).alias(WarrantyClaim.part_cost_usd),
             (pl.col("extra_cost") * 1.30).alias(WarrantyClaim.extra_cost_usd),
-            (pl.col("Total") * 1.30).alias(WarrantyClaim.total_cost_usd),
+            (pl.coalesce([
+                pl.col("Total").cast(pl.Float64, strict=False),
+                pl.col("Labor_Cost").fill_null(0.0) + pl.col("Part_Cost").fill_null(0.0) + pl.col("extra_cost").fill_null(0.0),
+            ]) * 1.30).alias(WarrantyClaim.total_cost_usd),
             pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
             pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
             pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
