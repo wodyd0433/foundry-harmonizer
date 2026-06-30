@@ -36,6 +36,7 @@ def compute(
             pl.col("vehicle_model").drop_nulls().first().alias("model"),
             pl.col("assembly_date").drop_nulls().first().alias("assembly_date"),
             pl.col("sold_date").drop_nulls().first().alias("sold_date"),
+            pl.col("project").drop_nulls().first().alias("project"),
         )
     )
 
@@ -48,7 +49,7 @@ def compute(
         pl.col("sold_date").alias(Vehicle.sold_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
         pl.lit(Customer.HKMC).alias(Vehicle.customer_id),
-        pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+        pl.col("project").alias(Vehicle.project),
     )
 
     output_dataset.write_table(result)

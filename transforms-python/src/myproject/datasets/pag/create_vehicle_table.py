@@ -14,7 +14,7 @@ from ...schemas.customer import Customer
 )
 def compute(output_dataset, common):
     df = common.polars().select(
-        "vin", "modelYear", "model", "dateOfManufacture", "dateOfSale", "customerDeliveryDate",
+        "vin", "modelYear", "model", "dateOfManufacture", "dateOfSale", "customerDeliveryDate", "project",
     )
 
     # 1. Filter null vin
@@ -22,11 +22,12 @@ def compute(output_dataset, common):
 
     # 2. Group by vin, take first for all other columns
     agg = df.group_by("vin").agg(
-        pl.col("modelYear").first(),
-        pl.col("model").first(),
-        pl.col("dateOfManufacture").first(),
-        pl.col("dateOfSale").first(),
-        pl.col("customerDeliveryDate").first(),
+        pl.col("modelYear").drop_nulls().first(),
+        pl.col("model").drop_nulls().first(),
+        pl.col("dateOfManufacture").drop_nulls().first(),
+        pl.col("dateOfSale").drop_nulls().first(),
+        pl.col("customerDeliveryDate").drop_nulls().first(),
+        pl.col("project").drop_nulls().first(),
     )
 
     # 3. Rename and cast to schema
@@ -39,7 +40,7 @@ def compute(output_dataset, common):
         pl.col("dateOfSale").str.to_date("%Y-%m-%d", strict=False).alias("sold_date"),
         pl.col("customerDeliveryDate").str.to_date("%Y-%m-%d", strict=False).alias("customer_delivery_date"),
         pl.lit(Customer.PAG).alias(Vehicle.customer_id),
-        pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+        pl.col("project").alias(Vehicle.project),
     )
 
     output_dataset.write_table(result)

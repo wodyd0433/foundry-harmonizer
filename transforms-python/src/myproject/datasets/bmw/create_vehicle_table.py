@@ -52,7 +52,13 @@ MODEL_YEAR_MAP = {
 def _build_vehicle(lazy_df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW vehicle."""
     return (
-        lazy_df.unique(subset=["VIN"])
+        lazy_df.group_by("VIN")
+        .agg(
+            pl.col("Series").drop_nulls().first(),
+            pl.col("Production_date").drop_nulls().first(),
+            pl.col("Registration_date").drop_nulls().first(),
+            pl.col("Project").drop_nulls().first(),
+        )
         .with_columns(
             pl.col("VIN").str.slice(9, 1).replace(MODEL_YEAR_MAP, default=None).alias(Vehicle.model_year),
         )
@@ -65,7 +71,7 @@ def _build_vehicle(lazy_df: pl.LazyFrame) -> pl.DataFrame:
             pl.lit(None).cast(pl.Date).alias(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
             pl.lit(Customer.BMW).alias(Vehicle.customer_id),
-            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+            pl.col("Project").alias(Vehicle.project),
         )
         .collect()
     )

@@ -32,6 +32,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput) ->
         pl.col("vehicle").alias("_model"),
         pl.col("production_date").str.to_date("%Y-%m-%d", strict=False).alias("_assembly_date"),
         pl.col("warranty_start_date").str.to_date("%Y-%m-%d", strict=False).alias("_warranty_start_date"),
+        pl.col("project").alias("_project"),
     ).filter(pl.col("vin").is_not_null())
 
     # -----------------------------------------------------------
@@ -42,6 +43,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput) ->
         pl.col("_model").drop_nulls().first(),
         pl.col("_assembly_date").drop_nulls().first(),
         pl.col("_warranty_start_date").drop_nulls().first(),
+        pl.col("_project").drop_nulls().first(),
     )
 
     # -----------------------------------------------------------
@@ -63,7 +65,7 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput) ->
         pl.lit(None).cast(pl.Date).alias(Vehicle.sold_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
         pl.lit(Customer.PSA).alias(Vehicle.customer_id),
-        pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+        pl.col("_project").alias(Vehicle.project),
     )
 
     output_dataset.write_table(result)

@@ -35,8 +35,15 @@ def compute(
     # -----------------------------------------------------------
     qtr_vehicles = (
         qtr_enriched.polars(lazy=True)
-        .select("VIN", "vehicle_name", "vehicle_assembly_date", "warranty_start_date", "vehicle_sold_date")
-        .unique(subset=["VIN"])
+        .select("VIN", "vehicle_name", "vehicle_assembly_date", "warranty_start_date", "vehicle_sold_date", "project")
+        .group_by("VIN")
+        .agg(
+            pl.col("vehicle_name").drop_nulls().first(),
+            pl.col("vehicle_assembly_date").drop_nulls().first(),
+            pl.col("warranty_start_date").drop_nulls().first(),
+            pl.col("vehicle_sold_date").drop_nulls().first(),
+            pl.col("project").drop_nulls().first(),
+        )
         .with_columns(
             pl.col("VIN").str.slice(9, 1).replace(MODEL_YEAR_MAP, default=None).alias(Vehicle.model_year),
             pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.assembly_date),
@@ -52,7 +59,7 @@ def compute(
             pl.col(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
             pl.lit(Customer.JLR).alias(Vehicle.customer_id),
-            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+            pl.col("project").alias(Vehicle.project),
         )
     )
 
@@ -61,8 +68,15 @@ def compute(
     # -----------------------------------------------------------
     sm_vehicles = (
         sm_enriched.polars(lazy=True)
-        .select("VIN", "vehicle_name", "vehicle_assembly_date", "warranty_start_date", "vehicle_sold_date")
-        .unique(subset=["VIN"])
+        .select("VIN", "vehicle_name", "vehicle_assembly_date", "warranty_start_date", "vehicle_sold_date", "project")
+        .group_by("VIN")
+        .agg(
+            pl.col("vehicle_name").drop_nulls().first(),
+            pl.col("vehicle_assembly_date").drop_nulls().first(),
+            pl.col("warranty_start_date").drop_nulls().first(),
+            pl.col("vehicle_sold_date").drop_nulls().first(),
+            pl.col("project").drop_nulls().first(),
+        )
         .with_columns(
             pl.col("VIN").str.slice(9, 1).replace(MODEL_YEAR_MAP, default=None).alias(Vehicle.model_year),
             pl.col("vehicle_assembly_date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.assembly_date),
@@ -78,7 +92,7 @@ def compute(
             pl.col(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
             pl.lit(Customer.JLR).alias(Vehicle.customer_id),
-            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+            pl.col("project").alias(Vehicle.project),
         )
     )
 

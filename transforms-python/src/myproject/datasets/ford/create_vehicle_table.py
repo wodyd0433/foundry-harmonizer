@@ -44,6 +44,15 @@ def compute(
     # -----------------------------------------------------------
     vehicles = (
         basic_df
+        .group_by("VIN")
+        .agg(
+            pl.col("Vehicle_Name").drop_nulls().first(),
+            pl.col("Vehicle_Assembly_Date").drop_nulls().first(),
+            pl.col("Warranty_Start_Date").drop_nulls().first(),
+            pl.col("Vehicle_Sold_Date").drop_nulls().first(),
+            pl.col("Vechicle_Received_Date").drop_nulls().first(),
+            pl.col("Project_Name").drop_nulls().first(),
+        )
         .select(
             pl.col("VIN").alias("vin"),
             pl.col("Vehicle_Name").alias(Vehicle.model),
@@ -51,8 +60,8 @@ def compute(
             pl.col("Warranty_Start_Date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.warranty_start_date),
             pl.col("Vehicle_Sold_Date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.sold_date),
             pl.col("Vechicle_Received_Date").str.to_date("%Y-%m-%d", strict=False).alias(Vehicle.customer_delivery_date),
+            pl.col("Project_Name").alias(Vehicle.project),
         )
-        .unique(subset=["vin"], keep="first")
     )
 
     # -----------------------------------------------------------
@@ -70,7 +79,7 @@ def compute(
             pl.col(Vehicle.sold_date),
             pl.col(Vehicle.customer_delivery_date),
             pl.lit(Customer.FORD).alias(Vehicle.customer_id),
-            pl.lit(None).cast(pl.Utf8).alias(Vehicle.project),
+            pl.col(Vehicle.project),
         )
     )
 

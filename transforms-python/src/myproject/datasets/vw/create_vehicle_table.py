@@ -48,6 +48,7 @@ def compute(
             pl.col("model").drop_nulls().first(),
             pl.col("production_date").drop_nulls().first(),
             pl.col("warranty_start_date").drop_nulls().first(),
+            pl.col("project").drop_nulls().first(),
         )
         # production_date 의 year 로부터 model_year 도출 (PSA / RSA 패턴).
         .with_columns(
@@ -63,7 +64,7 @@ def compute(
             pl.lit(None, dtype=pl.Date).alias(Vehicle.sold_date),
             pl.lit(None, dtype=pl.Date).alias(Vehicle.customer_delivery_date),
             pl.lit(Customer.VW).alias(Vehicle.customer_id),
-            pl.lit(None, dtype=pl.Utf8).alias(Vehicle.project),
+            pl.col("project").alias(Vehicle.project),
         )
         .collect()
     )
