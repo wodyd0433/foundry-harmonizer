@@ -82,5 +82,15 @@ def union_ev_phev(
     )
 
     # Diagonal union: keeps all columns from both sides, fills missing with null
-    # Filter out rows without VIN — these are meaningless for harmonization PKs
-    return pl.concat([ev, phev], how="diagonal").filter(pl.col("vin").is_not_null())
+    unified = pl.concat([ev, phev], how="diagonal")
+
+    # Fill null VIN with chassis_number
+    unified = unified.with_columns(
+        pl.when(pl.col("vin").is_not_null())
+        .then(pl.col("vin"))
+        .otherwise(pl.col("chassis_number"))
+        .alias("vin"),
+    )
+
+    # Filter out rows where both vin and chassis_number are null
+    return unified.filter(pl.col("vin").is_not_null())
