@@ -135,6 +135,20 @@ mappings:
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Invoice"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.3bb78af6-eca1-41c8-b6f4-eac9b3dff0f7"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
+    \ Field Action_Specific/Harmonized/VW Invoice Claim Link"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.0aa52539-4363-435b-b4bd-3caa8a04cc86"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
     \ Field Action_Specific/Harmonized/VW Repair Event"
   modes:
   - "BUILD"

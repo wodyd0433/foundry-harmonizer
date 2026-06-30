@@ -18,6 +18,10 @@ from ...schemas.invoice import InvoiceClaimLink
     psa_link=Input("ri.foundry.main.dataset.0d6dd84c-d53b-4168-843c-5c2557188698"),
     volvo_link=Input("ri.foundry.main.dataset.6cc2d933-aee3-4d3d-87a3-8a792e4f9fd6"),
     rsa_link=Input("ri.foundry.main.dataset.2ae5e93d-7411-4798-ad56-6495b09912e7"),
+    vw_link=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Invoice Claim Link"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -32,6 +36,7 @@ def compute(
     psa_link: LightweightInput,
     volvo_link: LightweightInput,
     rsa_link: LightweightInput,
+    vw_link: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -46,6 +51,7 @@ def compute(
             psa_link.polars(),
             volvo_link.polars(),
             rsa_link.polars(),
+            vw_link.polars(),
         ],
         how="diagonal",
     )
