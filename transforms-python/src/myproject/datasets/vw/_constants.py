@@ -55,6 +55,8 @@ VW Harmonized 의 cost 매핑 및 PK 구성에 관한 컨벤션을 한 곳에 �
   → 향후 validation rule 들이 이 invalid 청구도 검증하여 추적 가능.
 """
 
+from datetime import date
+
 import polars as pl
 
 # 통화 / 환율 (FX 마스터 연동 시 동적 환율로 교체)
@@ -63,6 +65,12 @@ DEFAULT_EXCHANGE_RATE_TO_USD = 1.08  # JLR 컨벤션 (GBP 1.30) 과 동일한 �
 
 # Mileage 단위 (VW 유럽 OEM, km 사용)
 DEFAULT_MILEAGE_TYPE = "kilometer"
+
+# 합성 invoice date. VW 원천에는 청구일이 없어 고정값을 사용한다. invoice_date 를 쓰는
+# 모든 다운스트림(VW Warranty Claim / VW Invoice / VW Repair Event 의 latest_invoice_date)
+# 이 이 단일 상수를 참조한다 — 값 drift 및 Repair Event 가 null 로 남아 ClaimGuard 까지
+# invoice_date 가 전파되지 않던 문제의 재발을 방지한다.
+INVOICE_DATE = date(2026, 2, 23)
 
 # Claim 분류 (Ford "General"/"Action" 컨벤션 — "Field" 접두어 없음)
 CLAIM_CATEGORY = "Action"

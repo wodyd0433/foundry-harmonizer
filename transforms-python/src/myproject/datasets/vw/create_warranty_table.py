@@ -21,8 +21,6 @@
 이 claim_pk 를 FK 로 참조한다 (헤더 1 : 라인 N).
 """
 
-from datetime import date
-
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
@@ -95,10 +93,11 @@ def compute(
         pl.col("country_code").alias(WarrantyClaim.country),
         pl.col("country_code").alias(WarrantyClaim.market),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_id),
-        # VW 원천에 청구일이 없어 invoice_date 를 고정값으로 하드코딩한다.
+        # VW 원천에 청구일이 없어 invoice_date 를 합성 고정값으로 사용한다.
+        # 단일 상수 C.INVOICE_DATE 를 참조 (VW Repair Event latest_invoice_date 와 동일 값).
         # 이 값은 공통 Warranty Claim·Invoice(VW-{project}-{invoice_date}) 등
         # invoice_date 를 사용하는 모든 다운스트림으로 전파된다.
-        pl.lit(date(2026, 2, 23), dtype=pl.Date).alias(WarrantyClaim.invoice_date),
+        pl.lit(C.INVOICE_DATE, dtype=pl.Date).alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         # ─── Cost (TF=100 raw) ───────────────────────────────────────────
         pl.col("labor_cost_tf100").alias(WarrantyClaim.labor_cost),

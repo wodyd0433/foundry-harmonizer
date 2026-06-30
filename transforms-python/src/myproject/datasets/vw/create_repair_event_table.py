@@ -93,8 +93,10 @@ def compute(
         (pl.col("_part_cost_tf") * fx).alias(RepairEvent.part_cost_usd_tf),
         (pl.col("_extra_cost_tf") * fx).alias(RepairEvent.extra_cost_usd_tf),
         (pl.col("_total_cost_tf") * fx).alias(RepairEvent.total_cost_usd_tf),
-        # VW Harmonized 에 invoice_date 컬럼이 아직 없음 (Downloader 후속 보강 항목)
-        pl.lit(None, dtype=pl.Date).alias(RepairEvent.latest_invoice_date),
+        # VW 원천에 청구일이 없어 합성 고정값(C.INVOICE_DATE)을 사용한다.
+        # 과거 이 값이 null 이라 ClaimGuard(Repair Event Validation Summary)까지
+        # invoice_date 가 전파되지 않았다. Warranty Claim / Invoice 와 동일한 단일 상수.
+        pl.lit(C.INVOICE_DATE, dtype=pl.Date).alias(RepairEvent.latest_invoice_date),
         # title = "{VIN} ({repair_date})" (모든 customer 컨벤션 동일)
         (
             pl.col("vin")
