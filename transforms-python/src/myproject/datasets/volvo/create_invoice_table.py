@@ -28,10 +28,12 @@ def compute(
     volvo_warranty_claim: LightweightInput,
 ):
     claims_df = volvo_warranty_claim.polars()
-    claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
+    claims_df = claims_df.filter(
+        pl.col("invoice_date").is_not_null() & pl.col("invoice_id").is_not_null()
+    )
 
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+        (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8) + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
     )
 
     # Invoice Claim Link (one row per claim)
@@ -43,8 +45,9 @@ def compute(
     output_link.write_table(link_df)
 
     # Invoice (aggregated by invoice_date)
-    invoices = claims_with_pk.group_by("invoice_date", "invoice_pk", "project").agg(
+    invoices = claims_with_pk.group_by("invoice_date", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),
+        pl.col("project").first().alias("project"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
         pl.col("part_cost_tf").sum().alias("part_cost"),
