@@ -1,7 +1,7 @@
-"""Volvo Claim Part Item — one row per claim with part (module) cost.
+"""Volvo Claim Part Item — one row per fitted part per claim.
 
-EV + PHEV input: each claim has a single failing part (battery module).
-Group by vin+claim_number+period to sum material costs.
+EV + PHEV input: each claim may have multiple fitted parts.
+Group by vin+claim_number+period+fitted_part to sum material costs per part.
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
 
@@ -26,14 +26,13 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # Group by vin+claim_number+period: sum costs, aggregate quantity
+    # Group by vin+claim_number+period+fitted_part: sum costs, aggregate quantity per part
     df = (
         unified
-        .filter(pl.col("failing_part").is_not_null() & pl.col("material_cost").is_not_null() & (pl.col("material_cost") > 0.0))
-        .group_by("vin", "claim_number", "period")
+        .filter(pl.col("fitted_part").is_not_null() & pl.col("material_cost").is_not_null() & (pl.col("material_cost") > 0.0))
+        .group_by("vin", "claim_number", "period", "fitted_part")
         .agg(
-            pl.first("failing_part"),
-            pl.first("failing_part_desc"),
+            pl.first("fitted_part_desc"),
             pl.col("quantity").sum(),
             pl.col("material_cost").sum(),
             pl.first("currency"),
@@ -54,7 +53,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
                 pl.lit("-"),
                 pl.col("period"),
                 pl.lit("-"),
-                pl.col("failing_part"),
+                pl.col("fitted_part"),
             ]).alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str([
                 pl.lit(Customer.VOLVO + "-"),
@@ -66,8 +65,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             ]).alias(ClaimPartItem.claim_pk),
             pl.col("vin").alias(ClaimPartItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimPartItem.customer_id),
-            pl.col("failing_part").alias(ClaimPartItem.part_number),
-            pl.col("failing_part_desc").alias(ClaimPartItem.part_description),
+            pl.col("fitted_part").alias(ClaimPartItem.part_number),
+            pl.col("fitted_part_desc").alias(ClaimPartItem.part_description),
             pl.col("quantity").cast(pl.Int64).alias(ClaimPartItem.quantity),
             pl.col("material_cost").alias(ClaimPartItem.part_cost),
             pl.col("currency").alias(ClaimPartItem.currency_code),
