@@ -9,7 +9,9 @@ Pipeline dependency:
 BMW invoice structure:
   - Each raw row represents a spare part line item.
   - We now treat each raw row as a separate warranty claim row.
-  - claim_pk is sourced directly from the enriched raw data.
+  - claim_pk is derived from item tables (union of claim_pk from part, labor, extra items).
+  - The item tables are the source of truth for claim_pk.
+  - Enriched data is joined back for attribute columns (VIN, dates, etc.).
   - Costs come from joining with item tables that share the same row-level claim_pk.
   - technical_factor = 0.50 (stored as fraction, not percentage like JLR).
   - currency_code = "EUR", exchange_rate_to_usd = 1.09 (from enriched).
@@ -29,38 +31,51 @@ def _build_warranty_claim(
     part_items_df: pl.DataFrame,
     extra_items_df: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Build BMW warranty claim table — one row per raw data row."""
+    """Build BMW warranty claim table — claim_pk derived from item tables."""
     # -----------------------------------------------------------
-    # 1. Build row-level base data (no group_by, 1:1 with enriched)
+    # 1. Derive claim_pk from item tables (source of truth)
     # -----------------------------------------------------------
-    base_claims = lazy_df.with_columns(
-        # claim_pk sourced directly from enriched raw data
-        pl.col("claim_pk").alias(WarrantyClaim.claim_pk),
-        # repair_event_pk: BMW-{VIN}-{Repair_date}
-        pl.when(pl.col("Repair_date").is_not_null())
-        .then(
-            pl.concat_str(
-                [
-                    pl.lit(Customer.BMW + "-"),
-                    pl.col("VIN"),
-                    pl.lit("-"),
-                    pl.col("Repair_date").cast(pl.Utf8),
-                ]
+    all_claim_pks = pl.concat(
+        [
+            labor_items_df.select("claim_pk"),
+            part_items_df.select("claim_pk"),
+            extra_items_df.select("claim_pk"),
+        ]
+    ).unique()
+
+    # -----------------------------------------------------------
+    # 2. Build row-level base data from enriched, filtered to item claim_pks
+    # -----------------------------------------------------------
+    base_claims = (
+        lazy_df.with_columns(
+            # repair_event_pk: BMW-{VIN}-{Repair_date}
+            pl.when(pl.col("Repair_date").is_not_null())
+            .then(
+                pl.concat_str(
+                    [
+                        pl.lit(Customer.BMW + "-"),
+                        pl.col("VIN"),
+                        pl.lit("-"),
+                        pl.col("Repair_date").cast(pl.Utf8),
+                    ]
+                )
             )
+            .otherwise(None)
+            .alias(WarrantyClaim.repair_event_pk),
+            # dtc: wrap single Defect_code into a list
+            pl.when(pl.col("Defect_code").is_not_null() & (pl.col("Defect_code") != ""))
+            .then(pl.concat_list(pl.col("Defect_code")))
+            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+            .alias("dtc_list"),
+            # serial_number: wrap into a list (single value per row)
+            pl.when(pl.col("Serial_part_number").is_not_null() & (pl.col("Serial_part_number") != ""))
+            .then(pl.concat_list(pl.col("Serial_part_number")))
+            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+            .alias("serial_number_final"),
         )
-        .otherwise(None)
-        .alias(WarrantyClaim.repair_event_pk),
-        # dtc: wrap single Defect_code into a list
-        pl.when(pl.col("Defect_code").is_not_null() & (pl.col("Defect_code") != ""))
-        .then(pl.concat_list(pl.col("Defect_code")))
-        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
-        .alias("dtc_list"),
-        # serial_number: wrap into a list (single value per row)
-        pl.when(pl.col("Serial_part_number").is_not_null() & (pl.col("Serial_part_number") != ""))
-        .then(pl.concat_list(pl.col("Serial_part_number")))
-        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
-        .alias("serial_number_final"),
-    ).collect()
+        .collect()
+        .join(all_claim_pks, on="claim_pk", how="inner")
+    )
 
     # -----------------------------------------------------------
     # 2. Aggregate costs from item tables (per row-level claim_pk)
