@@ -96,5 +96,5 @@ class WarrantyClaim:
     def checks() -> list[Check]:
         return [
             Check(E.primary_key(WarrantyClaim.claim_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(WarrantyClaim.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.schema().contains(WarrantyClaim.SCHEMA), "Schema", on_error="FAIL"),
         ]

@@ -1,5 +1,4 @@
-from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output, Check
-from transforms import expectations as E
+from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
@@ -13,7 +12,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair eve
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4",
-        checks=[Check(E.primary_key("claim_pk"), "Primary key", on_error="FAIL")],
+        checks=WarrantyClaim.checks(),
     ),
     # Unified TFT_1 inputs (48V + C727 already merged)
     basic_info=Input(
@@ -249,6 +248,14 @@ def compute(
     #         confirmed_tf_rate (없으면 temporary_tf_rate)을 모든 claim에 일괄 적용.
     #         BECM / NO_DTC / PCM_ONLY 구분 없이 동일 rate.
     # -----------------------------------------------------------
+    # Sanitize tf_rate_applied: NaN → null (Ontology rejects NaN as invalid Double)
+    result = result.with_columns(
+        pl.when(pl.col("tf_rate_applied").is_nan())
+        .then(pl.lit(None).cast(pl.Float64))
+        .otherwise(pl.col("tf_rate_applied"))
+        .alias("tf_rate_applied"),
+    )
+
     result = result.with_columns(
         pl.when(pl.col(WarrantyClaim.project) == "C727")
         .then(pl.lit(1.0))
@@ -333,5 +340,25 @@ def compute(
     )
 
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
+
+    # ─── Final NaN sanitization: replace NaN with null in all Float64 columns ───
+    # The Ontology datasource sync rejects NaN as invalid Double values.
+    # This catches any NaN introduced by upstream data or arithmetic (e.g. 0 * NaN).
+    _TF_COST_COLS = [
+        WarrantyClaim.labor_cost_tf,
+        WarrantyClaim.part_cost_tf,
+        WarrantyClaim.extra_cost_tf,
+        WarrantyClaim.total_cost_tf,
+        WarrantyClaim.labor_cost_usd_tf,
+        WarrantyClaim.part_cost_usd_tf,
+        WarrantyClaim.extra_cost_usd_tf,
+        WarrantyClaim.total_cost_usd_tf,
+    ]
+    result = result.with_columns(
+        [
+            pl.when(pl.col(c).is_nan()).then(pl.lit(None).cast(pl.Float64)).otherwise(pl.col(c)).alias(c)
+            for c in _TF_COST_COLS
+        ]
+    )
 
     output_dataset.write_table(result)
