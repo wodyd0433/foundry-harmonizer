@@ -9,7 +9,7 @@ Pipeline dependency:
 BMW invoice structure:
   - Each raw row represents a spare part line item.
   - We now treat each raw row as a separate warranty claim row.
-  - claim_pk = BMW-{VIN}-{Claim_ID}-{row_number} to guarantee 1:1 with rawdata.
+  - claim_pk is sourced directly from the enriched raw data.
   - Costs come from joining with item tables that share the same row-level claim_pk.
   - technical_factor = 0.50 (stored as fraction, not percentage like JLR).
   - currency_code = "EUR", exchange_rate_to_usd = 1.09 (from enriched).
@@ -33,48 +33,34 @@ def _build_warranty_claim(
     # -----------------------------------------------------------
     # 1. Build row-level base data (no group_by, 1:1 with enriched)
     # -----------------------------------------------------------
-    base_claims = (
-        lazy_df.with_columns(
-            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
-        )
-        .with_columns(
-            # claim_pk: BMW-{VIN}-{Claim_ID}-{row_number}
+    base_claims = lazy_df.with_columns(
+        # claim_pk sourced directly from enriched raw data
+        pl.col("claim_pk").alias(WarrantyClaim.claim_pk),
+        # repair_event_pk: BMW-{VIN}-{Repair_date}
+        pl.when(pl.col("Repair_date").is_not_null())
+        .then(
             pl.concat_str(
                 [
-                    pl.lit("BMW"),
+                    pl.lit(Customer.BMW + "-"),
                     pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
-                ],
-                separator="-",
-            ).alias(WarrantyClaim.claim_pk),
-            # repair_event_pk: BMW-{VIN}-{Repair_date}
-            pl.when(pl.col("Repair_date").is_not_null())
-            .then(
-                pl.concat_str(
-                    [
-                        pl.lit(Customer.BMW + "-"),
-                        pl.col("VIN"),
-                        pl.lit("-"),
-                        pl.col("Repair_date").cast(pl.Utf8),
-                    ]
-                )
+                    pl.lit("-"),
+                    pl.col("Repair_date").cast(pl.Utf8),
+                ]
             )
-            .otherwise(None)
-            .alias(WarrantyClaim.repair_event_pk),
-            # dtc: wrap single Defect_code into a list
-            pl.when(pl.col("Defect_code").is_not_null() & (pl.col("Defect_code") != ""))
-            .then(pl.concat_list(pl.col("Defect_code")))
-            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
-            .alias("dtc_list"),
-            # serial_number: wrap into a list (single value per row)
-            pl.when(pl.col("Serial_part_number").is_not_null() & (pl.col("Serial_part_number") != ""))
-            .then(pl.concat_list(pl.col("Serial_part_number")))
-            .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
-            .alias("serial_number_final"),
         )
-        .collect()
-    )
+        .otherwise(None)
+        .alias(WarrantyClaim.repair_event_pk),
+        # dtc: wrap single Defect_code into a list
+        pl.when(pl.col("Defect_code").is_not_null() & (pl.col("Defect_code") != ""))
+        .then(pl.concat_list(pl.col("Defect_code")))
+        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+        .alias("dtc_list"),
+        # serial_number: wrap into a list (single value per row)
+        pl.when(pl.col("Serial_part_number").is_not_null() & (pl.col("Serial_part_number") != ""))
+        .then(pl.concat_list(pl.col("Serial_part_number")))
+        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+        .alias("serial_number_final"),
+    ).collect()
 
     # -----------------------------------------------------------
     # 2. Aggregate costs from item tables (per row-level claim_pk)
@@ -211,7 +197,7 @@ def _build_warranty_claim(
     )
 
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
-    return result
+    return result.filter(pl.col(WarrantyClaim.total_cost) != 0.0)
 
 
 @transform.using(

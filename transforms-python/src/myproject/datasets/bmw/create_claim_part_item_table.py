@@ -1,9 +1,7 @@
 """BMW Claim Part Item — one row per raw data row (1:1 with enriched).
 
 BMW invoice: each row in enriched is already a part line item.
-We preserve every row and assign a sequential row_number within each
-Claim_ID for PK uniqueness. The claim_pk includes the row_number so
-that warranty_claim is also row-level.
+The claim_pk is sourced directly from the enriched raw data.
 
   - Part_Cost (Replacement_costs): the cost of the spare part for this line.
   - Spare_part_number: part number for this line.
@@ -20,30 +18,16 @@ from ...schemas.claim_part_item import ClaimPartItem
 def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW claim part item."""
     return (
-        df.with_columns(
-            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
-        )
-        .select(
+        df.select(
             pl.concat_str(
                 [
-                    pl.lit("BMW"),
-                    pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
+                    pl.col("claim_pk"),
                     pl.col("Serial_part_number").fill_null("unknown"),
                     pl.lit("part"),
                 ],
                 separator="-",
             ).alias(ClaimPartItem.claim_part_item_pk),
-            pl.concat_str(
-                [
-                    pl.lit("BMW"),
-                    pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
-                ],
-                separator="-",
-            ).alias(ClaimPartItem.claim_pk),
+            pl.col("claim_pk").alias(ClaimPartItem.claim_pk),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.BMW).alias(ClaimPartItem.customer_id),
             pl.col("Spare_part_number").alias(ClaimPartItem.part_number),
@@ -63,6 +47,7 @@ def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
             pl.lit("Pack").alias(ClaimPartItem.component),
         )
         .collect()
+        .filter(pl.col(ClaimPartItem.part_cost) != 0.0)
     )
 
 

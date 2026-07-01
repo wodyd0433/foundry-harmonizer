@@ -1,8 +1,7 @@
 """BMW Claim Labor Item — one row per raw data row (1:1 with enriched).
 
-BMW invoice: each row in enriched is a line item. We preserve every row
-and assign a sequential row_number within each Claim_ID for PK uniqueness.
-The claim_pk includes the row_number so that warranty_claim is also row-level.
+BMW invoice: each row in enriched is a line item. We preserve every row.
+The claim_pk is sourced directly from the enriched raw data.
 
 Notes:
   - labor_hours: not available in BMW invoice → NULL
@@ -24,28 +23,16 @@ def _build_claim_labor_item(df: pl.LazyFrame) -> pl.DataFrame:
     return (
         df.with_columns(
             pl.lit("labor").alias(ClaimLaborItem.labor_code),
-            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
         )
         .select(
             pl.concat_str(
                 [
-                    pl.lit(Customer.BMW),
-                    pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
+                    pl.col("claim_pk"),
                     pl.col(ClaimLaborItem.labor_code),
                 ],
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
-            pl.concat_str(
-                [
-                    pl.lit(Customer.BMW),
-                    pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
-                ],
-                separator="-",
-            ).alias(ClaimLaborItem.claim_pk),
+            pl.col("claim_pk").alias(ClaimLaborItem.claim_pk),
             pl.col("VIN").alias(ClaimLaborItem.vin),
             pl.lit(Customer.BMW).alias(ClaimLaborItem.customer_id),
             pl.col(ClaimLaborItem.labor_code),
@@ -66,6 +53,7 @@ def _build_claim_labor_item(df: pl.LazyFrame) -> pl.DataFrame:
             pl.lit("Pack").alias(ClaimLaborItem.component),
         )
         .collect()
+        .filter(pl.col(ClaimLaborItem.labor_cost) != 0.0)
     )
 
 

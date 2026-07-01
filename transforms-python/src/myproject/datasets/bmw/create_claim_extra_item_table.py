@@ -7,8 +7,7 @@ BMW invoice extra cost columns vary per row:
   - Other_costs: other miscellaneous costs
 
 One extra item row is generated per (raw row, extra_type).
-The claim_pk includes a sequential row_number within each Claim_ID
-so that warranty_claim is row-level (1:1 with enriched raw data).
+The claim_pk is sourced directly from the enriched raw data.
 technical_factor = 0.50 (stored as fraction in enriched, not percentage).
 """
 
@@ -30,32 +29,18 @@ def _build_extra_items(
     # Other_costs is STRING in enriched data, so cast to Float64
     cast_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).alias(c) for c in extra_cols]
 
-    base = df.with_columns(*cast_exprs).with_columns(
-        pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
-    )
-
+    base = df.with_columns(*cast_exprs)
     frames = []
     for col_name in extra_cols:
         frame = base.select(
             pl.concat_str(
                 [
-                    pl.lit("BMW"),
-                    pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
+                    pl.col("claim_pk"),
                     pl.lit(f"extra-{col_name}"),
                 ],
                 separator="-",
             ).alias(ClaimExtraItem.claim_extra_item_pk),
-            pl.concat_str(
-                [
-                    pl.lit("BMW"),
-                    pl.col("VIN"),
-                    pl.col("Claim_ID"),
-                    pl.col("_row_number").cast(pl.Utf8),
-                ],
-                separator="-",
-            ).alias(ClaimExtraItem.claim_pk),
+            pl.col("claim_pk").alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.BMW).alias(ClaimExtraItem.customer_id),
             pl.lit(col_name).alias(ClaimExtraItem.extra_code),
@@ -75,7 +60,8 @@ def _build_extra_items(
         )
         frames.append(frame.collect())
 
-    return pl.concat(frames) if frames else pl.DataFrame(schema=ClaimExtraItem.SCHEMA)
+    result = pl.concat(frames) if frames else pl.DataFrame(schema=ClaimExtraItem.SCHEMA)
+    return result.filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
 
 
 @transform.using(
