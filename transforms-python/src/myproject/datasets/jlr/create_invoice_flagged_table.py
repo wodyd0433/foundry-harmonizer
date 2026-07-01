@@ -89,6 +89,11 @@ def _resolve_claim_pk(entity_pk: str) -> str | None:
     if base.endswith("-Action") or base.endswith("-General"):
         base = base.rsplit("-", 1)[0]
 
+    # suffix 제거 후 repair_event_pk 재확인 (예: JLR-VIN-DATE-Action → JLR-VIN-DATE)
+    # Sundry 등 repair_event_pk 레벨 룰은 suffix 제거 후 DATE 패턴이 나타남 → re_dict 경로 사용
+    if _DATE_RE.search(base):
+        return None
+
     return base
 
 
