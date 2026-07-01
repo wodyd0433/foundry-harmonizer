@@ -77,15 +77,13 @@ def _back_calculate_to_tf100(cost_col: str) -> pl.Expr:
 
 
 @transform.using(
+    # VW Harmonized
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/"
-        "VW Harmonized"
+        "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
+    # VW_combined
     vw_combined=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Combined/"
-        "VW_combined"
+        "ri.foundry.main.dataset.7b5c8bfa-f8cc-4436-a736-09d6b01b57d3"
     ),
     module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )

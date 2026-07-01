@@ -28,19 +28,16 @@ from transforms.api import Input, LightweightInput, LightweightOutput, Output, t
 from ...schemas.customer import Customer
 from ...schemas.invoice import Invoice, InvoiceClaimLink
 
-_VW_HARMONIZED_DIR = (
-    "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-    "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/"
-)
-
 
 @transform.using(
+    # VW Invoice
     output_dataset=Output(
-        _VW_HARMONIZED_DIR + "VW Invoice",
+        "ri.foundry.main.dataset.3bb78af6-eca1-41c8-b6f4-eac9b3dff0f7",
         checks=Invoice.checks(),
     ),
+    # VW Invoice Claim Link
     output_link=Output(
-        _VW_HARMONIZED_DIR + "VW Invoice Claim Link",
+        "ri.foundry.main.dataset.0aa52539-4363-435b-b4bd-3caa8a04cc86",
         checks=InvoiceClaimLink.checks(),
     ),
     vw_warranty_claim=Input("ri.foundry.main.dataset.2627055c-0676-423d-bfa3-c519573dfbea"),

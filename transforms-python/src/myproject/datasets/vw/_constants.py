@@ -82,11 +82,9 @@ COMPONENT = "Module"
 LABOR_CODE = "labor"      # Volvo 동일
 EXTRA_CODE = "OTHER"      # PSA 동일
 
-# Module PN → PJT lookup master 의 경로
-MODULE_PN_MASTER_PATH = (
-    "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-    "Datasets/Customers/VW/00. Master/VW Module PN Project Master"
-)
+# Module PN → PJT lookup master (VW Module PN Project Master 데이터셋 RID).
+# 경로 대신 RID 를 사용하여 데이터셋 rename/이동 시에도 안정적으로 참조한다.
+MODULE_PN_MASTER_PATH = "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"
 
 # Master 매칭 실패한 repair event 에 부여할 project 값. downstream 까지 전파되어
 # validation rule 들이 이 invalid 청구도 검증할 수 있다.

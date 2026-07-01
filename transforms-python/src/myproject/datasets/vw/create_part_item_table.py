@@ -18,14 +18,14 @@ from . import _constants as C
 
 
 @transform.using(
+    # VW Claim Part Item
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Claim Part Item",
+        "ri.foundry.main.dataset.178b8b2a-bc9d-4bea-b3d7-a81ff28f59ea",
         checks=ClaimPartItem.checks(),
     ),
+    # VW Harmonized
     vw_harmonized=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Harmonized"
+        "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
     module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )

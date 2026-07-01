@@ -41,9 +41,9 @@ _MAPPING: list[tuple[str, str]] = [
 
 
 @transform.using(
+    # VW Module PN Project Master
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/00. Master/VW Module PN Project Master"
+        "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"
     ),
 )
 def compute(output_dataset: LightweightOutput) -> None:

@@ -30,14 +30,14 @@ from . import _constants as C
 
 
 @transform.using(
+    # VW Warranty Claim
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Warranty Claim",
+        "ri.foundry.main.dataset.2627055c-0676-423d-bfa3-c519573dfbea",
         checks=WarrantyClaim.checks(),
     ),
+    # VW Harmonized
     vw_harmonized=Input(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-        "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Harmonized"
+        "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
     module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
 )
