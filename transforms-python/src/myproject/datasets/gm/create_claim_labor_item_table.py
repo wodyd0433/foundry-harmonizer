@@ -144,13 +144,9 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _positive_or_null("_other_h_raw").alias("_other_h"),
     )
 
-    # Filter: at least one category must have hours > 0
-    df = df.filter(
-        pl.col("_base_h").is_not_null()
-        | pl.col("_diag_h").is_not_null()
-        | pl.col("_suppl_h").is_not_null()
-        | pl.col("_other_h").is_not_null()
-    )
+    # NOTE: No hours filter — claims with all hours=0 are kept so that
+    # downstream rules (e.g. V1 Recall VIN + BECM) can still detect the
+    # labor code even when no labor hours were billed.
 
     # --- Step 2: Compute rates per category ---
     df = df.with_columns(
