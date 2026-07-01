@@ -96,6 +96,11 @@ def compute(output: LightweightOutput, psa_normalized: LightweightInput) -> None
     df = psa_normalized.polars()
 
     # Step 1: parse dates
+    # Guard: vehicle_production_date may not exist in the Normalized dataset
+    _assembly_exprs = [pl.col("production_date").str.to_date("%Y-%m-%d", strict=False)]
+    if "vehicle_production_date" in df.columns:
+        _assembly_exprs.append(pl.col("vehicle_production_date").str.to_date("%Y-%m-%d", strict=False))
+
     df = df.with_columns(
         pl.col("repair_date")
           .str.to_date("%Y-%m-%d", strict=False)
@@ -103,10 +108,7 @@ def compute(output: LightweightOutput, psa_normalized: LightweightInput) -> None
         pl.col("accounting_date")
           .str.to_date("%Y-%m-%d", strict=False)
           .alias("_accounting_date"),
-        pl.coalesce([
-            pl.col("production_date").str.to_date("%Y-%m-%d", strict=False),
-            pl.col("vehicle_production_date").str.to_date("%Y-%m-%d", strict=False),
-        ]).alias("_assembly_date"),
+        pl.coalesce(_assembly_exprs).alias("_assembly_date"),
         pl.col("warranty_start_date")
           .str.to_date("%Y-%m-%d", strict=False)
           .alias("_warranty_start_date"),
