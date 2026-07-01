@@ -138,8 +138,10 @@ def _build_lookups(
                 flag_lookup.setdefault(claim_pk, {})[vt] = True
             else:
                 # repair_event_pk 케이스 → 해당 repair event의 모든 claim에 flag
+                # Phase 4: WC claim_pk에 '-Action'/'-General' suffix 있음 → raw invoice와 매칭 위해 strip
                 for c_pk in re_dict.get(pk, []):
-                    flag_lookup.setdefault(c_pk, {})[vt] = True
+                    raw_cpk = c_pk.rsplit("-", 1)[0] if (c_pk.endswith("-Action") or c_pk.endswith("-General")) else c_pk
+                    flag_lookup.setdefault(raw_cpk, {})[vt] = True
 
         # amount_lookup: contestable_entity_pks + contestable_amounts 병렬 처리
         for pk, amt in zip(contestable_pks, contestable_amts):
@@ -151,9 +153,11 @@ def _build_lookups(
                 amount_lookup.setdefault(claim_pk, {})[vt] = prev + amt
             else:
                 # repair_event_pk 케이스 → 금액은 각 claim에 동일하게 할당
+                # Phase 4: WC claim_pk suffix strip
                 for c_pk in re_dict.get(pk, []):
-                    prev = amount_lookup.get(c_pk, {}).get(vt, 0.0)
-                    amount_lookup.setdefault(c_pk, {})[vt] = prev + amt
+                    raw_cpk = c_pk.rsplit("-", 1)[0] if (c_pk.endswith("-Action") or c_pk.endswith("-General")) else c_pk
+                    prev = amount_lookup.get(raw_cpk, {}).get(vt, 0.0)
+                    amount_lookup.setdefault(raw_cpk, {})[vt] = prev + amt
 
     return flag_lookup, amount_lookup
 
