@@ -71,6 +71,24 @@ DEFAULT_MILEAGE_TYPE = "kilometer"
 # 이 이 단일 상수를 참조한다 — 값 drift 및 Repair Event 가 null 로 남아 ClaimGuard 까지
 # invoice_date 가 전파되지 않던 문제의 재발을 방지한다.
 INVOICE_DATE = date(2026, 2, 23)
+# SKODA 는 VW 와 구분하기 위해 별도의 합성 invoice date 를 사용한다 (요청사항).
+INVOICE_DATE_SKODA = date(2026, 2, 24)
+
+
+def invoice_date_expr(project_col: str = "project") -> pl.Expr:
+    """brand 별 합성 invoice date expr.
+
+    project 접미사가 ``_SKODA`` 이면 ``INVOICE_DATE_SKODA`` (2026-02-24), 그 외
+    (VW) 는 ``INVOICE_DATE`` (2026-02-23). project 는 이미 brand 접미사
+    (``_VW`` / ``_SKODA``) 가 적용된 상태이므로 이를 근거로 판정한다.
+    VW Warranty Claim / VW Repair Event(latest_invoice_date) 가 사용하며, 그 값이
+    VW Invoice(invoice_pk = ``VW-{project}-{invoice_date}``) 까지 전파된다.
+    """
+    return (
+        pl.when(pl.col(project_col).str.ends_with("_SKODA"))
+        .then(pl.lit(INVOICE_DATE_SKODA))
+        .otherwise(pl.lit(INVOICE_DATE))
+    )
 
 # Claim 분류 (Ford "General"/"Action" 컨벤션 — "Field" 접두어 없음)
 CLAIM_CATEGORY = "Action"
@@ -89,6 +107,39 @@ MODULE_PN_MASTER_PATH = "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d6
 # Master 매칭 실패한 repair event 에 부여할 project 값. downstream 까지 전파되어
 # validation rule 들이 이 invalid 청구도 검증할 수 있다.
 INVALID_PROJECT = "Invalid_VW"
+
+# ── 제조사 브랜드별 PJT 접미사 (VW Group: VW / SKODA) ──────────────────────────
+# VW Downloader 가 각 행에 부여한 ``brand`` 컬럼(VW/SKODA)에 따라 master PJT 의
+# 접미사(``_VW``)를 해당 브랜드로 치환한다. SKODA 는 VW 파이프라인을 그대로 타되
+# 프로젝트명(접미사)으로만 구분되며 customer 는 VW 로 동일하다.
+#   - brand == 'VW'    → 원본 그대로 (기존 VW 동작 불변): ``MEB_VW``
+#   - brand == 'SKODA' → 접미사 치환: ``MEB_VW`` → ``MEB_SKODA``,
+#                                     ``Invalid_VW`` → ``Invalid_SKODA``
+# brand 컬럼이 없는(과거) 입력도 안전하게 VW 로 간주한다.
+_BRAND_COLUMN = "brand"
+_DEFAULT_BRAND = "VW"
+
+
+def _brand_expr(claims_lazy: pl.LazyFrame) -> pl.Expr:
+    """``brand`` 컬럼이 있으면 그 값(null→'VW')을, 없으면 'VW' 리터럴을 반환."""
+    if _BRAND_COLUMN in claims_lazy.collect_schema().names():
+        return pl.col(_BRAND_COLUMN).fill_null(_DEFAULT_BRAND)
+    return pl.lit(_DEFAULT_BRAND)
+
+
+def _apply_brand_suffix(project_col: str, brand: pl.Expr) -> pl.Expr:
+    """PJT 의 ``_VW`` 접미사를 brand 로 치환 (brand=='VW' 이면 원본 그대로).
+
+    master PJT / ``INVALID_PROJECT`` 는 모두 ``_VW`` 로 끝난다. brand 가 VW 가
+    아니면(현재 SKODA) 접미사만 교체: ``MEB_VW`` → ``MEB_SKODA``. null (part
+    미매칭) 은 그대로 null 로 보존된다.
+    """
+    stripped = pl.col(project_col).str.replace(r"_VW$", "")
+    return (
+        pl.when(brand == pl.lit(_DEFAULT_BRAND))
+        .then(pl.col(project_col))
+        .otherwise(stripped + pl.lit("_") + brand)
+    )
 
 
 def _normalize_part_number_expr(col_name: str) -> pl.Expr:
@@ -162,9 +213,15 @@ def apply_project_mapping(
             .first()
             .over("repair_event_pk")
             .fill_null(pl.lit(INVALID_PROJECT))
-            .alias("project")
+            .alias("_base_project")
         )
-        .drop("_norm_pn", "_line_pjt")
+        # brand(VW/SKODA)에 따라 PJT 접미사 결정: VW→원본, SKODA→ _SKODA 로 치환.
+        .with_columns(
+            _apply_brand_suffix("_base_project", _brand_expr(claims_lazy)).alias(
+                "project"
+            )
+        )
+        .drop("_norm_pn", "_line_pjt", "_base_project")
     )
     return with_match
 
@@ -217,6 +274,15 @@ def add_demounted_mounted_pjt(
             ),
             on="_mounted_norm",
             how="left",
+        )
+        # brand(VW/SKODA)에 따라 line 단위 PJT 접미사 결정 (VW→원본, SKODA→ _SKODA).
+        .with_columns(
+            _apply_brand_suffix("demounted_pjt", _brand_expr(claims_lazy)).alias(
+                "demounted_pjt"
+            ),
+            _apply_brand_suffix("mounted_pjt", _brand_expr(claims_lazy)).alias(
+                "mounted_pjt"
+            ),
         )
         .drop("_demounted_norm", "_mounted_norm")
     )
