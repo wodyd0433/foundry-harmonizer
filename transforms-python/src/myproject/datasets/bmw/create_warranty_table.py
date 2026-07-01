@@ -1,16 +1,16 @@
-"""BMW Warranty Claim — built from bmw_enriched + aggregated costs from claim item tables.
+"""BMW Warranty Claim — one row per raw data row (1:1 with bmw_enriched).
 
 Pipeline dependency:
   1. claim_part_item, claim_labor_item, claim_extra_item (from bmw_enriched)
-  2. warranty_claim (this file) — aggregates costs from item tables
+  2. warranty_claim (this file) — aggregates costs from item tables per row
   3. repair_event (from warranty_claim)
   4. master_table (from warranty_claim + vehicle)
 
 BMW invoice structure:
-  - Each row represents a spare part line item (Line_No).
-  - Labor_Cost (Remuneration_cost), Handling_Charge, Surcharge are claim-level
-    values repeated on every line → use first().
-  - Part_Cost (Replacement_costs) is line-level → use sum().
+  - Each raw row represents a spare part line item.
+  - We now treat each raw row as a separate warranty claim row.
+  - claim_pk = BMW-{VIN}-{Claim_ID}-{row_number} to guarantee 1:1 with rawdata.
+  - Costs come from joining with item tables that share the same row-level claim_pk.
   - technical_factor = 0.50 (stored as fraction, not percentage like JLR).
   - currency_code = "EUR", exchange_rate_to_usd = 1.09 (from enriched).
 """
@@ -29,30 +29,25 @@ def _build_warranty_claim(
     part_items_df: pl.DataFrame,
     extra_items_df: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Build BMW warranty claim table from enriched data + aggregated item costs."""
+    """Build BMW warranty claim table — one row per raw data row."""
     # -----------------------------------------------------------
-    # 1. Build base claim-level data from bmw_enriched
+    # 1. Build row-level base data (no group_by, 1:1 with enriched)
     # -----------------------------------------------------------
     base_claims = (
-        lazy_df.group_by("Claim_ID")
-        .agg(
-            pl.first("VIN"),
-            pl.first("Mileage"),
-            pl.first("Mileage_type"),
-            pl.first("Repair_date"),
-            pl.first("Country"),
-            pl.first("Application_number"),
-            pl.first("Credit_note_date"),
-            pl.first("Project"),
-            pl.first("currency_code"),
-            pl.first("technical_factor"),
-            pl.first("exchange_rate_to_usd"),
-            pl.first("Defect_code"),
-            pl.first("Defect_description"),
-            pl.col("Serial_part_number").alias("serial_number_agg"),
-            pl.first("_source_filename"),
+        lazy_df.with_columns(
+            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
         )
         .with_columns(
+            # claim_pk: BMW-{VIN}-{Claim_ID}-{row_number}
+            pl.concat_str(
+                [
+                    pl.lit("BMW"),
+                    pl.col("VIN"),
+                    pl.col("Claim_ID"),
+                    pl.col("_row_number").cast(pl.Utf8),
+                ],
+                separator="-",
+            ).alias(WarrantyClaim.claim_pk),
             # repair_event_pk: BMW-{VIN}-{Repair_date}
             pl.when(pl.col("Repair_date").is_not_null())
             .then(
@@ -72,16 +67,9 @@ def _build_warranty_claim(
             .then(pl.concat_list(pl.col("Defect_code")))
             .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
             .alias("dtc_list"),
-            # serial_number: drop null/empty strings from collected list
-            pl.col("serial_number_agg").list.drop_nulls().alias("serial_number_raw"),
-            # claim_pk
-            pl.concat_str([pl.lit("BMW-"), pl.col("VIN"), pl.lit("-"), pl.col("Claim_ID")]).alias(
-                WarrantyClaim.claim_pk
-            ),
-        )
-        .with_columns(
-            pl.when(pl.col("serial_number_raw").list.len() > 0)
-            .then(pl.col("serial_number_raw"))
+            # serial_number: wrap into a list (single value per row)
+            pl.when(pl.col("Serial_part_number").is_not_null() & (pl.col("Serial_part_number") != ""))
+            .then(pl.concat_list(pl.col("Serial_part_number")))
             .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
             .alias("serial_number_final"),
         )
@@ -89,7 +77,7 @@ def _build_warranty_claim(
     )
 
     # -----------------------------------------------------------
-    # 2. Aggregate costs from item tables (same pattern as FCA)
+    # 2. Aggregate costs from item tables (per row-level claim_pk)
     # -----------------------------------------------------------
     labor_costs = labor_items_df.group_by("claim_pk").agg(
         pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),

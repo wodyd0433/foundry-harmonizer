@@ -1,17 +1,15 @@
 """BMW Claim Extra Item — Handling_Charge, Surcharge, Additional_parts_total, Other_costs as extra cost items.
 
-BMW invoice extra cost columns vary per row (not necessarily repeated):
+BMW invoice extra cost columns vary per row:
   - Handling_Charge: dealer handling charge
   - Surcharge (Surcharge_for_purchasing_costs): purchasing surcharge
   - Additional_parts_total : 5% of part costs
   - Other_costs: other miscellaneous costs
 
-One extra item row is generated per (row, extra_type), including zero-cost rows.
-We process row-by-row (no group_by) and use a sequential index for PK uniqueness.
+One extra item row is generated per (raw row, extra_type).
+The claim_pk includes a sequential row_number within each Claim_ID
+so that warranty_claim is row-level (1:1 with enriched raw data).
 technical_factor = 0.50 (stored as fraction in enriched, not percentage).
-
-Note: All rows are included (no filter on extra_cost > 0) to preserve stable
-sequential indices across downstream pipeline stages.
 """
 
 import polars as pl
@@ -28,12 +26,12 @@ def _build_extra_items(
     df: pl.LazyFrame,
     extra_cols: list[str],
 ) -> pl.DataFrame:
-    """Unpivot extra cost columns into rows, filtering out zero/null entries."""
+    """Unpivot extra cost columns into rows."""
     # Other_costs is STRING in enriched data, so cast to Float64
     cast_exprs = [pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0).alias(c) for c in extra_cols]
 
     base = df.with_columns(*cast_exprs).with_columns(
-        pl.cum_count("Claim_ID").over("VIN", "Claim_ID", "Part_basket").alias("_group_idx"),
+        pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
     )
 
     frames = []
@@ -41,24 +39,22 @@ def _build_extra_items(
         frame = base.select(
             pl.concat_str(
                 [
-                    pl.lit("BMW-"),
+                    pl.lit("BMW"),
                     pl.col("VIN"),
-                    pl.lit("-"),
                     pl.col("Claim_ID"),
-                    pl.lit(f"-extra-{col_name}"),
-                    pl.lit("-"),
-                    pl.col("Part_basket").fill_null("unknown"),
-                    pl.lit("-"),
-                    pl.col("_group_idx").cast(pl.Utf8),
-                ]
+                    pl.col("_row_number").cast(pl.Utf8),
+                    pl.lit(f"extra-{col_name}"),
+                ],
+                separator="-",
             ).alias(ClaimExtraItem.claim_extra_item_pk),
             pl.concat_str(
                 [
-                    pl.lit("BMW-"),
+                    pl.lit("BMW"),
                     pl.col("VIN"),
-                    pl.lit("-"),
                     pl.col("Claim_ID"),
-                ]
+                    pl.col("_row_number").cast(pl.Utf8),
+                ],
+                separator="-",
             ).alias(ClaimExtraItem.claim_pk),
             pl.col("VIN").alias(ClaimExtraItem.vin),
             pl.lit(Customer.BMW).alias(ClaimExtraItem.customer_id),

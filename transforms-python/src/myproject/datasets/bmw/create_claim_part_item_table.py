@@ -1,12 +1,13 @@
-"""BMW Claim Part Item — one row per spare-part line, including zero-cost rows.
+"""BMW Claim Part Item — one row per raw data row (1:1 with enriched).
 
 BMW invoice: each row in enriched is already a part line item.
+We preserve every row and assign a sequential row_number within each
+Claim_ID for PK uniqueness. The claim_pk includes the row_number so
+that warranty_claim is also row-level.
+
   - Part_Cost (Replacement_costs): the cost of the spare part for this line.
   - Spare_part_number: part number for this line.
   - technical_factor = 0.50 (stored as fraction in enriched, not percentage).
-
-Note: All rows are included (no filter on Part_Cost > 0) to preserve stable
-sequential indices across downstream pipeline stages.
 """
 
 import polars as pl
@@ -20,33 +21,28 @@ def _build_claim_part_item(df: pl.LazyFrame) -> pl.DataFrame:
     """Shared transformation logic for BMW claim part item."""
     return (
         df.with_columns(
-            pl.cum_count("Serial_part_number")
-            .over("VIN", "Claim_ID", "Serial_part_number", "Part_basket")
-            .alias("_group_idx"),
+            pl.cum_count("Claim_ID").over("VIN", "Claim_ID").alias("_row_number"),
         )
         .select(
             pl.concat_str(
                 [
-                    pl.lit("BMW-"),
+                    pl.lit("BMW"),
                     pl.col("VIN"),
-                    pl.lit("-"),
                     pl.col("Claim_ID"),
-                    pl.lit("-"),
+                    pl.col("_row_number").cast(pl.Utf8),
                     pl.col("Serial_part_number").fill_null("unknown"),
-                    pl.lit("-"),
-                    pl.col("Part_basket").fill_null("unknown"),
-                    pl.lit("-part"),
-                    pl.lit("-"),
-                    pl.col("_group_idx").cast(pl.Utf8),
-                ]
+                    pl.lit("part"),
+                ],
+                separator="-",
             ).alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str(
                 [
-                    pl.lit("BMW-"),
+                    pl.lit("BMW"),
                     pl.col("VIN"),
-                    pl.lit("-"),
                     pl.col("Claim_ID"),
-                ]
+                    pl.col("_row_number").cast(pl.Utf8),
+                ],
+                separator="-",
             ).alias(ClaimPartItem.claim_pk),
             pl.col("VIN").alias(ClaimPartItem.vin),
             pl.lit(Customer.BMW).alias(ClaimPartItem.customer_id),
