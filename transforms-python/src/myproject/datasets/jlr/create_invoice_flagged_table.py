@@ -64,18 +64,32 @@ _PART_RE = re.compile(r"^(.*)-[^-]+-part$")
 
 
 def _resolve_claim_pk(entity_pk: str) -> str | None:
-    """entity_pk → claim_pk 변환. repair_event_pk 형식이면 None 반환."""
+    """entity_pk → claim_pk 변환. repair_event_pk 형식이면 None 반환.
+
+    Phase 4 (v3.5, 2026-06-15) 이후 claim_pk에 '-Action'/'-General' suffix가 추가됨.
+    jlr_module_invoice_raw는 category 정보가 없으므로 suffix를 제거하여 매칭.
+    """
     if not entity_pk:
         return None
     if "-extra-" in entity_pk:
         m = _EXTRA_RE.match(entity_pk)
-        return m.group(1) if m else None
-    if entity_pk.endswith("-part"):
+        base = m.group(1) if m else None
+    elif entity_pk.endswith("-part"):
         m = _PART_RE.match(entity_pk)
-        return m.group(1) if m else None
-    if _DATE_RE.search(entity_pk):
+        base = m.group(1) if m else None
+    elif _DATE_RE.search(entity_pk):
         return None  # repair_event_pk — 별도 처리
-    return entity_pk  # 직접 claim_pk
+    else:
+        base = entity_pk  # 직접 claim_pk
+
+    if base is None:
+        return None
+
+    # Phase 4: '-Action' / '-General' suffix 제거 (raw invoice에 category 정보 없음)
+    if base.endswith("-Action") or base.endswith("-General"):
+        base = base.rsplit("-", 1)[0]
+
+    return base
 
 
 def _build_lookups(
