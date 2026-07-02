@@ -192,8 +192,29 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
             ClaimPartItem.component: pl.Utf8,
         })
 
+    # --- _seq: mirror Warranty Claim table logic for duplicate src_txn_id ---
+    df = df.with_row_index("_row_idx")
+    _part_id = (
+        pl.when(
+            pl.col("causal_partno").is_not_null()
+            & (pl.col("causal_partno") != "")
+            & (pl.col("causal_partno") != "0")
+            & (pl.col("causal_partno") != "null")
+        ).then(pl.col("causal_partno")).otherwise(pl.lit("UNSPECIFIED"))
+    )
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("src_txn_id").fill_null(pl.lit("UNKNOWN")) + pl.lit("-Action-Dealer")).alias("_claim_pk"),
+        (pl.col("_row_idx") - pl.col("_row_idx").min().over("src_txn_id", _part_id) + 1)
+        .cast(pl.Int64).alias("_seq"),
+    )
+    df = df.drop("_row_idx")
+
+    df = df.with_columns(
+        (
+            pl.lit("GM-")
+            + pl.col("src_txn_id").fill_null(pl.lit("UNKNOWN"))
+            + pl.lit("-Action-Dealer")
+            + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
+        ).alias("_claim_pk"),
     )
 
     # Component mapping from campaign_number

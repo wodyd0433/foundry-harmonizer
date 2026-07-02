@@ -303,11 +303,20 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_float("totalcost").alias("_total_cost"),
     )
 
+    # --- _seq: mirror Warranty Claim table logic for duplicate src_txn_id ---
+    df = df.with_row_index("_row_idx")
+    df = df.with_columns(
+        (pl.col("_row_idx") - pl.col("_row_idx").min().over("src_txn_id", "global_labor_code") + 1)
+        .cast(pl.Int64).alias("_seq"),
+    )
+    df = df.drop("_row_idx")
+
     df = df.with_columns(
         (
             pl.lit("GM-")
             + pl.col("src_txn_id").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-Action-Dealer")
+            + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
         ).alias("_claim_pk"),
     )
 
