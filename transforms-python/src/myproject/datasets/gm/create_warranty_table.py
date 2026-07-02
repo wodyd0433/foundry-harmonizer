@@ -198,8 +198,8 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # 표준 스키마 매핑
     result = df.select(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General")).alias("claim_pk"),
-        pl.col("transaction_id").alias("claim_id"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General")).alias("claim_pk"),
+        pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8).alias("claim_id"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("General").alias("claim_category"),
@@ -366,16 +366,16 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     df = df.with_columns(_invoice_id_to_quarter_end_date())
 
     df = df.with_columns(
-        pl.lit(1).cum_sum().over("transaction_id").alias("_seq"),
+        pl.lit(1).cum_sum().over("src_txn_id").alias("_seq"),
     )
 
     result = df.select(
         (
-            pl.lit("GM-") + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN"))
+            pl.lit("GM-") + pl.col("src_txn_id").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-Action-Dealer")
             + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
         ).alias("claim_pk"),
-        pl.col("transaction_id").alias("claim_id"),
+        pl.col("src_txn_id").alias("claim_id"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("Action-Dealer").alias("claim_category"),

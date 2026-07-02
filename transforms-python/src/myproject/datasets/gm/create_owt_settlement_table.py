@@ -1,16 +1,18 @@
-"""GM OWT Settlement harmonization (v2).
+"""GM OWT Settlement harmonization (v3).
 
 Unions BOLT and VITM warranty invoice data into a single OWT Settlement dataset.
 This backs the OWT Settlement Object Type, linked 1:1 to Warranty Claim via claim_pk.
 
-Cost flow: Total_Cost_USD → OWT_Claim_Total → Adjustment → OWT_Adjusted_Claim_Total
-Cost sharing: OWT_Adjusted × TF% = Shareable → ÷2 = 50% Supplier Allocation (LG)
+Cost flow: total_cost_usd → owt_claim_total → adjustment → owt_adjusted_claim_total
+Cost sharing: owt_adjusted × TF% = shareable → ÷2 = 50% Supplier Allocation (LG)
 
 - adjustment: 조정분 (0=미반영, negative=차감 반영)
 - supplier_allocation_50pct = 0 → 우리 실제 분담금 없음 (이미 해결된 건)
 
 v2: Removed duplicate columns available via Warranty Claim link (vin, model, dealer,
     individual cost breakdowns, labor codes, etc.). Kept only OWT-specific fields.
+v3: Fixed column name casing to match upstream lowercase schema.
+    Changed claim_pk to use transaction_number instead of transaction_id.
 """
 
 import polars as pl
@@ -21,40 +23,31 @@ OUTPUT_RID = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
 
 # Columns to select from both BOLT and VITM invoice datasets
 SELECT_COLS = [
-    "Transaction_Id",
+    "transaction_id",
+    "transaction_number",
     "bill_number",
-    "Bill_Status",
-    "Bill_Approval_Date",
-    "Adjustment_Reason",
+    "bill_status",
+    "bill_approval_date",
+    "adjustment_reason",
     # Cost flow
-    "Total_Cost_USD",
-    "OWT_Claim_Total",
-    "Adjustment",
-    "OWT_Adjusted_Claim_Total",
+    "total_cost_usd",
+    "owt_claim_total",
+    "adjustment",
+    "owt_adjusted_claim_total",
     # Cost sharing
-    "Technical_Factor_pct",
-    "Shareable_Amount",
-    "50pct_Supplier_Allocation_Amount",
+    "technical_factor_pct",
+    "shareable_amount",
+    "50pct_supplier_allocation_amount",
 ]
 
 NUMERIC_COLS = [
-    "Total_Cost_USD", "OWT_Claim_Total", "Adjustment",
-    "OWT_Adjusted_Claim_Total", "Technical_Factor_pct",
-    "Shareable_Amount", "50pct_Supplier_Allocation_Amount",
+    "total_cost_usd", "owt_claim_total", "adjustment",
+    "owt_adjusted_claim_total", "technical_factor_pct",
+    "shareable_amount", "50pct_supplier_allocation_amount",
 ]
 
 RENAME_MAP = {
-    "Transaction_Id": "transaction_id",
-    "Bill_Status": "bill_status",
-    "Bill_Approval_Date": "bill_approval_date",
-    "Adjustment_Reason": "adjustment_reason",
-    "Total_Cost_USD": "total_cost_usd",
-    "OWT_Claim_Total": "owt_claim_total",
-    "Adjustment": "adjustment",
-    "OWT_Adjusted_Claim_Total": "owt_adjusted_claim_total",
-    "Technical_Factor_pct": "technical_factor_pct",
-    "Shareable_Amount": "shareable_amount",
-    "50pct_Supplier_Allocation_Amount": "supplier_allocation_50pct",
+    "50pct_supplier_allocation_amount": "supplier_allocation_50pct",
 }
 
 
@@ -78,9 +71,9 @@ def compute(
     # ── Union (diagonal handles missing columns) ──────────────────────────────
     combined = pl.concat([bolt, vitm], how="diagonal")
 
-    # ── Filter: valid Transaction_Id only ─────────────────────────────────────
+    # ── Filter: valid transaction_id only ─────────────────────────────────────
     combined = combined.filter(
-        pl.col("Transaction_Id").is_not_null() & (pl.col("Transaction_Id") != "")
+        pl.col("transaction_id").is_not_null() & (pl.col("transaction_id") != "")
     )
 
     # ── Cast numeric columns ──────────────────────────────────────────────────
@@ -91,13 +84,13 @@ def compute(
             )
 
     # ── Create PK (same format as Warranty Claim) ────────────────────────────
-    # claim_pk = "GM-{bill_number}-{Transaction_Id}-General"
+    # claim_pk = "GM-{bill_number}-{transaction_number}-General"
     combined = combined.with_columns(
         (
             pl.lit("GM-")
             + pl.col("bill_number")
             + pl.lit("-")
-            + pl.col("Transaction_Id")
+            + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8)
             + pl.lit("-General")
         ).alias("claim_pk")
     )
@@ -109,7 +102,7 @@ def compute(
         .unique(subset=["claim_pk"], keep="first")
     )
 
-    # ── Rename to snake_case ──────────────────────────────────────────────────
+    # ── Rename ────────────────────────────────────────────────────────────────
     combined = combined.rename({k: v for k, v in RENAME_MAP.items() if k in combined.columns})
 
     # ── Final column order ────────────────────────────────────────────────────

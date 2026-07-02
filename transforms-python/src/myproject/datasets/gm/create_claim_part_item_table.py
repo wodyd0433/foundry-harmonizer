@@ -85,7 +85,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # Prepare common columns
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_id") + pl.lit("-General")).alias("_claim_pk"),
+        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General")).alias("_claim_pk"),
         _safe_float("technical_factor_pct").alias("_tf_pct"),
         _safe_float("part_cost_usd").alias("_part_cost"),
         pl.col("labor_vpps").fill_null(pl.lit("UNKNOWN")).alias("_vpps"),
@@ -193,7 +193,7 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
         })
 
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("transaction_id").fill_null(pl.lit("UNKNOWN")) + pl.lit("-Action-Dealer")).alias("_claim_pk"),
+        (pl.lit("GM-") + pl.col("src_txn_id").fill_null(pl.lit("UNKNOWN")) + pl.lit("-Action-Dealer")).alias("_claim_pk"),
     )
 
     # Component mapping from campaign_number
