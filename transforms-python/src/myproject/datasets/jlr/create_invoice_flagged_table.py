@@ -27,7 +27,8 @@ from transforms.api import transform, Input, Output
 JLR_RULES = [
     "claim_warranty_out",
     "supplier_part_warranty_out",
-    "pack_50_50_reduction_jlr",
+    "fair_usage_reduction_jlr",        # 2026+ Quarterly 전용 (이전: pack_50_50_reduction_jlr 오매핑)
+    "pack_50_50_reduction_jlr",        # Pack 인보이스 전용
     "lid_cost_reduction_jlr",
     "extra_cost_cap_critical_jlr",
     "labor_time_mismatch_jlr",
@@ -317,19 +318,25 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         + [pl.col(c).fill_null(0.0) for c in amount_cols]
     )
 
-    # ── Step 9: CWO 제외 (DataFrame 레벨) ────────────────────────────────────────
-    # flag_claim_warranty_out=True 행: SPWO 플래그·금액 제거
-    df_result = df_result.with_columns([
-        pl.when(pl.col("flag_claim_warranty_out"))
-        .then(pl.lit(False))
-        .otherwise(pl.col("flag_supplier_part_warranty_out"))
-        .alias("flag_supplier_part_warranty_out"),
-
-        pl.when(pl.col("flag_claim_warranty_out"))
-        .then(pl.lit(0.0))
-        .otherwise(pl.col("contestable_amount_supplier_part_warranty_out"))
-        .alias("contestable_amount_supplier_part_warranty_out"),
-    ])
+    # ── Step 9: CWO 제외 (DataFrame 레벨) — 모든 non-terminal 룰에 적용 ──────────
+    # JLR 기준: claim_warranty_out(terminal)이 발동된 클레임에서
+    # 모든 다른 룰의 플래그·금액 제거 (MECE terminal 로직 일관성 유지)
+    # 대상: SPWO, Fair Usage, Lid, LTM, ExtraCap, Sundry 등 claim_warranty_out 제외 전체
+    # ※ SPWO는 Step 10에서 행 레벨 H441/Non-H441 분리 적용
+    _NON_TERMINAL_RULES = [r for r in JLR_RULES if r != "claim_warranty_out"]
+    _cwo_exclusion = []
+    for _rule in _NON_TERMINAL_RULES:
+        _cwo_exclusion.extend([
+            pl.when(pl.col("flag_claim_warranty_out"))
+            .then(pl.lit(False))
+            .otherwise(pl.col(f"flag_{_rule}"))
+            .alias(f"flag_{_rule}"),
+            pl.when(pl.col("flag_claim_warranty_out"))
+            .then(pl.lit(0.0))
+            .otherwise(pl.col(f"contestable_amount_{_rule}"))
+            .alias(f"contestable_amount_{_rule}"),
+        ])
+    df_result = df_result.with_columns(_cwo_exclusion)
 
     # ── Step 10: SPWO 금액 행 레벨 적용 ─────────────────────────────────────────
     # H441 행   → QE 직접 계산 금액 (cross-invoice 오염 제거)
