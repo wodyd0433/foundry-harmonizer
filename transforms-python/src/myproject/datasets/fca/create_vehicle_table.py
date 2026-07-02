@@ -17,31 +17,42 @@ def compute(
 
     # -----------------------------------------------------------
     # 1. Deduplicate VIN Details → 1 row per VIN
-    #    Sources: bodyModelDesc (model), vinModelYear (model_year)
+    #    Sources: bodyModelDesc (model), vinModelYear (model_year),
+    #    inSrvDate (in-service date = warranty start date)
+    #
+    #    inSrvDate from VIN Details is used as the primary source for
+    #    warranty_start_date because it has 99.6% coverage vs only ~34%
+    #    for warrDate from Vehicle HTML (vehicleExecute). The GCS Vehicle
+    #    tab often returns empty date fields due to session/context issues.
     # -----------------------------------------------------------
     vin_deduped = (
-        vin_df.group_by("vin")
+        vin_df.with_columns(
+            pl.col("inSrvDate").str.to_date("%m/%d/%Y", strict=False).alias("vin_warranty_start_date"),
+        )
+        .group_by("vin")
         .agg(
             pl.col("bodyModelDesc").drop_nulls().first().alias(Vehicle.model),
             pl.col("vinModelYear").drop_nulls().first().alias(Vehicle.model_year),
+            pl.col("vin_warranty_start_date").drop_nulls().first(),
         )
     )
 
     # -----------------------------------------------------------
     # 2. Deduplicate Vehicle Details → 1 row per VIN
     #    Sources: warBuildDate, warrDate, soldToDate, shipToDate
+    #    warrDate is kept as a fallback for warranty_start_date
     # -----------------------------------------------------------
     veh_deduped = (
         veh_df.with_columns(
             pl.col("warBuildDate").str.to_date("%m/%d/%Y", strict=False).alias(Vehicle.assembly_date),
-            pl.col("warrDate").str.to_date("%m/%d/%Y", strict=False).alias(Vehicle.warranty_start_date),
+            pl.col("warrDate").str.to_date("%m/%d/%Y", strict=False).alias("veh_warranty_start_date"),
             pl.col("soldToDate").str.to_date("%m/%d/%Y", strict=False).alias(Vehicle.sold_date),
             pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
         )
         .group_by("vin")
         .agg(
             pl.col("assembly_date").drop_nulls().first(),
-            pl.col("warranty_start_date").drop_nulls().first(),
+            pl.col("veh_warranty_start_date").drop_nulls().first(),
             pl.col("sold_date").drop_nulls().first(),
             pl.col("customer_delivery_date").drop_nulls().first(),
         )
@@ -54,13 +65,15 @@ def compute(
 
     # -----------------------------------------------------------
     # 4. Final canonical Vehicle schema
+    #    warranty_start_date: prefer inSrvDate from VIN Details (99.6% coverage),
+    #    fall back to warrDate from Vehicle HTML if inSrvDate is missing.
     # -----------------------------------------------------------
     result = joined.select(
         Vehicle.vin,
         Vehicle.model_year,
         Vehicle.model,
         Vehicle.assembly_date,
-        Vehicle.warranty_start_date,
+        pl.coalesce("vin_warranty_start_date", "veh_warranty_start_date").alias(Vehicle.warranty_start_date),
         Vehicle.sold_date,
         Vehicle.customer_delivery_date,
         pl.lit(Customer.FCA).alias(Vehicle.customer_id),
