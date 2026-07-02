@@ -365,9 +365,12 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     df = df.with_columns(_extract_invoice_id_from_filename("source_file"))
     df = df.with_columns(_invoice_id_to_quarter_end_date())
 
+    df = df.with_row_index("_row_idx")
     df = df.with_columns(
-        pl.lit(1).cum_sum().over("src_txn_id").alias("_seq"),
+        (pl.col("_row_idx") - pl.col("_row_idx").min().over("src_txn_id") + 1)
+        .cast(pl.Int64).alias("_seq"),
     )
+    df = df.drop("_row_idx")
 
     result = df.select(
         (
