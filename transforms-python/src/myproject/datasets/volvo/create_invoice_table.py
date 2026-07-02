@@ -122,4 +122,5 @@ def compute(
         (pl.lit("VOLVO Invoice ") + pl.col("invoice_date").cast(pl.Utf8)).alias(Invoice.title),
     )
 
+    result = result.with_columns(pl.col("^.*cost.*$").round(2))
     output_dataset.write_table(result)
