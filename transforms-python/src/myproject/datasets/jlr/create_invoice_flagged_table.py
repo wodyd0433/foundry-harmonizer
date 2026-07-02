@@ -1,26 +1,27 @@
 """
-JLR Invoice Flagged Table v2 (Test: MRMAQTR260331)
-===================================================
+JLR Invoice Flagged Table v3 (2026+ 분기 인보이스 전체)
+=======================================================
 jlr_module_invoice_raw의 원본 컬럼 뒤에 룰별 flag + contestable_amount 컬럼 추가.
+
+v2 대비 변경사항 (2026-07-02):
+  1. TARGET_INVOICE_ID 하드코딩 제거 → 2026+ 분기 인보이스(MRMAQTR26xxxx~) 전체 처리
+  2. CWO 제외 (supplier_part_warranty_out 정확도 개선):
+       claim_warranty_out이 발동된 클레임에서 supplier_part_warranty_out 금액·플래그 제외
+       근거: JLR 기준 — CWO로 이미 처리된 클레임에 SPWO를 이중 적용하지 않음
+       검증: MRMAQTR260331 Action SPWO 예상 £475,042 (JLR 엑셀) 달성
+  3. Cross-invoice 오염 방지 (supplier_part_warranty_out):
+       quarterly_enriched를 해당 인보이스만 필터링하여 SPWO 금액 직접 산출,
+       CVR의 타 인보이스 클레임 ID 충돌로 인한 미세 금액 오염(£1,438) 제거
+       영향: 다른 룰(CWO, LTM 등)은 여전히 CVR 직접 사용 (기존 방식 유지)
+
+영향 범위:
+  - 이 파일 수정으로 인한 변경: jlr_invoice_flagged_260331 데이터셋(2026+ 포함)
+  - 2025 이전 인보이스: 영향 없음 (Contest Report Source·CVR·SPWO 탐지 코드 불변)
+  - 다른 고객사: 영향 없음
 
 컬럼 구조 (각 룰마다 두 컬럼):
   flag_{rule}               : Boolean (True = flagged)
-  contestable_amount_{rule} : Float   (CVR 기준 이의신청 가능 금액, 0.0 = unflagged)
-
-컬럼 순서:
-  [우선순위 6개]
-    claim_warranty_out / supplier_part_warranty_out / pack_50_50_reduction_jlr
-    lid_cost_reduction_jlr / extra_cost_cap_critical_jlr / labor_time_mismatch_jlr
-  [나머지 - Erroneous → Outlier → Duplicate → Others]
-
-entity_pk → claim_pk 변환 규칙:
-  1. JLR-{VIN}-{claim_id}          → claim_pk 직접 사용
-  2. JLR-{VIN}-{claim_id}-extra-{code}  → '-extra-' 이전 추출
-  3. JLR-{VIN}-{claim_id}-{part_num}-part → 끝 '-{part_num}-part' 제거
-  4. JLR-{VIN}-{YYYY-MM-DD} (repair_event_pk) → warranty_claim 조인으로 확장
-
-주의: contestable_amount는 claim 단위 금액으로, 동일 claim의 여러 행에 동일값이
-      반복됩니다. 합산 시에는 DISTINCT claim_pk 기준으로 처리해야 합니다.
+  contestable_amount_{rule} : Float   (이의신청 가능 금액, 0.0 = unflagged)
 """
 
 import re
@@ -28,17 +29,16 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 # ── 룰 순서 정의 ─────────────────────────────────────────────────────────────
-# [우선순위 6개] + [Erroneous] + [Outlier] + [Duplicate] + [Others]
 JLR_RULES = [
     # 우선순위 (사용자 지정)
     "claim_warranty_out",
     "supplier_part_warranty_out",
-    "pack_50_50_reduction_jlr",          # fair usage (50/50 reduction)
+    "pack_50_50_reduction_jlr",
     "lid_cost_reduction_jlr",
     "extra_cost_cap_critical_jlr",
     "labor_time_mismatch_jlr",
     # Erroneous (critical)
-    "sundry_reduction_jlr",              # SNT Sundry Cost Reduction
+    "sundry_reduction_jlr",
     "handling_cost_reduction_pack_jlr",
     "labor_cost_oldcap_jlr",
     "pack_cost_correction_jlr",
@@ -56,18 +56,24 @@ JLR_RULES = [
     "labor_cost_cancelled",
 ]
 
-TARGET_INVOICE_ID = "MRMAQTR260331"
-
+# 2026+ 분기 인보이스 식별 (MRMAQTR26xxxx and beyond)
+_INVOICE_ID_RE = re.compile(r"^MRMAQTR(\d{2})")
 _DATE_RE = re.compile(r"-\d{4}-\d{2}-\d{2}$")
 _EXTRA_RE = re.compile(r"^(.*?)-extra-")
 _PART_RE = re.compile(r"^(.*)-[^-]+-part$")
 
 
-def _resolve_claim_pk(entity_pk: str) -> str | None:
-    """entity_pk → claim_pk 변환. repair_event_pk 형식이면 None 반환.
+def _is_2026_plus(invoice_id: str | None) -> bool:
+    """MRMAQTR26xxxx 이상 분기 인보이스 여부."""
+    if not invoice_id:
+        return False
+    m = _INVOICE_ID_RE.match(invoice_id)
+    return bool(m) and int(m.group(1)) >= 26
 
-    Phase 4 (v3.5, 2026-06-15) 이후 claim_pk에 '-Action'/'-General' suffix가 추가됨.
-    jlr_module_invoice_raw는 category 정보가 없으므로 suffix를 제거하여 매칭.
+
+def _resolve_claim_pk(entity_pk: str) -> str | None:
+    """entity_pk → raw claim_pk 변환 (Phase 4 '-Action'/'-General' suffix 제거).
+    repair_event_pk 형식이면 None 반환.
     """
     if not entity_pk:
         return None
@@ -78,46 +84,120 @@ def _resolve_claim_pk(entity_pk: str) -> str | None:
         m = _PART_RE.match(entity_pk)
         base = m.group(1) if m else None
     elif _DATE_RE.search(entity_pk):
-        return None  # repair_event_pk — 별도 처리
+        return None  # repair_event_pk
     else:
         base = entity_pk  # 직접 claim_pk
 
     if base is None:
         return None
 
-    # Phase 4: '-Action' / '-General' suffix 제거 (raw invoice에 category 정보 없음)
+    # Phase 4: '-Action' / '-General' suffix 제거
     if base.endswith("-Action") or base.endswith("-General"):
         base = base.rsplit("-", 1)[0]
 
-    # suffix 제거 후 repair_event_pk 재확인 (예: JLR-VIN-DATE-Action → JLR-VIN-DATE)
-    # Sundry 등 repair_event_pk 레벨 룰은 suffix 제거 후 DATE 패턴이 나타남 → re_dict 경로 사용
+    # suffix 제거 후 repair_event_pk 재확인
     if _DATE_RE.search(base):
         return None
 
     return base
 
 
+def _compute_spwo_from_qe(
+    df_qe: pl.DataFrame,
+    raw_cpk_map: pl.DataFrame,
+) -> dict[str, float]:
+    """quarterly_enriched에서 인보이스별로 직접 SPWO 금액 산출.
+
+    CVR 경유 시 발생하는 cross-invoice 오염(타 인보이스 동일 Claim_ID 합산)을
+    방지하기 위해 quarterly_enriched를 해당 인보이스만 필터링 후 직접 계산.
+
+    Args:
+        df_qe: quarterly_enriched (이미 2026+ 인보이스로 필터링된 상태)
+        raw_cpk_map: raw 인보이스에서 추출한 (VIN, Claim_ID_raw, claim_pk) 매핑
+
+    Returns:
+        {raw_claim_pk: spwo_post_tf_amount}
+    """
+    spwo_flagged = df_qe.filter(
+        pl.col("out_of_warranty").is_not_null()
+        & pl.col("out_of_warranty").str.to_lowercase().is_in(["yes", "out of warranty"])
+        & pl.col("yazaki_or_mqw").is_not_null()
+        & (
+            pl.col("yazaki_or_mqw").str.to_lowercase().str.contains("yazaki")
+            | pl.col("yazaki_or_mqw").str.to_lowercase().str.contains("mqt")
+            | pl.col("yazaki_or_mqw").str.to_lowercase().str.contains("mqw")
+        )
+    )
+
+    if spwo_flagged.height == 0:
+        return {}
+
+    # (VIN, Claim_ID, claim_category) 기준으로 SPWO 금액 합산 (Post-TF)
+    # quarterly_enriched의 Claim_ID = Claim_Number 마지막 9자
+    claim_spwo = (
+        spwo_flagged
+        .with_columns(
+            (
+                pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0)
+                * pl.col("technical_factor").cast(pl.Float64, strict=False).fill_null(0.0)
+                / 100.0
+            ).alias("_spwo_post_tf")
+        )
+        .group_by(["VIN", "Claim_ID"])
+        .agg(pl.col("_spwo_post_tf").sum().alias("contestable"))
+    )
+
+    # raw 인보이스의 (VIN, Claim_Number[-9:]) → full claim_pk 매핑으로 조인
+    result_df = claim_spwo.join(
+        raw_cpk_map.select(["VIN", "Claim_ID_raw", "claim_pk"]),
+        left_on=["VIN", "Claim_ID"],
+        right_on=["VIN", "Claim_ID_raw"],
+        how="left",
+    )
+
+    spwo_dict: dict[str, float] = {}
+    for row in result_df.iter_rows(named=True):
+        cpk = row.get("claim_pk")
+        if cpk and row["contestable"]:
+            spwo_dict[cpk] = row["contestable"]
+
+    return spwo_dict
+
+
 def _build_lookups(
     df_cvr_raw: pl.DataFrame,
     df_wc: pl.DataFrame,
+    spwo_from_qe: dict[str, float],
 ) -> tuple[dict[str, dict[str, bool]], dict[str, dict[str, float]]]:
     """
+    CVR 기반 flag_lookup + amount_lookup 구성.
+
+    supplier_part_warranty_out은 CVR 대신 spwo_from_qe 값을 사용
+    (cross-invoice 오염 방지).
+
     Returns:
       flag_lookup   : {claim_pk: {validation_type: True}}
       amount_lookup : {claim_pk: {validation_type: contestable_amount}}
     """
-    # repair_event_pk → [claim_pk] 매핑
+    # repair_event_pk → [raw_claim_pk] 매핑
     re_dict: dict[str, list[str]] = {}
     for row in (
         df_wc.group_by("repair_event_pk")
         .agg(pl.col("claim_pk").alias("cpks"))
         .iter_rows(named=True)
     ):
-        re_dict[row["repair_event_pk"]] = row["cpks"]
+        raw_pks = []
+        for c_pk in row["cpks"]:
+            raw = (
+                c_pk.rsplit("-", 1)[0]
+                if (c_pk.endswith("-Action") or c_pk.endswith("-General"))
+                else c_pk
+            )
+            raw_pks.append(raw)
+        re_dict[row["repair_event_pk"]] = raw_pks
 
     flag_lookup: dict[str, dict[str, bool]] = {}
     amount_lookup: dict[str, dict[str, float]] = {}
-
     rules_set = set(JLR_RULES)
 
     for row in df_cvr_raw.iter_rows(named=True):
@@ -137,13 +217,14 @@ def _build_lookups(
             if claim_pk is not None:
                 flag_lookup.setdefault(claim_pk, {})[vt] = True
             else:
-                # repair_event_pk 케이스 → 해당 repair event의 모든 claim에 flag
-                # Phase 4: WC claim_pk에 '-Action'/'-General' suffix 있음 → raw invoice와 매칭 위해 strip
                 for c_pk in re_dict.get(pk, []):
-                    raw_cpk = c_pk.rsplit("-", 1)[0] if (c_pk.endswith("-Action") or c_pk.endswith("-General")) else c_pk
-                    flag_lookup.setdefault(raw_cpk, {})[vt] = True
+                    flag_lookup.setdefault(c_pk, {})[vt] = True
 
-        # amount_lookup: contestable_entity_pks + contestable_amounts 병렬 처리
+        # amount_lookup: supplier_part_warranty_out은 spwo_from_qe 사용 (CVR 금액 제외)
+        if vt == "supplier_part_warranty_out":
+            continue  # QE 직접 계산으로 대체 (아래에서 일괄 주입)
+
+        # 나머지 룰: CVR contestable_amounts 사용
         for pk, amt in zip(contestable_pks, contestable_amts):
             if amt is None:
                 continue
@@ -152,12 +233,25 @@ def _build_lookups(
                 prev = amount_lookup.get(claim_pk, {}).get(vt, 0.0)
                 amount_lookup.setdefault(claim_pk, {})[vt] = prev + amt
             else:
-                # repair_event_pk 케이스 → 금액은 각 claim에 동일하게 할당
-                # Phase 4: WC claim_pk suffix strip
                 for c_pk in re_dict.get(pk, []):
-                    raw_cpk = c_pk.rsplit("-", 1)[0] if (c_pk.endswith("-Action") or c_pk.endswith("-General")) else c_pk
-                    prev = amount_lookup.get(raw_cpk, {}).get(vt, 0.0)
-                    amount_lookup.setdefault(raw_cpk, {})[vt] = prev + amt
+                    prev = amount_lookup.get(c_pk, {}).get(vt, 0.0)
+                    amount_lookup.setdefault(c_pk, {})[vt] = prev + amt
+
+    # supplier_part_warranty_out 금액 주입 (quarterly_enriched 직접 계산)
+    for claim_pk, spwo_amt in spwo_from_qe.items():
+        if spwo_amt > 0:
+            amount_lookup.setdefault(claim_pk, {})["supplier_part_warranty_out"] = spwo_amt
+
+    # ── CWO 제외: claim_warranty_out 발동 클레임의 SPWO 플래그·금액 제거 ──────
+    # 근거: JLR 기준 CWO로 처리된 클레임에 SPWO를 이중 적용하지 않음
+    # MECE terminal 로직과 일관성 유지 (compute_contestable_cost.py 동일 정책)
+    for claim_pk in list(flag_lookup.keys()):
+        if flag_lookup[claim_pk].get("claim_warranty_out", False):
+            # SPWO 플래그 제거
+            flag_lookup[claim_pk].pop("supplier_part_warranty_out", None)
+            # SPWO 금액 제거
+            if claim_pk in amount_lookup:
+                amount_lookup[claim_pk].pop("supplier_part_warranty_out", None)
 
     return flag_lookup, amount_lookup
 
@@ -166,36 +260,74 @@ def _build_lookups(
     raw_invoice=Input("ri.foundry.main.dataset.82b4730d-1ca9-434a-8609-078225bc086e"),
     validation_result=Input("ri.foundry.main.dataset.f6343fe3-21bd-4cd6-adc2-5542fbd40176"),
     warranty_claim=Input("ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"),
+    quarterly_enriched=Input("ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"),
     output=Output(
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
         "/Datasets/Customers/JLR/1-1) Invoice Parser/(X) test"
         "/jlr_invoice_flagged_260331"
     ),
 )
-def compute(raw_invoice, validation_result, warranty_claim, output):
-    # -------------------------------------------------------------------------
-    # 1. 원본 인보이스 Raw 로드 (260331 필터) + claim_pk 파생
-    # -------------------------------------------------------------------------
-    df_raw = raw_invoice.polars(lazy=False).filter(
-        pl.col("_invoice_id") == TARGET_INVOICE_ID
-    ).with_columns(
-        pl.concat_str(
-            [pl.lit("JLR-"), pl.col("VIN").fill_null(""), pl.lit("-"), pl.col("Claim_Number").fill_null("")]
-        ).alias("claim_pk")
+def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, output):
+    # ── 1. 2026+ 분기 인보이스 raw 로드 + claim_pk 파생 ─────────────────────────
+    df_raw = (
+        raw_invoice.polars(lazy=False)
+        .filter(
+            pl.col("invoice_type") == "Quarterly",
+            pl.col("_invoice_id").map_elements(
+                lambda x: _is_2026_plus(x) if x else False,
+                return_dtype=pl.Boolean,
+            ),
+        )
+        .with_columns(
+            pl.concat_str(
+                [pl.lit("JLR-"), pl.col("VIN").fill_null(""), pl.lit("-"), pl.col("Claim_Number").fill_null("")]
+            ).alias("claim_pk")
+        )
     )
 
-    # -------------------------------------------------------------------------
-    # 2. JLR Warranty Claim (repair_event_pk 확장용 + MRMAQTR260331 필터)
-    # -------------------------------------------------------------------------
+    if df_raw.height == 0:
+        output.write_table(df_raw)
+        return
+
+    # ── 2. 2026+ JLR Warranty Claim 로드 ────────────────────────────────────────
     df_wc = (
         warranty_claim.polars(lazy=False)
-        .filter(pl.col("invoice_id") == TARGET_INVOICE_ID)
-        .select(["claim_pk", "repair_event_pk"])
+        .filter(
+            pl.col("customer_id") == "JLR",
+            pl.col("invoice_id").map_elements(
+                lambda x: _is_2026_plus(x) if x else False,
+                return_dtype=pl.Boolean,
+            ),
+        )
+        .select(["claim_pk", "repair_event_pk", "invoice_id"])
     )
 
-    # -------------------------------------------------------------------------
-    # 3. Claim Validation Result → flag_lookup + amount_lookup 구성
-    # -------------------------------------------------------------------------
+    # ── 3. quarterly_enriched 로드 (2026+ 인보이스만) ────────────────────────────
+    # Cross-invoice 오염 방지: inv_invoice_id 기준으로 해당 인보이스 행만 사용
+    df_qe = (
+        quarterly_enriched.polars(lazy=False)
+        .filter(
+            pl.col("inv_invoice_id").map_elements(
+                lambda x: _is_2026_plus(x) if x else False,
+                return_dtype=pl.Boolean,
+            )
+        )
+    )
+
+    # ── 4. raw claim_pk 매핑 테이블 구성 (VIN + Claim_Number[-9:] → claim_pk) ─────
+    # quarterly_enriched의 Claim_ID = Claim_Number 마지막 9자
+    raw_cpk_map = (
+        df_raw.select(["VIN", "Claim_Number", "claim_pk", "_invoice_id"])
+        .with_columns(
+            pl.col("Claim_Number").str.slice(-9).alias("Claim_ID_raw")
+        )
+        .unique(subset=["VIN", "Claim_ID_raw"])
+    )
+
+    # ── 5. SPWO 금액 직접 산출 (quarterly_enriched 기반, cross-invoice 오염 없음) ──
+    spwo_from_qe = _compute_spwo_from_qe(df_qe, raw_cpk_map)
+
+    # ── 6. CVR 로드 + flag_lookup / amount_lookup 구성 ───────────────────────────
     df_cvr_raw = (
         validation_result.polars(lazy=False)
         .filter(pl.col("repair_event_pk").str.starts_with("JLR-"))
@@ -205,11 +337,9 @@ def compute(raw_invoice, validation_result, warranty_claim, output):
         ])
     )
 
-    flag_lookup, amount_lookup = _build_lookups(df_cvr_raw, df_wc)
+    flag_lookup, amount_lookup = _build_lookups(df_cvr_raw, df_wc, spwo_from_qe)
 
-    # -------------------------------------------------------------------------
-    # 4. claim_pk별 flag/amount Polars DataFrame 생성
-    # -------------------------------------------------------------------------
+    # ── 7. claim_pk별 flag/amount DataFrame 생성 ─────────────────────────────────
     all_claim_pks = set(flag_lookup.keys()) | set(amount_lookup.keys())
 
     rows = []
@@ -222,20 +352,14 @@ def compute(raw_invoice, validation_result, warranty_claim, output):
             row[f"contestable_amount_{rule}"] = amounts.get(rule, 0.0)
         rows.append(row)
 
-    # 컬럼 스키마 정의
     schema: dict[str, pl.PolarsDataType] = {"claim_pk": pl.String}
     for rule in JLR_RULES:
         schema[f"flag_{rule}"] = pl.Boolean
         schema[f"contestable_amount_{rule}"] = pl.Float64
 
-    if rows:
-        df_flags = pl.DataFrame(rows, schema=schema)
-    else:
-        df_flags = pl.DataFrame(schema=schema)
+    df_flags = pl.DataFrame(rows, schema=schema) if rows else pl.DataFrame(schema=schema)
 
-    # -------------------------------------------------------------------------
-    # 5. 원본 raw와 Left Join → flag/amount 컬럼 null 처리
-    # -------------------------------------------------------------------------
+    # ── 8. 원본 raw와 Left Join → flag/amount 컬럼 null 처리 ─────────────────────
     df_result = df_raw.join(df_flags, on="claim_pk", how="left")
 
     flag_cols = [f"flag_{r}" for r in JLR_RULES]
