@@ -1,4 +1,5 @@
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.project import Project
 
@@ -60,4 +61,4 @@ def compute(
         .unique(subset=[Project.project_pk])
         .cast(Project.SCHEMA)
     )
-    output_dataset.write_table(result)
+    output_dataset.write_table(sanitize_nan(result))

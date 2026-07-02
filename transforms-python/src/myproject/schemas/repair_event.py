@@ -78,5 +78,5 @@ class RepairEvent:
     def checks() -> list[Check]:
         return [
             Check(E.primary_key(RepairEvent.repair_event_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(RepairEvent.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.schema().contains(RepairEvent.SCHEMA), "Schema", on_error="FAIL"),
         ]

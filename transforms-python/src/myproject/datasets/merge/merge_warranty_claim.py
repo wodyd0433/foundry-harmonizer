@@ -1,4 +1,5 @@
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.warranty_claim import WarrantyClaim
 
@@ -53,4 +54,4 @@ def compute(
         how="diagonal",
     )
     result = result.select(WarrantyClaim.SCHEMA.names()).cast(WarrantyClaim.SCHEMA)
-    output_dataset.write_table(result)
+    output_dataset.write_table(sanitize_nan(result))

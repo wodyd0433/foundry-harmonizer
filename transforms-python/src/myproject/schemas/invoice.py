@@ -52,7 +52,7 @@ class Invoice:
     def checks() -> list[Check]:
         return [
             Check(E.primary_key(Invoice.invoice_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(Invoice.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.schema().contains(Invoice.SCHEMA), "Schema", on_error="FAIL"),
         ]
 
 

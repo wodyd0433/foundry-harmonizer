@@ -1,4 +1,5 @@
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.master_table import MasterTable
 
@@ -44,4 +45,4 @@ def compute(
         how="diagonal",
     )
     result = result.select(MasterTable.SCHEMA.names()).cast(MasterTable.SCHEMA)
-    output_dataset.write_table(result)
+    output_dataset.write_table(sanitize_nan(result))

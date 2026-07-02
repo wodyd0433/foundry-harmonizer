@@ -26,6 +26,7 @@ Columns
 """
 
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 
@@ -70,4 +71,4 @@ def compute(
         ])
     )
 
-    output.write_table(result)
+    output.write_table(sanitize_nan(result))

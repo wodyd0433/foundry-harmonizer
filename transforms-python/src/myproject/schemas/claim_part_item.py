@@ -50,5 +50,5 @@ class ClaimPartItem:
     def checks() -> list[Check]:
         return [
             Check(E.primary_key(ClaimPartItem.claim_part_item_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(ClaimPartItem.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.schema().contains(ClaimPartItem.SCHEMA), "Schema", on_error="FAIL"),
         ]

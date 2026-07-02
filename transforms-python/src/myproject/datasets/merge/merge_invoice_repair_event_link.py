@@ -1,4 +1,5 @@
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 
@@ -27,4 +28,4 @@ def compute(
         .unique()
     )
 
-    output_dataset.write_table(result)
+    output_dataset.write_table(sanitize_nan(result))

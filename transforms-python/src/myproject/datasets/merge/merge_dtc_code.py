@@ -1,4 +1,5 @@
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.dtc_code import DtcCode
 
@@ -36,4 +37,4 @@ def compute(
     )
     result = result.select(DtcCode.SCHEMA.names()).cast(DtcCode.SCHEMA)
     result = result.unique(subset=[DtcCode.code_short], keep="first")
-    output_dataset.write_table(result)
+    output_dataset.write_table(sanitize_nan(result))

@@ -1,4 +1,5 @@
 import polars as pl
+from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.claim_labor_item import ClaimLaborItem
 
@@ -53,4 +54,4 @@ def compute(
         how="diagonal",
     )
     result = result.select(ClaimLaborItem.SCHEMA.names()).cast(ClaimLaborItem.SCHEMA)
-    output_dataset.write_table(result)
+    output_dataset.write_table(sanitize_nan(result))

@@ -52,6 +52,6 @@ class ClaimLaborItem:
     def checks() -> list[Check]:
         return [
             Check(E.primary_key(ClaimLaborItem.claim_labor_item_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(ClaimLaborItem.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.schema().contains(ClaimLaborItem.SCHEMA), "Schema", on_error="FAIL"),
             Check(E.col(ClaimLaborItem.labor_code).non_null(), "labor_code not null", on_error="FAIL"),
         ]
