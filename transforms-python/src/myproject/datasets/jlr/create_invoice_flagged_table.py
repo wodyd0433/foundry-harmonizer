@@ -223,11 +223,8 @@ def _build_lookups(
                 for c_pk in re_dict.get(pk, []):
                     flag_lookup.setdefault(c_pk, {})[vt] = True
 
-        # amount_lookup: supplier_part_warranty_out은 spwo_from_qe 사용 (CVR 금액 제외)
-        if vt == "supplier_part_warranty_out":
-            continue  # QE 직접 계산으로 대체 (아래에서 일괄 주입)
-
-        # 나머지 룰: CVR contestable_amounts 사용
+        # 나머지 룰 + Non-H441 SPWO: CVR contestable_amounts 사용
+        # (H441 SPWO는 아래 spwo_h441_from_qe로 덮어씀)
         for pk, amt in zip(contestable_pks, contestable_amts):
             if amt is None:
                 continue
@@ -240,11 +237,11 @@ def _build_lookups(
                     prev = amount_lookup.get(c_pk, {}).get(vt, 0.0)
                     amount_lookup.setdefault(c_pk, {})[vt] = prev + amt
 
-    # supplier_part_warranty_out H441 금액 주입 (quarterly_enriched 직접 계산)
-    # Non-H441 SPWO 금액은 위 CVR 루프에서 이미 처리됨 (정확한 값 유지)
+    # supplier_part_warranty_out H441 금액 Override (quarterly_enriched 직접 계산)
+    # Non-H441 SPWO 금액은 위 CVR 루프에서 이미 처리됨 (정확한 값 유지 — £136,508)
+    # H441 SPWO는 CVR cross-invoice 오염(£1,438) 제거를 위해 QE 값으로 덮어씀
     for claim_pk, spwo_amt in spwo_h441_from_qe.items():
         if spwo_amt > 0:
-            # H441 클레임의 SPWO 금액을 QE 값으로 덮어씀 (cross-invoice 오염 제거)
             amount_lookup.setdefault(claim_pk, {})["supplier_part_warranty_out"] = spwo_amt
 
     # ── CWO 제외 (예비): claim_warranty_out 발동 클레임의 SPWO 플래그·금액 제거 ──
