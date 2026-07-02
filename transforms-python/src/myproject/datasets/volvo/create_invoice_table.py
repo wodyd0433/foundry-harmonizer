@@ -2,6 +2,9 @@
 
 Claims sharing the same invoice_date are grouped into a single invoice.
 Also produces the Invoice-Claim link table (one row per claim).
+
+PDF Invoice 데이터셋과 조인하여 spec_site_join을 site 코드로 매핑 후
+invoice_pk를 VOLVO-{site}-{invoice_id}-{invoice_date} 형식으로 생성.
 """
 
 import polars as pl
@@ -9,6 +12,12 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.invoice import Invoice, InvoiceClaimLink
+
+# spec_site_join → site 코드 매핑
+SITE_MAPPING = {
+    "27556": "OC",
+    "30676": "WA",
+}
 
 
 @transform.using(
@@ -21,19 +30,50 @@ from ...schemas.invoice import Invoice, InvoiceClaimLink
         checks=InvoiceClaimLink.checks(),
     ),
     volvo_warranty_claim=Input("ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd"),
+    pdf_invoice=Input("ri.foundry.main.dataset.9d411212-88b1-44fe-bfef-6ac8947eb557"),
 )
 def compute(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
     volvo_warranty_claim: LightweightInput,
+    pdf_invoice: LightweightInput,
 ):
     claims_df = volvo_warranty_claim.polars()
-    claims_df = claims_df.filter(
-        pl.col("invoice_date").is_not_null() & pl.col("invoice_id").is_not_null()
+    claims_df = claims_df.filter(pl.col("invoice_id").is_not_null())
+
+    # PDF Invoice에서 document_number, spec_site_join 추출 및 site 코드 매핑
+    pdf_df = pdf_invoice.polars()
+    pdf_df = (
+        pdf_df
+        .select("document_number", "spec_site_join")
+        .unique(subset=["document_number"])
+        .with_columns(
+            pl.col("spec_site_join")
+            .replace(SITE_MAPPING)
+            .alias("site")
+        )
+        .select("document_number", "site")
     )
 
+    # invoice_id = document_number 기준 left join
+    claims_df = claims_df.join(
+        pdf_df,
+        left_on="invoice_id",
+        right_on="document_number",
+        how="left",
+    )
+
+    # invoice_pk: VOLVO-{site}-{invoice_id}-{invoice_date}
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8) + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+        (
+            pl.lit(Customer.VOLVO)
+            + pl.lit("-")
+            + pl.col("site").fill_null(pl.lit("UNKNOWN"))
+            + pl.lit("-")
+            + pl.col("invoice_id").cast(pl.Utf8)
+            + pl.lit("-")
+            + pl.col("invoice_date").cast(pl.Utf8)
+        ).alias("invoice_pk"),
     )
 
     # Invoice Claim Link (one row per claim)
