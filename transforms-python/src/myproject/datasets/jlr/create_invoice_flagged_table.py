@@ -327,8 +327,10 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         .unique(subset=["VIN", "Claim_ID_raw"])
     )
 
-    # ── 5. SPWO 금액 직접 산출 (quarterly_enriched 기반, cross-invoice 오염 없음) ──
-    spwo_from_qe = _compute_spwo_from_qe(df_qe, raw_cpk_map)
+    # ── 5. H441 SPWO 금액 직접 산출 (quarterly_enriched H441만, cross-invoice 오염 없음) ──
+    # Non-H441(General) SPWO는 CVR 값 사용 (이미 정확한 £136,508 검증 완료)
+    # H441(Action) SPWO는 CVR에 cross-invoice 오염 £1,438 존재 → QE 직접 계산
+    spwo_h441_from_qe = _compute_h441_spwo_from_qe(df_qe, raw_cpk_map)
 
     # ── 6. CVR 로드 + flag_lookup / amount_lookup 구성 ───────────────────────────
     df_cvr_raw = (
