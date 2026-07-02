@@ -37,17 +37,17 @@ SELECT_COLS = [
     # Cost sharing
     "technical_factor_pct",
     "shareable_amount",
-    "50pct_supplier_allocation_amount",
+    "supplier_allocation_amount_50pct",
 ]
 
 NUMERIC_COLS = [
     "total_cost_usd", "owt_claim_total", "adjustment",
     "owt_adjusted_claim_total", "technical_factor_pct",
-    "shareable_amount", "50pct_supplier_allocation_amount",
+    "shareable_amount", "supplier_allocation_amount_50pct",
 ]
 
 RENAME_MAP = {
-    "50pct_supplier_allocation_amount": "supplier_allocation_50pct",
+    "supplier_allocation_amount_50pct": "supplier_allocation_50pct",
 }
 
 
