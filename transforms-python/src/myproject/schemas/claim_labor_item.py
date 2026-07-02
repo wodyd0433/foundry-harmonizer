@@ -49,9 +49,10 @@ class ClaimLaborItem:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(ClaimLaborItem.claim_labor_item_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().contains(ClaimLaborItem.SCHEMA), "Schema", on_error="FAIL"),
-            Check(E.col(ClaimLaborItem.labor_code).non_null(), "labor_code not null", on_error="FAIL"),
+            Check(E.primary_key(ClaimLaborItem.claim_labor_item_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().contains(ClaimLaborItem.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.col(ClaimLaborItem.labor_code).non_null(), f"{label}labor_code not null", on_error="FAIL"),
         ]

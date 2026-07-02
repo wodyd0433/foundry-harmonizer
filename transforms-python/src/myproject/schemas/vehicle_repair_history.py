@@ -25,8 +25,9 @@ class VehicleRepairHistory:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(VehicleRepairHistory.vehicle_repair_history_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(VehicleRepairHistory.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.primary_key(VehicleRepairHistory.vehicle_repair_history_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().equals(VehicleRepairHistory.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

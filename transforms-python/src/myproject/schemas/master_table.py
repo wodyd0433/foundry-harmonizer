@@ -62,7 +62,8 @@ class MasterTable:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.schema().equals(MasterTable.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.schema().equals(MasterTable.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

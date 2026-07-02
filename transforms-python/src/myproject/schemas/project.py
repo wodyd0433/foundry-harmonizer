@@ -28,8 +28,9 @@ class Project:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(Project.project_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(Project.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.primary_key(Project.project_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().equals(Project.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

@@ -23,8 +23,9 @@ class DtcCode:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(DtcCode.code_short), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(DtcCode.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.primary_key(DtcCode.code_short), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().equals(DtcCode.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

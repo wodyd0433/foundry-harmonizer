@@ -33,8 +33,9 @@ class ClaimPartItemJLR(ClaimPartItem):
     country = "country"
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(ClaimPartItem.claim_part_item_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(ClaimPartItemJLR.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.primary_key(ClaimPartItem.claim_part_item_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().equals(ClaimPartItemJLR.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

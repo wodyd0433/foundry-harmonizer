@@ -42,9 +42,10 @@ class VehicleReport:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(VehicleReport.vehicle_report_pk), "Primary key", on_error="FAIL"),
-            Check(E.col(VehicleReport.vin).non_null(), "VIN not null", on_error="FAIL"),
-            Check(E.col(VehicleReport.publication_date).non_null(), "Publication date not null", on_error="WARN"),
+            Check(E.primary_key(VehicleReport.vehicle_report_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.col(VehicleReport.vin).non_null(), f"{label}VIN not null", on_error="FAIL"),
+            Check(E.col(VehicleReport.publication_date).non_null(), f"{label}Publication date not null", on_error="WARN"),
         ]

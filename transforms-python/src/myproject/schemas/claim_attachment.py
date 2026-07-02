@@ -27,10 +27,11 @@ class ClaimAttachment:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key("claim_attachment_pk"), "Primary key", on_error="FAIL"),
-            Check(E.col("filename").non_null(), "Filename not null", on_error="WARN"),
-            Check(E.col("media_reference").non_null(), "Media reference not null", on_error="WARN"),
-            Check(E.col("source").non_null(), "Source not null", on_error="FAIL"),
+            Check(E.primary_key("claim_attachment_pk"), f"{label}Primary key", on_error="FAIL"),
+            Check(E.col("filename").non_null(), f"{label}Filename not null", on_error="WARN"),
+            Check(E.col("media_reference").non_null(), f"{label}Media reference not null", on_error="WARN"),
+            Check(E.col("source").non_null(), f"{label}Source not null", on_error="FAIL"),
         ]

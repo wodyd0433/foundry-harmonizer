@@ -27,8 +27,9 @@ class Dtc:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(Dtc.dtc_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().equals(Dtc.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.primary_key(Dtc.dtc_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().equals(Dtc.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

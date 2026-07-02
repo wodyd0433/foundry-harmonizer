@@ -2,6 +2,7 @@ import polars as pl
 from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.project import Project
+from ...schemas.customer import Customer
 
 
 @transform.using(
@@ -10,8 +11,8 @@ from ...schemas.project import Project
         "Datasets/Ontology/Project from Warranty Claims",
         checks=Project.checks(),
     ),
-    warranty_claim=Input("ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d"),
-    existing_project=Input("ri.foundry.main.dataset.ef497de9-c236-4c0a-a569-18ce912654ff"),
+    warranty_claim=Input("ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d", checks=Project.checks(prefix="warranty_claim")),
+    existing_project=Input("ri.foundry.main.dataset.ef497de9-c236-4c0a-a569-18ce912654ff", checks=Project.checks(prefix="existing_project")),
 )
 def compute(
     output_dataset: LightweightOutput,

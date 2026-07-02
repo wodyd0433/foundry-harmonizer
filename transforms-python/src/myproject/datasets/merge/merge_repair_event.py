@@ -2,24 +2,25 @@ import polars as pl
 from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.repair_event import RepairEvent
+from ...schemas.customer import Customer
 
 
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c", checks=RepairEvent.checks(),
     ),
-    fca_dataset=Input("ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282"),
-    ford_dataset=Input("ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0"),
-    jlr_dataset=Input("ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1"),
-    fca_gsw_dataset=Input("ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"),
-    pag_dataset=Input("ri.foundry.main.dataset.1ba08e29-6127-4af3-a798-b1285ff4f13c"),
-    bmw_dataset=Input("ri.foundry.main.dataset.deaedd33-c40d-4a6f-b3e8-59cc6b178a6b"),
-    gm_dataset=Input("ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb"),
-    hkmc_dataset=Input("ri.foundry.main.dataset.e3867dcf-e2fc-4e16-9d05-820d4ef6ce47"),
-    psa_dataset=Input("ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf"),
-    volvo_dataset=Input("ri.foundry.main.dataset.051a36d2-cfb4-4a3e-bc12-91a109054973"),
-    rsa_dataset=Input("ri.foundry.main.dataset.4adde5fb-1270-48a2-825d-71f6ef7198aa"),
-    vw_dataset=Input("ri.foundry.main.dataset.b7268c89-9711-4eb7-bd16-7a90cdb48ac7"),
+    fca_dataset=Input("ri.foundry.main.dataset.c8625903-0d5d-4905-8c9f-cda745887282", checks=RepairEvent.checks(prefix=Customer.FCA)),
+    ford_dataset=Input("ri.foundry.main.dataset.ca568ac5-f7c9-43f9-af3c-d66ff558ccf0", checks=RepairEvent.checks(prefix=Customer.FORD)),
+    jlr_dataset=Input("ri.foundry.main.dataset.b797cee7-b578-48cd-b947-dd758025e0e1", checks=RepairEvent.checks(prefix=Customer.JLR)),
+    fca_gsw_dataset=Input("ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4", checks=RepairEvent.checks(prefix=Customer.FCA + " GSW")),
+    pag_dataset=Input("ri.foundry.main.dataset.1ba08e29-6127-4af3-a798-b1285ff4f13c", checks=RepairEvent.checks(prefix=Customer.PAG)),
+    bmw_dataset=Input("ri.foundry.main.dataset.deaedd33-c40d-4a6f-b3e8-59cc6b178a6b", checks=RepairEvent.checks(prefix=Customer.BMW)),
+    gm_dataset=Input("ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb", checks=RepairEvent.checks(prefix=Customer.GM)),
+    hkmc_dataset=Input("ri.foundry.main.dataset.e3867dcf-e2fc-4e16-9d05-820d4ef6ce47", checks=RepairEvent.checks(prefix=Customer.HKMC)),
+    psa_dataset=Input("ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf", checks=RepairEvent.checks(prefix=Customer.PSA)),
+    volvo_dataset=Input("ri.foundry.main.dataset.051a36d2-cfb4-4a3e-bc12-91a109054973", checks=RepairEvent.checks(prefix=Customer.VOLVO)),
+    rsa_dataset=Input("ri.foundry.main.dataset.4adde5fb-1270-48a2-825d-71f6ef7198aa", checks=RepairEvent.checks(prefix=Customer.RSA)),
+    vw_dataset=Input("ri.foundry.main.dataset.b7268c89-9711-4eb7-bd16-7a90cdb48ac7", checks=RepairEvent.checks(prefix=Customer.VW)),
 )
 def compute(
     output_dataset: LightweightOutput,

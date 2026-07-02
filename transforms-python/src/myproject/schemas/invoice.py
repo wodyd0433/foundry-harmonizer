@@ -49,10 +49,11 @@ class Invoice:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key(Invoice.invoice_pk), "Primary key", on_error="FAIL"),
-            Check(E.schema().contains(Invoice.SCHEMA), "Schema", on_error="FAIL"),
+            Check(E.primary_key(Invoice.invoice_pk), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().contains(Invoice.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]
 
 
@@ -101,7 +102,8 @@ class InvoiceValidationAggregate:
     ]
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
             Check(
                 E.primary_key(InvoiceValidationAggregate.COLUMNS[0]),
@@ -139,7 +141,8 @@ class InvoiceClaimLink:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks() -> list[Check]:
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
         return [
-            Check(E.primary_key("claim_pk"), "Primary key on claim_pk", on_error="FAIL"),
+            Check(E.primary_key("claim_pk"), f"{label}Primary key on claim_pk", on_error="FAIL"),
         ]
