@@ -53,7 +53,7 @@ def compute(
                 + pl.lit("-")
                 + pl.col("Claim#")
                 + pl.lit("-")
-                + pl.col("Failed_Part_#")
+                + pl.col("Failed_Part_#").fill_null("UNKNOWN")
                 + pl.lit("-")
                 + pl.col("_group_idx").cast(pl.Utf8)
             ).alias(ClaimPartItem.claim_part_item_pk),
