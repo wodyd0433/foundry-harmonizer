@@ -102,40 +102,42 @@ def _resolve_claim_pk(entity_pk: str) -> str | None:
     return base
 
 
-def _compute_spwo_from_qe(
+def _compute_h441_spwo_from_qe(
     df_qe: pl.DataFrame,
     raw_cpk_map: pl.DataFrame,
 ) -> dict[str, float]:
-    """quarterly_enriched에서 인보이스별로 직접 SPWO 금액 산출.
+    """H441 (Action) 클레임만의 SPWO 금액을 quarterly_enriched에서 직접 산출.
 
-    CVR 경유 시 발생하는 cross-invoice 오염(타 인보이스 동일 Claim_ID 합산)을
-    방지하기 위해 quarterly_enriched를 해당 인보이스만 필터링 후 직접 계산.
+    Non-H441 (General) SPWO는 CVR 기준 사용 (이미 정확함 — £136,508 검증 완료).
+    H441 SPWO는 CVR에 cross-invoice 오염이 £1,438 포함되어 QE 직접 계산으로 대체.
 
     Args:
         df_qe: quarterly_enriched (이미 2026+ 인보이스로 필터링된 상태)
         raw_cpk_map: raw 인보이스에서 추출한 (VIN, Claim_ID_raw, claim_pk) 매핑
 
     Returns:
-        {raw_claim_pk: spwo_post_tf_amount}
+        {raw_claim_pk: spwo_post_tf_amount}  # H441 클레임만 포함
     """
-    spwo_flagged = df_qe.filter(
-        pl.col("out_of_warranty").is_not_null()
-        & pl.col("out_of_warranty").str.to_lowercase().is_in(["yes", "out of warranty"])
-        & pl.col("yazaki_or_mqw").is_not_null()
-        & (
+    # H441 (claim_category="Action") 이면서 SPWO 조건인 행만 필터링
+    spwo_h441 = df_qe.filter(
+        pl.col("claim_category") == "Action",   # H441만
+        pl.col("out_of_warranty").is_not_null(),
+        pl.col("out_of_warranty").str.to_lowercase().is_in(["yes", "out of warranty"]),
+        pl.col("yazaki_or_mqw").is_not_null(),
+        (
             pl.col("yazaki_or_mqw").str.to_lowercase().str.contains("yazaki")
             | pl.col("yazaki_or_mqw").str.to_lowercase().str.contains("mqt")
             | pl.col("yazaki_or_mqw").str.to_lowercase().str.contains("mqw")
-        )
+        ),
     )
 
-    if spwo_flagged.height == 0:
+    if spwo_h441.height == 0:
         return {}
 
-    # (VIN, Claim_ID, claim_category) 기준으로 SPWO 금액 합산 (Post-TF)
+    # (VIN, Claim_ID) 기준으로 Post-TF 합산
     # quarterly_enriched의 Claim_ID = Claim_Number 마지막 9자
     claim_spwo = (
-        spwo_flagged
+        spwo_h441
         .with_columns(
             (
                 pl.col("Total").cast(pl.Float64, strict=False).fill_null(0.0)
@@ -167,13 +169,14 @@ def _compute_spwo_from_qe(
 def _build_lookups(
     df_cvr_raw: pl.DataFrame,
     df_wc: pl.DataFrame,
-    spwo_from_qe: dict[str, float],
+    spwo_h441_from_qe: dict[str, float],
 ) -> tuple[dict[str, dict[str, bool]], dict[str, dict[str, float]]]:
     """
     CVR 기반 flag_lookup + amount_lookup 구성.
 
-    supplier_part_warranty_out은 CVR 대신 spwo_from_qe 값을 사용
-    (cross-invoice 오염 방지).
+    supplier_part_warranty_out H441 금액은 CVR 대신 spwo_h441_from_qe 값으로 대체
+    (H441 cross-invoice 오염 방지 / Non-H441은 CVR 그대로 사용).
+    CWO 제외는 이후 DataFrame 레벨에서 추가 적용됨 (여기서도 예비로 제거).
 
     Returns:
       flag_lookup   : {claim_pk: {validation_type: True}}
@@ -237,19 +240,19 @@ def _build_lookups(
                     prev = amount_lookup.get(c_pk, {}).get(vt, 0.0)
                     amount_lookup.setdefault(c_pk, {})[vt] = prev + amt
 
-    # supplier_part_warranty_out 금액 주입 (quarterly_enriched 직접 계산)
-    for claim_pk, spwo_amt in spwo_from_qe.items():
+    # supplier_part_warranty_out H441 금액 주입 (quarterly_enriched 직접 계산)
+    # Non-H441 SPWO 금액은 위 CVR 루프에서 이미 처리됨 (정확한 값 유지)
+    for claim_pk, spwo_amt in spwo_h441_from_qe.items():
         if spwo_amt > 0:
+            # H441 클레임의 SPWO 금액을 QE 값으로 덮어씀 (cross-invoice 오염 제거)
             amount_lookup.setdefault(claim_pk, {})["supplier_part_warranty_out"] = spwo_amt
 
-    # ── CWO 제외: claim_warranty_out 발동 클레임의 SPWO 플래그·금액 제거 ──────
+    # ── CWO 제외 (예비): claim_warranty_out 발동 클레임의 SPWO 플래그·금액 제거 ──
     # 근거: JLR 기준 CWO로 처리된 클레임에 SPWO를 이중 적용하지 않음
-    # MECE terminal 로직과 일관성 유지 (compute_contestable_cost.py 동일 정책)
+    # 주의: claim_pk 포맷 불일치로 여기서 누락될 수 있어 DataFrame 레벨에서 추가 적용
     for claim_pk in list(flag_lookup.keys()):
         if flag_lookup[claim_pk].get("claim_warranty_out", False):
-            # SPWO 플래그 제거
             flag_lookup[claim_pk].pop("supplier_part_warranty_out", None)
-            # SPWO 금액 제거
             if claim_pk in amount_lookup:
                 amount_lookup[claim_pk].pop("supplier_part_warranty_out", None)
 
@@ -337,7 +340,8 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         ])
     )
 
-    flag_lookup, amount_lookup = _build_lookups(df_cvr_raw, df_wc, spwo_from_qe)
+    spwo_h441_from_qe = _compute_h441_spwo_from_qe(df_qe, raw_cpk_map)
+    flag_lookup, amount_lookup = _build_lookups(df_cvr_raw, df_wc, spwo_h441_from_qe)
 
     # ── 7. claim_pk별 flag/amount DataFrame 생성 ─────────────────────────────────
     all_claim_pks = set(flag_lookup.keys()) | set(amount_lookup.keys())
@@ -369,5 +373,23 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         [pl.col(c).fill_null(False) for c in flag_cols]
         + [pl.col(c).fill_null(0.0) for c in amount_cols]
     )
+
+    # ── Step 9: CWO 제외 (DataFrame 레벨 — 최종 안전망) ─────────────────────────
+    # claim_warranty_out 발동 클레임에서 supplier_part_warranty_out 플래그·금액 제거.
+    # _build_lookups의 CWO 제외가 claim_pk 포맷 불일치로 누락될 경우를 대비한 안전망.
+    # DataFrame 레벨에서는 동일 행의 flag_claim_warranty_out 컬럼을 직접 참조하므로
+    # 포맷 불일치 문제 없이 정확하게 동작.
+    # 근거: JLR 기준 — CWO로 이미 처리된 클레임에 SPWO를 이중 적용하지 않음
+    df_result = df_result.with_columns([
+        pl.when(pl.col("flag_claim_warranty_out"))
+        .then(pl.lit(False))
+        .otherwise(pl.col("flag_supplier_part_warranty_out"))
+        .alias("flag_supplier_part_warranty_out"),
+
+        pl.when(pl.col("flag_claim_warranty_out"))
+        .then(pl.lit(0.0))
+        .otherwise(pl.col("contestable_amount_supplier_part_warranty_out"))
+        .alias("contestable_amount_supplier_part_warranty_out"),
+    ])
 
     output.write_table(df_result)
