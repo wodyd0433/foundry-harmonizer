@@ -240,8 +240,19 @@ def _build_lookups(
     # supplier_part_warranty_out H441 금액 Override (quarterly_enriched 직접 계산)
     # Non-H441 SPWO 금액은 위 CVR 루프에서 이미 처리됨 (정확한 값 유지 — £136,508)
     # H441 SPWO는 CVR cross-invoice 오염(£1,438) 제거를 위해 QE 값으로 덮어씀
+    #
+    # ⚠️ 혼합 클레임(Mixed Claim) 방어: H441 QE override는 warranty_claims에서
+    #    실제로 "Action"(H441)으로 분류된 클레임만 적용.
+    #    "General"(Non-H441) 클레임은 CVR 값 유지 (덮어쓰기 방지).
+    action_claim_pks: set[str] = set()
+    for row in df_wc.filter(
+        pl.col("claim_pk").str.ends_with("-Action")
+    ).iter_rows(named=True):
+        raw = row["claim_pk"].rsplit("-", 1)[0]
+        action_claim_pks.add(raw)
+
     for claim_pk, spwo_amt in spwo_h441_from_qe.items():
-        if spwo_amt > 0:
+        if spwo_amt > 0 and claim_pk in action_claim_pks:
             amount_lookup.setdefault(claim_pk, {})["supplier_part_warranty_out"] = spwo_amt
 
     # ── CWO 제외 (예비): claim_warranty_out 발동 클레임의 SPWO 플래그·금액 제거 ──
