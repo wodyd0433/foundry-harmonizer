@@ -50,6 +50,20 @@ def compute(
     # 동일 period 에 여러 row 가 있을 수 있으나(merge_ford_invoices 가 정정 처리 후
     # 동일 (period, project, category1) 조합당 1 row 만 유지), 안전을 위해 first 사용.
     master_dedup = master_df.sort("period").unique(subset=["period"], keep="first")
+
+    # NaN → null 정규화 헬퍼.
+    # Spark/Polars 및 Ontology 는 NaN 을 "유효한 Double" 로 취급하므로, master 의
+    # temporary/confirmed_tf_rate 에 NaN 이 섞이면 (예: Pre 인보이스로 확정/임시
+    # 모두 미기록) coalesce 가 NaN 을 non-null 로 보고 잘못 선택하거나 downstream
+    # (*_cost_tf → contestable) 으로 NaN 이 전파된다. → 반드시 null 로 정규화.
+    def _nan_to_null(col: str) -> pl.Expr:
+        return (
+            pl.when(pl.col(col).is_nan())
+            .then(pl.lit(None).cast(pl.Float64))
+            .otherwise(pl.col(col))
+            .alias(col)
+        )
+
     period_tf_lookup = master_dedup.select(
         pl.col("period").alias("mail_received_date"),
         pl.col("temporary_tf_rate").alias("tf_rate_temporary"),
@@ -62,9 +76,11 @@ def compute(
         # category1 을 TitleCase 로 변환하여 claim_category 로 사용 (Field General / Action / Specific)
         pl.col("category1").str.to_titlecase().alias("claim_category_from_email"),
     ).with_columns(
-        # 적용 TF율: 확정 있으면 확정, 없으면 임시
-        pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]).alias("tf_rate_applied"),
+        _nan_to_null("tf_rate_temporary"),
+        _nan_to_null("tf_rate_confirmed"),
     )
+    # NOTE: tf_rate_applied 는 아래(5a-bis / 5b)에서 DTC 기반 임시율 fallback 까지
+    #       반영하여 최종 계산한다. (여기서 미리 coalesce 하지 않음)
 
     # -----------------------------------------------------------
     # 1. Parse country and market from Market column
@@ -236,6 +252,44 @@ def compute(
     )
 
     # -----------------------------------------------------------
+    # 5a-bis. DTC 기반 임시 TF율 추정 (Pre 인보이스 fallback)
+    #
+    # master 에 확정/임시 TF율이 아직 없는 Pre(사전) 인보이스의 경우, 해당 invoice
+    # 의 claim 별 개별 DTC TF(Individual_DTC_TF_LG)를 집계해 임시 TF율을 산정한다.
+    #     temporary_tf_rate = sum(개별 DTC TF, NO_DTC/null/NaN → 0) / total_claim_count
+    # invoice(=mail_received_date) 단위로 1개 값을 산정하여 모든 claim 에 균일 적용.
+    # (직전 기간 값 fallback 이 아니라, 이 invoice 자체의 DTC 로부터 추정.)
+    #
+    # 배경: master(ford_48v_invoice_master) 는 invoice-level 상류에서 빌드되어
+    # claim/DTC 데이터가 없으므로 Pre 임시율을 채우지 못하고 NaN 으로 남는다.
+    # DTC 별 TF 는 enriched_claims(Individual_DTC_TF_LG)에 이미 계산되어 있으므로
+    # 여기(harmonizer)에서 집계하면 빌드 순환 없이 임시율을 산정할 수 있다.
+    # -----------------------------------------------------------
+    if "Individual_DTC_TF_LG" in tf_df.columns:
+        dtc_tf_estimate = (
+            tf_df.select(
+                pl.col("VIN").alias("vin"),
+                pl.col("Claim_Key").alias("claim_id"),
+                pl.col("mail_received_date"),
+                pl.col("Individual_DTC_TF_LG").cast(pl.Float64, strict=False).alias("_indiv_tf"),
+            )
+            .unique(subset=["vin", "claim_id"])
+            .with_columns(
+                # NO_DTC / 미매칭 DTC (null/NaN) 은 귀책 0 으로 기여
+                pl.when(pl.col("_indiv_tf").is_null() | pl.col("_indiv_tf").is_nan())
+                .then(pl.lit(0.0))
+                .otherwise(pl.col("_indiv_tf"))
+                .alias("_indiv_tf")
+            )
+            .group_by("mail_received_date")
+            .agg((pl.col("_indiv_tf").sum() / pl.len()).alias("tf_rate_dtc_estimate"))
+            .filter(pl.col("mail_received_date").is_not_null())
+        )
+        result = result.join(dtc_tf_estimate, on="mail_received_date", how="left")
+    else:
+        result = result.with_columns(pl.lit(None).cast(pl.Float64).alias("tf_rate_dtc_estimate"))
+
+    # -----------------------------------------------------------
     # 5b. Apply TF rates by project + period + dtc_category
     #     C727        → TF = 1.0 (100%, 전액 귀책)
     #     48V (모든 dtc_category) → period rate (확정 or 임시)
@@ -248,12 +302,25 @@ def compute(
     #         confirmed_tf_rate (없으면 temporary_tf_rate)을 모든 claim에 일괄 적용.
     #         BECM / NO_DTC / PCM_ONLY 구분 없이 동일 rate.
     # -----------------------------------------------------------
-    # Sanitize tf_rate_applied: NaN → null (Ontology rejects NaN as invalid Double)
+    # tf_rate_temporary: master 임시율이 없으면(Pre 인보이스) DTC 기반 추정치로 채움.
+    #   우선순위: master 임시율 > DTC 추정치
+    result = result.with_columns(
+        pl.coalesce(["tf_rate_temporary", "tf_rate_dtc_estimate"]).alias("tf_rate_temporary"),
+    )
+    # 최종 적용 TF율: 확정 > 임시(= master 임시 또는 DTC 추정)
+    result = result.with_columns(
+        pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]).alias("tf_rate_applied"),
+    )
+    # Sanitize: NaN → null (Ontology rejects NaN as invalid Double)
     result = result.with_columns(
         pl.when(pl.col("tf_rate_applied").is_nan())
         .then(pl.lit(None).cast(pl.Float64))
         .otherwise(pl.col("tf_rate_applied"))
         .alias("tf_rate_applied"),
+        pl.when(pl.col("tf_rate_temporary").is_nan())
+        .then(pl.lit(None).cast(pl.Float64))
+        .otherwise(pl.col("tf_rate_temporary"))
+        .alias("tf_rate_temporary"),
     )
 
     result = result.with_columns(
