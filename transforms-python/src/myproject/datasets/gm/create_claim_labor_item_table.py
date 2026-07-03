@@ -303,6 +303,9 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_float("totalcost").alias("_total_cost"),
     )
 
+    # Strip leading zeros from src_txn_id (e.g. "001538901309" → "1538901309")
+    df = df.with_columns(pl.col("src_txn_id").cast(pl.Int64).cast(pl.Utf8))
+
     # --- _seq: mirror Warranty Claim table logic for duplicate src_txn_id ---
     df = df.with_row_index("_row_idx")
     df = df.with_columns(

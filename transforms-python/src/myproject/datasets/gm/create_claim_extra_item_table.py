@@ -247,6 +247,9 @@ def _process_action_dealer_extra(df: pl.DataFrame, project: str) -> pl.DataFrame
     df = _normalize_columns(df)
     df = df.filter(pl.col("vin").is_not_null())
 
+    # Strip leading zeros from src_txn_id (e.g. "001538901309" → "1538901309")
+    df = df.with_columns(pl.col("src_txn_id").cast(pl.Int64).cast(pl.Utf8))
+
     # --- _seq: mirror Warranty Claim table logic for duplicate src_txn_id ---
     df = df.with_row_index("_row_idx")
     df = df.with_columns(
