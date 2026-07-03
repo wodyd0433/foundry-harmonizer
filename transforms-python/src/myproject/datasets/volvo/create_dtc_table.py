@@ -23,12 +23,11 @@ _BASE = "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datas
 
 
 @transform.using(
-    volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
-    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
-    output=Output(
-        f"{_BASE}/Volvo DTCs",
+    output=Output("ri.foundry.main.dataset.c8302421-2700-463b-825d-b6aba06aa098",
         checks=Dtc.checks(),
     ),
+    volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
+    volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
 )
 def compute(volvo_ev, volvo_phev, output):
     df = union_ev_phev(volvo_ev, volvo_phev)

@@ -108,12 +108,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.0aa52539-4363-435b-b4bd-3caa8a04cc86"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Volvo/4.\
-    \ Harmonized/Volvo DTCs"
-  modes:
-  - "BUILD"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.c8302421-2700-463b-825d-b6aba06aa098"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Claim\
     \ Contestable with Invoice"
   modes:
@@ -1207,6 +1201,7 @@ mappings:
   rid: "ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"
 - alias: "ri.foundry.main.dataset.c8302421-2700-463b-825d-b6aba06aa098"
   modes:
+  - "BUILD"
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.c8302421-2700-463b-825d-b6aba06aa098"
