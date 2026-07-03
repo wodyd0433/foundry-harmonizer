@@ -73,20 +73,25 @@ DEFAULT_MILEAGE_TYPE = "kilometer"
 INVOICE_DATE = date(2026, 2, 23)
 # SKODA 는 VW 와 구분하기 위해 별도의 합성 invoice date 를 사용한다 (요청사항).
 INVOICE_DATE_SKODA = date(2026, 2, 24)
+# SEAT 도 VW/SKODA 와 구분되는 별도의 합성 invoice date 를 사용한다 (SKODA 와 동일 취지).
+INVOICE_DATE_SEAT = date(2026, 2, 25)
 
 
 def invoice_date_expr(project_col: str = "project") -> pl.Expr:
     """brand 별 합성 invoice date expr.
 
-    project 접미사가 ``_SKODA`` 이면 ``INVOICE_DATE_SKODA`` (2026-02-24), 그 외
-    (VW) 는 ``INVOICE_DATE`` (2026-02-23). project 는 이미 brand 접미사
-    (``_VW`` / ``_SKODA``) 가 적용된 상태이므로 이를 근거로 판정한다.
-    VW Warranty Claim / VW Repair Event(latest_invoice_date) 가 사용하며, 그 값이
-    VW Invoice(invoice_pk = ``VW-{project}-{invoice_date}``) 까지 전파된다.
+    project 접미사 기준: ``_SKODA`` → ``INVOICE_DATE_SKODA`` (2026-02-24),
+    ``_SEAT`` → ``INVOICE_DATE_SEAT`` (2026-02-25), 그 외 (VW) → ``INVOICE_DATE``
+    (2026-02-23). project 는 이미 brand 접미사(``_VW`` / ``_SKODA`` / ``_SEAT``) 가
+    적용된 상태이므로 이를 근거로 판정한다. VW Warranty Claim / VW Repair
+    Event(latest_invoice_date) 가 사용하며, 그 값이 VW Invoice
+    (invoice_pk = ``VW-{project}-{invoice_date}``) 까지 전파된다.
     """
     return (
         pl.when(pl.col(project_col).str.ends_with("_SKODA"))
         .then(pl.lit(INVOICE_DATE_SKODA))
+        .when(pl.col(project_col).str.ends_with("_SEAT"))
+        .then(pl.lit(INVOICE_DATE_SEAT))
         .otherwise(pl.lit(INVOICE_DATE))
     )
 
