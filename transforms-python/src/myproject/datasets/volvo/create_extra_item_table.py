@@ -30,6 +30,8 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
                 pl.col("period"),
                 pl.lit("-"),
                 pl.col("project").fill_null(""),
+                pl.lit("-"),
+                pl.col("fitted_part").fill_null(""),
                 pl.lit("-" + extra_code),
             ]).alias(ClaimExtraItem.claim_extra_item_pk),
             pl.concat_str([
@@ -45,7 +47,7 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
             pl.col("vin").alias(ClaimExtraItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimExtraItem.customer_id),
             pl.lit(extra_code).alias(ClaimExtraItem.extra_code),
-            pl.lit(None).cast(pl.Utf8).alias(ClaimExtraItem.extra_description),
+            pl.col("fitted_part_desc").alias(ClaimExtraItem.extra_description),
             pl.col(cost_col).alias(ClaimExtraItem.extra_cost),
             pl.col("currency").alias(ClaimExtraItem.currency_code),
             exchange_rate.alias(ClaimExtraItem.exchange_rate_to_usd),
@@ -71,16 +73,17 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
 def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # Group by vin+claim_number+period+project: sum costs
+    # Group by vin+claim_number+period+project+fitted_part: sum costs
     df = (
         unified
-        .group_by("vin", "claim_number", "period", "project")
+        .group_by("vin", "claim_number", "period", "project", "fitted_part")
         .agg(
             pl.col("handling_cost").fill_null(0.0).sum(),
             pl.col("markup_cost").fill_null(0.0).sum(),
             # Pre-computed TF costs
             pl.col("handling_cost_tf").fill_null(0.0).sum(),
             pl.col("markup_cost_tf").fill_null(0.0).sum(),
+            pl.first("fitted_part_desc"),
             pl.first("currency"),
             pl.first("invoiceDate"),
         )

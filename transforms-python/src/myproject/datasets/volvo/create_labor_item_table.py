@@ -1,6 +1,6 @@
-"""Volvo Claim Labor Item — one row per claim (grouped by vin+claim_number+period+project).
+"""Volvo Claim Labor Item — one row per fitted part per claim.
 
-Multiple rows per claim represent different modules; labor costs are summed.
+Grouped by vin+claim_number+period+project+fitted_part; labor costs are summed.
 TF-applied costs: pre-computed at row level in union, then summed.
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
@@ -26,11 +26,11 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # Group by vin+claim_number+period+project: sum costs
+    # Group by vin+claim_number+period+project+fitted_part: sum costs
     df = (
         unified
         .filter(pl.col("labor_cost").is_not_null() & (pl.col("labor_cost") > 0.0))
-        .group_by("vin", "claim_number", "period", "project")
+        .group_by("vin", "claim_number", "period", "project", "fitted_part")
         .agg(
             pl.first("failing_part_desc"),
             pl.col("labor_hour").cast(pl.Float64).sum().alias("labor_hours_sum"),
@@ -54,6 +54,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
                 pl.col("period"),
                 pl.lit("-"),
                 pl.col("project").fill_null(""),
+                pl.lit("-"),
+                pl.col("fitted_part").fill_null(""),
                 pl.lit("-labor"),
             ]).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str([
