@@ -33,6 +33,7 @@ def compute(
         )
         .select(Project.SCHEMA.names())
         .unique(subset=[Project.project_pk])
+        .sort(Project.project_pk)
         .cast(Project.SCHEMA)
     )
     output_dataset.write_table(sanitize_nan(result))
