@@ -123,6 +123,29 @@ class InvoiceValidationAggregate:
         ]
 
 
+class InvoiceProjectLink:
+    """Bridge dataset linking Invoice to Project (N:M)."""
+
+    SCHEMA = pl.Schema(
+        {
+            "invoice_pk": pl.Utf8,
+            "project_pk": pl.Utf8,
+        }
+    )
+
+    (
+        invoice_pk,
+        project_pk,
+    ) = SCHEMA.names()
+
+    @staticmethod
+    def checks(prefix: str = "") -> list[Check]:
+        label = f"{prefix} - " if prefix else ""
+        return [
+            Check(E.schema().equals(InvoiceProjectLink.SCHEMA), f"{label}InvoiceProjectLink Schema", on_error="FAIL"),
+        ]
+
+
 class InvoiceClaimLink:
     """Bridge dataset linking Invoice to Warranty Claim (and Repair Event)."""
 

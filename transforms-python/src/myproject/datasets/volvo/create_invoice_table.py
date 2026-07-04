@@ -13,7 +13,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 from ...schemas.customer import Customer
-from ...schemas.invoice import Invoice, InvoiceClaimLink
+from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 
 # spec_site_join → site 코드 매핑
 SITE_MAPPING = {
@@ -33,6 +33,7 @@ SITE_MAPPING = {
     ),
     output_invoice_project_link=Output(
         "ri.foundry.main.dataset.c822b89c-3c24-406c-9afe-6b4d073c53b3",
+        checks=InvoiceProjectLink.checks(),
     ),
     volvo_warranty_claim=Input("ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd"),
     pdf_invoice=Input("ri.foundry.main.dataset.9d411212-88b1-44fe-bfef-6ac8947eb557"),
