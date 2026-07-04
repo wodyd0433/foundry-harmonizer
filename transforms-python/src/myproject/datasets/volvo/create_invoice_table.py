@@ -1,7 +1,9 @@
 """Volvo Invoice — Groups warranty claims by invoice_date to produce Invoice objects.
 
 Claims sharing the same invoice_date are grouped into a single invoice.
-Also produces the Invoice-Claim link table (one row per claim).
+Also produces:
+  - Invoice-Claim link table (one row per claim)
+  - Invoice-Project link table (N:M, unique invoice_pk ↔ project_pk pairs)
 
 PDF Invoice 데이터셋과 조인하여 spec_site_join을 site 코드로 매핑 후
 invoice_pk를 VOLVO-{site}-{invoice_id}-{invoice_date} 형식으로 생성.
@@ -29,12 +31,16 @@ SITE_MAPPING = {
         "ri.foundry.main.dataset.6cc2d933-aee3-4d3d-87a3-8a792e4f9fd6",
         checks=InvoiceClaimLink.checks(),
     ),
+    output_invoice_project_link=Output(
+        "ri.foundry.main.dataset.c822b89c-3c24-406c-9afe-6b4d073c53b3",
+    ),
     volvo_warranty_claim=Input("ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd"),
     pdf_invoice=Input("ri.foundry.main.dataset.9d411212-88b1-44fe-bfef-6ac8947eb557"),
 )
 def compute(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
+    output_invoice_project_link: LightweightOutput,
     volvo_warranty_claim: LightweightInput,
     pdf_invoice: LightweightInput,
 ):
@@ -83,6 +89,18 @@ def compute(
         pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
     )
     output_link.write_table(link_df)
+
+    # Invoice-Project Link (N:M, unique invoice_pk ↔ project_pk pairs)
+    invoice_project_link_df = (
+        claims_with_pk
+        .select(
+            pl.col("invoice_pk"),
+            (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("project")).alias("project_pk"),
+        )
+        .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
+        .unique()
+    )
+    output_invoice_project_link.write_table(invoice_project_link_df)
 
     # Invoice (aggregated by invoice_date)
     invoices = claims_with_pk.group_by("invoice_date", "invoice_pk").agg(
