@@ -2,7 +2,7 @@
 
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
-from ...schemas.invoice import Invoice, InvoiceClaimLink
+from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 from ...schemas.customer import Customer
 
 
@@ -15,11 +15,16 @@ from ...schemas.customer import Customer
         "ri.foundry.main.dataset.f9af021d-7cc2-4923-8afa-63b97055cb50",
         checks=InvoiceClaimLink.checks(),
     ),
+    output_invoice_project_link=Output(
+        "ri.foundry.main.dataset.c2b2c8f9-2c09-4bcd-905b-16efcd648d77",
+        checks=InvoiceProjectLink.checks(),
+    ),
     fca_gsw_warranty_claim=Input("ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"),
 )
 def compute(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
+    output_invoice_project_link: LightweightOutput,
     fca_gsw_warranty_claim: LightweightInput,
 ):
     claims_df = fca_gsw_warranty_claim.polars()
@@ -35,6 +40,18 @@ def compute(
         pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
     )
     output_link.write_table(link_df)
+
+    # Invoice-Project Link (N:M, unique invoice_pk <-> project_pk pairs)
+    inv_proj_link = (
+        claims_with_pk
+        .select(
+            pl.col("invoice_pk"),
+            (Customer.FCA + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
+        )
+        .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
+        .unique()
+    )
+    output_invoice_project_link.write_table(inv_proj_link)
 
     invoices = claims_with_pk.group_by("invoice_date", "project", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),

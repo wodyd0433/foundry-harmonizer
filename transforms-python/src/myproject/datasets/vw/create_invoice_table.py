@@ -26,7 +26,7 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.customer import Customer
-from ...schemas.invoice import Invoice, InvoiceClaimLink
+from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 
 
 @transform.using(
@@ -40,11 +40,16 @@ from ...schemas.invoice import Invoice, InvoiceClaimLink
         "ri.foundry.main.dataset.0aa52539-4363-435b-b4bd-3caa8a04cc86",
         checks=InvoiceClaimLink.checks(),
     ),
+    output_invoice_project_link=Output(
+        "ri.foundry.main.dataset.3559c7f8-9a2e-4015-b05e-2d7fa4c8d2b7",
+        checks=InvoiceProjectLink.checks(),
+    ),
     vw_warranty_claim=Input("ri.foundry.main.dataset.2627055c-0676-423d-bfa3-c519573dfbea"),
 )
 def compute(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
+    output_invoice_project_link: LightweightOutput,
     vw_warranty_claim: LightweightInput,
 ) -> None:
     claims_df = vw_warranty_claim.polars()
@@ -70,6 +75,18 @@ def compute(
         pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
     )
     output_link.write_table(link_df)
+
+    # Invoice-Project Link (N:M, unique invoice_pk <-> project_pk pairs)
+    inv_proj_link = (
+        claims_with_pk
+        .select(
+            pl.col("invoice_pk"),
+            (Customer.VW + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
+        )
+        .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
+        .unique()
+    )
+    output_invoice_project_link.write_table(inv_proj_link)
 
     # ─── Invoice (project + invoice_date 단위 집계, 1 invoice = N repair event/claim) ───
     invoices = claims_with_pk.group_by("invoice_pk").agg(
