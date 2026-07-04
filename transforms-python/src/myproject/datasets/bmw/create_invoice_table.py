@@ -7,7 +7,7 @@ from ...schemas.customer import Customer
 
 
 def _build_invoice(claims_df: pl.DataFrame):
-    """Shared transformation logic for BMW invoice. Returns (invoice_df, link_df)."""
+    """Shared transformation logic for BMW invoice. Returns (invoice_df, link_df, inv_proj_link)."""
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
 
     claims_with_pk = claims_df.with_columns(
@@ -24,6 +24,17 @@ def _build_invoice(claims_df: pl.DataFrame):
         pl.col("invoice_pk").alias(InvoiceClaimLink.invoice_pk),
         pl.col("claim_pk").alias(InvoiceClaimLink.claim_pk),
         pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
+    )
+
+    # Invoice-Project Link (N:M, unique invoice_pk <-> project_pk pairs)
+    inv_proj_link = (
+        claims_with_pk
+        .select(
+            pl.col("invoice_pk"),
+            (pl.lit(Customer.BMW) + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
+        )
+        .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
+        .unique()
     )
 
     invoices = claims_with_pk.group_by("invoice_date", "project", "invoice_pk").agg(
@@ -68,7 +79,7 @@ def _build_invoice(claims_df: pl.DataFrame):
         ).alias(Invoice.title),
     )
 
-    return invoice_df, link_df
+    return invoice_df, link_df, inv_proj_link
 
 
 @transform.using(
@@ -80,15 +91,21 @@ def _build_invoice(claims_df: pl.DataFrame):
         "ri.foundry.main.dataset.4a25feb7-8939-4736-93a8-5721fe6599fb",
         checks=InvoiceClaimLink.checks(),
     ),
+    output_invoice_project_link=Output(
+        "ri.foundry.main.dataset.1d75e526-ab62-4c3e-937f-ae2a2f8a20dc",
+        checks=InvoiceProjectLink.checks(),
+    ),
     bmw_warranty_claim=Input("ri.foundry.main.dataset.4e06b41b-3688-4430-b6e3-8757cb3b473c"),
 )
 def compute_1(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
+    output_invoice_project_link: LightweightOutput,
     bmw_warranty_claim: LightweightInput,
 ):
-    invoice_df, link_df = _build_invoice(bmw_warranty_claim.polars())
+    invoice_df, link_df, inv_proj_link = _build_invoice(bmw_warranty_claim.polars())
     output_link.write_table(link_df)
+    output_invoice_project_link.write_table(inv_proj_link)
     output_dataset.write_table(invoice_df)
 
 
@@ -101,52 +118,19 @@ def compute_1(
         "ri.foundry.main.dataset.6be6b39d-5d5b-4b87-9d41-793e01ad0938",
         checks=InvoiceClaimLink.checks(),
     ),
+    output_invoice_project_link=Output(
+        "ri.foundry.main.dataset.03b99434-0ab9-43e1-8401-45f151cb8146",
+        checks=InvoiceProjectLink.checks(),
+    ),
     bmw_warranty_claim=Input("ri.foundry.main.dataset.eb3e81c7-1606-44b0-bff4-bd2a848e9032"),
 )
 def compute_2(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
+    output_invoice_project_link: LightweightOutput,
     bmw_warranty_claim: LightweightInput,
 ):
-    invoice_df, link_df = _build_invoice(bmw_warranty_claim.polars())
+    invoice_df, link_df, inv_proj_link = _build_invoice(bmw_warranty_claim.polars())
     output_link.write_table(link_df)
-    output_dataset.write_table(invoice_df)
-
-
-@transform.using(
-    output_invoice_project_link=Output(
-        "ri.foundry.main.dataset.03b99434-0ab9-43e1-8401-45f151cb8146",
-        checks=InvoiceProjectLink.checks(),
-    ),
-    bmw_wc_1=Input("ri.foundry.main.dataset.4e06b41b-3688-4430-b6e3-8757cb3b473c"),
-    bmw_wc_2=Input("ri.foundry.main.dataset.eb3e81c7-1606-44b0-bff4-bd2a848e9032"),
-)
-def compute_invoice_project_link(
-    output_invoice_project_link: LightweightOutput,
-    bmw_wc_1: LightweightInput,
-    bmw_wc_2: LightweightInput,
-):
-    """BMW Invoice-Project Link — combines both BMW (with cap) and BMW (without cap)."""
-    combined = pl.concat([bmw_wc_1.polars(), bmw_wc_2.polars()], how="diagonal")
-    combined = combined.filter(pl.col("invoice_date").is_not_null())
-
-    claims_with_pk = combined.with_columns(
-        (
-            pl.lit(Customer.BMW)
-            + pl.lit("-")
-            + pl.col("project").fill_null("")
-            + pl.lit("-")
-            + pl.col("invoice_date").cast(pl.Utf8)
-        ).alias("invoice_pk"),
-    )
-
-    inv_proj_link = (
-        claims_with_pk
-        .select(
-            pl.col("invoice_pk"),
-            (pl.lit(Customer.BMW) + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
-        )
-        .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
-        .unique()
-    )
     output_invoice_project_link.write_table(inv_proj_link)
+    output_dataset.write_table(invoice_df)
