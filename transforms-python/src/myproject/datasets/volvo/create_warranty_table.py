@@ -42,6 +42,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.first("mileage_type"),
             pl.first("country"),
             pl.first("market"),
+            pl.first("supplier_code"),
+            pl.first("invoice_seg"),
             pl.first("document_number"),
             pl.first("invoiceDate"),
             pl.first("currency"),
@@ -102,8 +104,20 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
         pl.col("country").alias(WarrantyClaim.country),
         pl.col("market").alias(WarrantyClaim.market),
-        pl.col("document_number").alias(WarrantyClaim.invoice_id),
-        pl.col("invoiceDate").alias(WarrantyClaim.invoice_date),
+        # document_number가 없는 경우: supplier_code-invoice_seg-period 규칙으로 invoice_id 생성
+        pl.when(pl.col("document_number").is_not_null())
+        .then(pl.col("document_number"))
+        .otherwise(pl.concat_str([
+            pl.col("supplier_code"), pl.lit("-"),
+            pl.col("invoice_seg"), pl.lit("-"),
+            pl.col("period"),
+        ]))
+        .alias(WarrantyClaim.invoice_id),
+        # document_number가 없는 경우: invoice_date = null
+        pl.when(pl.col("document_number").is_not_null())
+        .then(pl.col("invoiceDate"))
+        .otherwise(pl.lit(None).cast(pl.Date))
+        .alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
         pl.col("part_cost").alias(WarrantyClaim.part_cost),
