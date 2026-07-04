@@ -48,6 +48,27 @@ def compute(
     claims_df = volvo_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_id").is_not_null())
 
+    # invoice_date가 null인 경우: invoice_id 끝 4자리(YYMM)에서 period 추출 → +1 month, day=20
+    # 예: invoice_id="30676-Common-2604" → period="2604" → 2026-04-20 → +1mo → 2026-05-20
+    period_from_id = pl.col("invoice_id").str.slice(-4)
+    derived_date = (
+        pl.concat_str([
+            pl.lit("20"),
+            period_from_id.str.slice(0, 2),  # YY
+            pl.lit("-"),
+            period_from_id.str.slice(2, 2),  # MM
+            pl.lit("-20"),
+        ])
+        .str.to_date("%Y-%m-%d")
+        .dt.offset_by("1mo")
+    )
+    claims_df = claims_df.with_columns(
+        pl.when(pl.col("invoice_date").is_null())
+        .then(derived_date)
+        .otherwise(pl.col("invoice_date"))
+        .alias("invoice_date"),
+    )
+
     # PDF Invoice에서 document_number, spec_site_join 추출 및 site 코드 매핑
     pdf_df = pdf_invoice.polars()
     pdf_df = (
