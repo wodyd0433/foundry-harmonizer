@@ -29,7 +29,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
     # Build linked_pks: [claim_pk, repair_event_pk]
-    claim_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("claim_number"), pl.lit("-"), pl.col("period")])
+    claim_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("claim_number"), pl.lit("-"), pl.col("period"), pl.lit("-"), pl.col("project").fill_null("")])
     repair_event_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)])
 
     base = unified.with_columns(
