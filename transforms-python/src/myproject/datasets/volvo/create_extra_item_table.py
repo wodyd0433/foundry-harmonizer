@@ -4,6 +4,7 @@ Each claim produces up to two extra item rows:
   1. handling: handling_cost
   2. markup: markup_cost
 Currency is USD → exchange_rate_to_usd = 1.0.
+TF-applied costs: pre-computed at row level in union, then summed.
 """
 
 import polars as pl
@@ -14,7 +15,7 @@ from ...schemas.claim_extra_item import ClaimExtraItem
 from ._union_ev_phev import union_ev_phev
 
 
-def _build_extra_row(df, cost_col: str, extra_code: str):
+def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
     """Build extra item rows for a given cost column and code."""
     exchange_rate = pl.lit(1.0)
     return (
@@ -27,6 +28,8 @@ def _build_extra_row(df, cost_col: str, extra_code: str):
                 pl.col("claim_number"),
                 pl.lit("-"),
                 pl.col("period"),
+                pl.lit("-"),
+                pl.col("project").fill_null(""),
                 pl.lit("-" + extra_code),
             ]).alias(ClaimExtraItem.claim_extra_item_pk),
             pl.concat_str([
@@ -36,6 +39,8 @@ def _build_extra_row(df, cost_col: str, extra_code: str):
                 pl.col("claim_number"),
                 pl.lit("-"),
                 pl.col("period"),
+                pl.lit("-"),
+                pl.col("project").fill_null(""),
             ]).alias(ClaimExtraItem.claim_pk),
             pl.col("vin").alias(ClaimExtraItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimExtraItem.customer_id),
@@ -46,9 +51,9 @@ def _build_extra_row(df, cost_col: str, extra_code: str):
             exchange_rate.alias(ClaimExtraItem.exchange_rate_to_usd),
             (pl.col(cost_col) * exchange_rate).alias(ClaimExtraItem.extra_cost_usd),
             pl.col("invoiceDate").alias(ClaimExtraItem.paid_date),
-            pl.col("tf").alias(ClaimExtraItem.technical_factor),
-            (pl.col(cost_col) * pl.col("tf")).alias(ClaimExtraItem.extra_cost_tf),
-            (pl.col(cost_col) * exchange_rate * pl.col("tf")).alias(ClaimExtraItem.extra_cost_usd_tf),
+            pl.lit(None).cast(pl.Float64).alias(ClaimExtraItem.technical_factor),
+            pl.col(cost_tf_col).alias(ClaimExtraItem.extra_cost_tf),
+            (pl.col(cost_tf_col) * exchange_rate).alias(ClaimExtraItem.extra_cost_usd_tf),
             pl.col("project").alias(ClaimExtraItem.project),
             pl.lit("Module").alias(ClaimExtraItem.component),
         )
@@ -66,22 +71,23 @@ def _build_extra_row(df, cost_col: str, extra_code: str):
 def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # Group by vin+claim_number+period: sum costs
+    # Group by vin+claim_number+period+project: sum costs
     df = (
         unified
-        .group_by("vin", "claim_number", "period")
+        .group_by("vin", "claim_number", "period", "project")
         .agg(
             pl.col("handling_cost").fill_null(0.0).sum(),
             pl.col("markup_cost").fill_null(0.0).sum(),
+            # Pre-computed TF costs
+            pl.col("handling_cost_tf").fill_null(0.0).sum(),
+            pl.col("markup_cost_tf").fill_null(0.0).sum(),
             pl.first("currency"),
-            pl.first("tf").fill_null(1.0),
             pl.first("invoiceDate"),
-            pl.first("project"),
         )
     )
 
-    handling_rows = _build_extra_row(df, "handling_cost", "handling")
-    markup_rows = _build_extra_row(df, "markup_cost", "markup")
+    handling_rows = _build_extra_row(df, "handling_cost", "handling_cost_tf", "handling")
+    markup_rows = _build_extra_row(df, "markup_cost", "markup_cost_tf", "markup")
 
     result = pl.concat([handling_rows, markup_rows]).collect()
 

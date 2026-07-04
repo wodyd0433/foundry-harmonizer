@@ -1,10 +1,11 @@
 """Volvo Warranty Claim — from EV + PHEV Warranty Claim Integrated.
 
 Multiple rows per claim represent different modules replaced.
-Group by (vin, claim_number, period) to aggregate:
+Group by (vin, claim_number, period, project) to aggregate:
   - serial_number: flatten into single list
   - cost columns: sum
-  - quantity: sum
+  - TF-applied costs: pre-computed at row level, then summed
+  - total_cost: uses total_cost_source (원본 spec/aeki 값)
   - other columns: first()
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
@@ -31,10 +32,10 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # 1. Group by vin + claim_number + period (each row = 1 module)
+    # 1. Group by vin + claim_number + period + project (each row = 1 module)
     df = (
         unified
-        .group_by("vin", "claim_number", "period")
+        .group_by("vin", "claim_number", "period", "project")
         .agg(
             pl.first("repair_date"),
             pl.first("mileage"),
@@ -43,9 +44,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.first("market"),
             pl.first("document_number"),
             pl.first("invoiceDate"),
-            pl.first("project"),
             pl.first("currency"),
-            pl.first("tf").fill_null(1.0).alias("technical_factor"),
             pl.first("filename_invoice"),
             pl.first("dtc_llm"),
             pl.first("dtc").alias("dtc_raw"),
@@ -53,17 +52,19 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("labor_cost").sum(),
             pl.col("material_cost").sum().alias("part_cost"),
             (pl.col("markup_cost").fill_null(0.0) + pl.col("handling_cost").fill_null(0.0)).sum().alias("extra_cost"),
-            pl.col("total_cost").sum(),
+            pl.col("total_cost_source").sum().alias("total_cost"),
+            # Sum pre-computed TF costs (TF는 row-level에서 이미 적용됨)
+            pl.col("labor_cost_tf").sum(),
+            pl.col("material_cost_tf").sum().alias("part_cost_tf"),
+            (pl.col("markup_cost_tf").fill_null(0.0) + pl.col("handling_cost_tf").fill_null(0.0)).sum().alias("extra_cost_tf"),
+            pl.col("total_cost_source_tf").sum().alias("total_cost_tf"),
             # Flatten arrays (append all serial_numbers into one list)
             pl.col("serial_number").flatten().alias("serial_number_agg"),
         )
     )
 
-    # 2. Compute TF and derived costs
+    # 2. Compute derived columns
     df = df.with_columns(
-        (pl.col("labor_cost") * pl.col("technical_factor")).alias("labor_cost_tf"),
-        (pl.col("part_cost") * pl.col("technical_factor")).alias("part_cost_tf"),
-        (pl.col("extra_cost") * pl.col("technical_factor")).alias("extra_cost_tf"),
         # repair_event_pk
         pl.when(pl.col("repair_date").is_not_null())
         .then(pl.concat_str([
@@ -82,6 +83,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.concat_str([
             pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"),
             pl.col("claim_number"), pl.lit("-"), pl.col("period"),
+            pl.lit("-"), pl.col("project").fill_null(""),
         ]).alias(WarrantyClaim.claim_pk),
         pl.col("claim_number").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
@@ -116,11 +118,11 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
         pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
         pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
-        (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(WarrantyClaim.total_cost_tf),
+        pl.col("total_cost_tf").alias(WarrantyClaim.total_cost_tf),
         (pl.col("labor_cost_tf") * exchange_rate).alias(WarrantyClaim.labor_cost_usd_tf),
         (pl.col("part_cost_tf") * exchange_rate).alias(WarrantyClaim.part_cost_usd_tf),
         (pl.col("extra_cost_tf") * exchange_rate).alias(WarrantyClaim.extra_cost_usd_tf),
-        ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * exchange_rate).alias(WarrantyClaim.total_cost_usd_tf),
+        (pl.col("total_cost_tf") * exchange_rate).alias(WarrantyClaim.total_cost_usd_tf),
         pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
         pl.col("dtc_llm").alias(WarrantyClaim.dtc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),

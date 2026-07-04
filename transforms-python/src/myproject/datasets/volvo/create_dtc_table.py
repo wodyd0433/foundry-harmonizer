@@ -5,7 +5,7 @@ This transform explodes them into one row per DTC with a sequential suffix on dt
 
 Column mapping:
     dtc_pk      = claim_pk + "-dtc-1", "-dtc-2", ...
-    claim_pk    = "VOLVO-{vin}-{claim_number}-{period}"
+    claim_pk    = "VOLVO-{vin}-{claim_number}-{period}-{project}"
     vin         = vin
     claim_id    = claim_number
     dtc         = dtc_llm (individual element after explode)
@@ -37,7 +37,7 @@ def compute(volvo_ev, volvo_phev, output):
         pl.col("dtc_llm").is_not_null() & (pl.col("dtc_llm").list.len() > 0)
     )
 
-    # 2. Build claim_pk (same pattern as warranty_table)
+    # 2. Build claim_pk (same pattern as warranty_table, project 포함)
     df = df.with_columns(
         pl.concat_str([
             pl.lit("VOLVO-"),
@@ -46,6 +46,8 @@ def compute(volvo_ev, volvo_phev, output):
             pl.col("claim_number"),
             pl.lit("-"),
             pl.col("period"),
+            pl.lit("-"),
+            pl.col("project").fill_null(""),
         ]).alias("claim_pk"),
     )
 

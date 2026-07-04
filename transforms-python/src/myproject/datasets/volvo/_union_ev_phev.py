@@ -93,4 +93,17 @@ def union_ev_phev(
     )
 
     # Filter out rows where both vin and chassis_number are null
-    return unified.filter(pl.col("vin").is_not_null())
+    unified = unified.filter(pl.col("vin").is_not_null())
+
+    # Pre-compute TF-applied cost columns at row level
+    # TF(Technical Factor)를 row 단위로 미리 곱해서, 이후 그룹화 시 sum만 수행
+    tf = pl.col("tf").fill_null(1.0)
+    unified = unified.with_columns(
+        (pl.col("labor_cost").fill_null(0.0) * tf).alias("labor_cost_tf"),
+        (pl.col("material_cost").fill_null(0.0) * tf).alias("material_cost_tf"),
+        (pl.col("markup_cost").fill_null(0.0) * tf).alias("markup_cost_tf"),
+        (pl.col("handling_cost").fill_null(0.0) * tf).alias("handling_cost_tf"),
+        (pl.col("total_cost_source").fill_null(0.0) * tf).alias("total_cost_source_tf"),
+    )
+
+    return unified

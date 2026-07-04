@@ -33,34 +33,32 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("material_cost").fill_null(0.0).alias("part_cost"),
             (pl.col("markup_cost").fill_null(0.0) + pl.col("handling_cost").fill_null(0.0)).alias("extra_cost"),
             pl.col("total_cost_source").fill_null(0.0).alias("_total_cost"),
-            pl.col("tf").fill_null(1.0).alias("technical_factor"),
         )
+        # Electrical Parts가 아닌 project를 우선 선택하도록 정렬
+        .sort(pl.col("project") == "Electrical Parts")
     )
 
     # -----------------------------------------------------------
     # 1. Aggregate to repair event level (VIN + repair_date)
     # -----------------------------------------------------------
     repair_events = (
-        df.group_by("vin", "repair_date")
+        df.group_by("vin", "repair_date", maintain_order=True)
         .agg(
             pl.first("project"),
             pl.first("mileage"),
             pl.first("mileage_type"),
             pl.first("currency").alias("currency_code"),
-            pl.first("technical_factor"),
             pl.col("labor_cost").sum(),
             pl.col("part_cost").sum(),
             pl.col("extra_cost").sum(),
             pl.col("_total_cost").sum().alias("total_cost"),
+            # Pre-computed TF costs (row-level TF 이미 적용됨)
+            pl.col("labor_cost_tf").sum(),
+            pl.col("material_cost_tf").sum().alias("part_cost_tf"),
+            (pl.col("markup_cost_tf").fill_null(0.0) + pl.col("handling_cost_tf").fill_null(0.0)).sum().alias("extra_cost_tf"),
+            pl.col("total_cost_source_tf").sum().alias("total_cost_tf"),
             pl.col("invoiceDate").max().alias("latest_invoice_date"),
             pl.len().cast(pl.Int64).alias("claim_count"),
-        )
-        .with_columns(
-            # TF-applied costs
-            (pl.col("labor_cost") * pl.col("technical_factor")).alias("labor_cost_tf"),
-            (pl.col("part_cost") * pl.col("technical_factor")).alias("part_cost_tf"),
-            (pl.col("extra_cost") * pl.col("technical_factor")).alias("extra_cost_tf"),
-            (pl.col("total_cost") * pl.col("technical_factor")).alias("total_cost_tf"),
         )
     )
 

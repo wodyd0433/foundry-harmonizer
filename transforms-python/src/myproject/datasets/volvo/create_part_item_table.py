@@ -1,7 +1,8 @@
 """Volvo Claim Part Item — one row per fitted part per claim.
 
 EV + PHEV input: each claim may have multiple fitted parts.
-Group by vin+claim_number+period+fitted_part to sum material costs per part.
+Group by vin+claim_number+period+project+fitted_part to sum material costs per part.
+TF-applied costs: pre-computed at row level in union, then summed.
 Currency is USD → exchange_rate_to_usd = 1.0.
 """
 
@@ -26,19 +27,19 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # Group by vin+claim_number+period+fitted_part: sum costs, aggregate quantity per part
+    # Group by vin+claim_number+period+project+fitted_part: sum costs, aggregate quantity per part
     df = (
         unified
         .filter(pl.col("fitted_part").is_not_null() & pl.col("material_cost").is_not_null() & (pl.col("material_cost") > 0.0))
-        .group_by("vin", "claim_number", "period", "fitted_part")
+        .group_by("vin", "claim_number", "period", "project", "fitted_part")
         .agg(
             pl.first("fitted_part_desc"),
             pl.col("quantity").sum(),
             pl.col("material_cost").sum(),
+            # Pre-computed TF cost
+            pl.col("material_cost_tf").sum(),
             pl.first("currency"),
-            pl.first("tf"),
             pl.first("invoiceDate"),
-            pl.first("project"),
         )
     )
 
@@ -53,6 +54,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
                 pl.lit("-"),
                 pl.col("period"),
                 pl.lit("-"),
+                pl.col("project").fill_null(""),
+                pl.lit("-"),
                 pl.col("fitted_part"),
             ]).alias(ClaimPartItem.claim_part_item_pk),
             pl.concat_str([
@@ -62,6 +65,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
                 pl.col("claim_number"),
                 pl.lit("-"),
                 pl.col("period"),
+                pl.lit("-"),
+                pl.col("project").fill_null(""),
             ]).alias(ClaimPartItem.claim_pk),
             pl.col("vin").alias(ClaimPartItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimPartItem.customer_id),
@@ -73,9 +78,9 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             exchange_rate.alias(ClaimPartItem.exchange_rate_to_usd),
             (pl.col("material_cost") * exchange_rate).alias(ClaimPartItem.part_cost_usd),
             pl.col("invoiceDate").alias(ClaimPartItem.paid_date),
-            pl.col("tf").alias(ClaimPartItem.technical_factor),
-            (pl.col("material_cost") * pl.col("tf")).alias(ClaimPartItem.part_cost_tf),
-            (pl.col("material_cost") * exchange_rate * pl.col("tf")).alias(ClaimPartItem.part_cost_usd_tf),
+            pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
+            pl.col("material_cost_tf").alias(ClaimPartItem.part_cost_tf),
+            (pl.col("material_cost_tf") * exchange_rate).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("project").alias(ClaimPartItem.project),
             pl.lit("Module").alias(ClaimPartItem.component),
         )

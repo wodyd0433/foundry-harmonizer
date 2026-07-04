@@ -45,7 +45,9 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     result = (
         unified
         .filter(pl.col("vin").is_not_null())
-        .group_by("vin")
+        # Electrical Parts가 아닌 project를 우선 선택하도록 정렬
+        .sort(pl.col("project") == "Electrical Parts")
+        .group_by("vin", maintain_order=True)
         .agg(
             pl.col("model_name").drop_nulls().first(),
             pl.col("assembly_date").drop_nulls().first(),
