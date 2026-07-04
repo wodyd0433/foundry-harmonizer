@@ -70,17 +70,26 @@ def compute(
         how="left",
     )
 
-    # invoice_pk: VOLVO-{site}-{invoice_id}-{invoice_date}
+    # invoice_pk:
+    #   PDF 매칭 됨 (site 존재): VOLVO-{site}-{invoice_id}-{invoice_date}
+    #   PDF 매칭 안 됨 (site=null): VOLVO-{invoice_id} (invoice_id = supplier_code-seg-period)
     claims_with_pk = claims_df.with_columns(
-        (
+        pl.when(pl.col("site").is_not_null())
+        .then(
             pl.lit(Customer.VOLVO)
             + pl.lit("-")
-            + pl.col("site").fill_null(pl.lit("UNKNOWN"))
+            + pl.col("site")
             + pl.lit("-")
             + pl.col("invoice_id").cast(pl.Utf8)
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
-        ).alias("invoice_pk"),
+        )
+        .otherwise(
+            pl.lit(Customer.VOLVO)
+            + pl.lit("-")
+            + pl.col("invoice_id").cast(pl.Utf8)
+        )
+        .alias("invoice_pk"),
     )
 
     # Invoice Claim Link (one row per claim)
