@@ -8,6 +8,7 @@ import polars as pl
 from ..shared import sanitize_nan
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import InvoiceProjectLink
+from ...schemas.customer import Customer
 
 
 @transform.using(
@@ -17,7 +18,7 @@ from ...schemas.invoice import InvoiceProjectLink
     ),
     volvo_link=Input(
         "ri.foundry.main.dataset.c822b89c-3c24-406c-9afe-6b4d073c53b3",
-        checks=InvoiceProjectLink.checks(prefix="volvo_link"),
+        checks=InvoiceProjectLink.checks(prefix=Customer.VOLVO),
     ),
 )
 def compute(
