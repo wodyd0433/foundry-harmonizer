@@ -113,10 +113,20 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("period"),
         ]))
         .alias(WarrantyClaim.invoice_id),
-        # document_number가 없는 경우: invoice_date = null
+        # document_number가 없는 경우: period(YYMM) → +1 month, day=20으로 invoice_date 파생
         pl.when(pl.col("document_number").is_not_null())
         .then(pl.col("invoiceDate"))
-        .otherwise(pl.lit(None).cast(pl.Date))
+        .otherwise(
+            pl.concat_str([
+                pl.lit("20"),
+                pl.col("period").str.slice(0, 2),
+                pl.lit("-"),
+                pl.col("period").str.slice(2, 2),
+                pl.lit("-20"),
+            ])
+            .str.to_date("%Y-%m-%d", strict=False)
+            .dt.offset_by("1mo")
+        )
         .alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
