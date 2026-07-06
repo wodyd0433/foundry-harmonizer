@@ -111,6 +111,8 @@ def compute(
             pl.col("case_number"),
             pl.col("invoice_date"),
             pl.col("Supplier_Resp_ID").cast(pl.Int64).alias("_supplier_resp_id"),
+            pl.coalesce(pl.col("Debit#"), pl.col("case_number")).alias("source_invoice_id"),
+            pl.col("path").alias("source_file_name"),
         )
         .join(
             parts_lookup,

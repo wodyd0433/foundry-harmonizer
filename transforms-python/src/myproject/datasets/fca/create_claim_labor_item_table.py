@@ -84,6 +84,8 @@ def compute(
             pl.col("project").alias(ClaimLaborItem.project),
             pl.col("case_number"),
             pl.col("invoice_date"),
+            pl.coalesce(pl.col("Debit_#"), pl.col("case_number")).alias("source_invoice_id"),
+            pl.col("path").alias("source_file_name"),
         )
         .join(
             lop_cost_recovery.polars()

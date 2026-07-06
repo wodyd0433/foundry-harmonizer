@@ -23,7 +23,14 @@ class ClaimPartItem:
             "part_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
             "component": pl.Utf8,
+            "source_invoice_id": pl.Utf8,
+            "source_file_name": pl.Utf8,
         }
+    )
+
+    # Required columns only (for input checks — other customers may not have optional cols)
+    REQUIRED_SCHEMA = pl.Schema(
+        {k: v for k, v in SCHEMA.items() if k not in ("source_invoice_id", "source_file_name")}
     )
 
     (
@@ -44,6 +51,8 @@ class ClaimPartItem:
         part_cost_usd_tf,
         project,
         component,
+        source_invoice_id,
+        source_file_name,
     ) = SCHEMA.names()
 
     @staticmethod
@@ -51,5 +60,5 @@ class ClaimPartItem:
         label = f"{prefix} - " if prefix else ""
         return [
             Check(E.primary_key(ClaimPartItem.claim_part_item_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(ClaimPartItem.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.schema().contains(ClaimPartItem.REQUIRED_SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

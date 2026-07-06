@@ -24,7 +24,13 @@ class ClaimLaborItem:
             "labor_cost_usd_tf": pl.Float64,
             "project": pl.Utf8,
             "component": pl.Utf8,
+            "source_invoice_id": pl.Utf8,
+            "source_file_name": pl.Utf8,
         }
+    )
+
+    REQUIRED_SCHEMA = pl.Schema(
+        {k: v for k, v in SCHEMA.items() if k not in ("source_invoice_id", "source_file_name")}
     )
 
     (
@@ -46,6 +52,8 @@ class ClaimLaborItem:
         labor_cost_usd_tf,
         project,
         component,
+        source_invoice_id,
+        source_file_name,
     ) = SCHEMA.names()
 
     @staticmethod
@@ -53,6 +61,6 @@ class ClaimLaborItem:
         label = f"{prefix} - " if prefix else ""
         return [
             Check(E.primary_key(ClaimLaborItem.claim_labor_item_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(ClaimLaborItem.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.schema().contains(ClaimLaborItem.REQUIRED_SCHEMA), f"{label}Schema", on_error="FAIL"),
             Check(E.col(ClaimLaborItem.labor_code).non_null(), f"{label}labor_code not null", on_error="FAIL"),
         ]
