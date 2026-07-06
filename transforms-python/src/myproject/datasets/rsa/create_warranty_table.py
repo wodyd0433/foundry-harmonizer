@@ -220,7 +220,7 @@ def compute(
         .join(country_code_df, left_on="country_raw", right_on="iso_alpha2", how="left")
         .with_columns(
             pl.col("mileage_value").cast(pl.Int64).alias(WarrantyClaim.mileage),
-            pl.lit("mile").alias(WarrantyClaim.mileage_type),
+            pl.lit("km").alias(WarrantyClaim.mileage_type),
             pl.col("country_raw").alias(WarrantyClaim.country),
             pl.col("continent_common_code").alias(WarrantyClaim.market),
         )
