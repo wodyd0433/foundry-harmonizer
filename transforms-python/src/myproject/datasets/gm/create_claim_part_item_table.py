@@ -192,10 +192,9 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
             ClaimPartItem.component: pl.Utf8,
         })
 
-    # Strip leading zeros from src_txn_id (e.g. "001538901309" → "1538901309")
-    df = df.with_columns(pl.col("src_txn_id").cast(pl.Int64).cast(pl.Utf8))
+    # src_txn_id는 upstream에서 transaction_number로 rename+leading zeros 제거됨
 
-    # --- _seq: mirror Warranty Claim table logic for duplicate src_txn_id ---
+    # --- _seq: mirror Warranty Claim table logic for duplicate transaction_number ---
     df = df.with_row_index("_row_idx")
     _part_id = (
         pl.when(
@@ -206,7 +205,7 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
         ).then(pl.col("causal_partno")).otherwise(pl.lit("UNSPECIFIED"))
     )
     df = df.with_columns(
-        (pl.col("_row_idx") - pl.col("_row_idx").min().over("src_txn_id", _part_id) + 1)
+        (pl.col("_row_idx") - pl.col("_row_idx").min().over("transaction_number", _part_id) + 1)
         .cast(pl.Int64).alias("_seq"),
     )
     df = df.drop("_row_idx")
@@ -214,7 +213,7 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
     df = df.with_columns(
         (
             pl.lit("GM-")
-            + pl.col("src_txn_id").fill_null(pl.lit("UNKNOWN"))
+            + pl.col("transaction_number").fill_null(pl.lit("UNKNOWN"))
             + pl.lit("-Action-Dealer")
             + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
         ).alias("_claim_pk"),
