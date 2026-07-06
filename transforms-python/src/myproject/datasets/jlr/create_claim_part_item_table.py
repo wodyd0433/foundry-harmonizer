@@ -3,7 +3,7 @@
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
-from ...schemas.claim_part_item_jlr import ClaimPartItemJLR as ClaimPartItem
+from ...schemas.claim_part_item import ClaimPartItem
 
 
 @transform.using(
@@ -67,8 +67,6 @@ def compute(
             (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
             pl.col("Replacement_Type").alias(ClaimPartItem.component),
-            pl.col("Invoice_Type").alias(ClaimPartItem.invoice_type),
-            pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias(ClaimPartItem.country),
         )
     )
 
@@ -106,8 +104,6 @@ def compute(
             (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
             pl.col("Replacement_Type").alias(ClaimPartItem.component),
-            pl.col("Invoice_Type").alias(ClaimPartItem.invoice_type),
-            pl.col("market").str.replace(r"\s*\([A-Z]{2,3}\)\s*$", "").alias(ClaimPartItem.country),
         )
     )
 
@@ -156,8 +152,6 @@ def compute(
             (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
             pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
             pl.col("Replacement_Type").alias(ClaimPartItem.component),
-            pl.col("Invoice_Type").alias(ClaimPartItem.invoice_type),
-            pl.col("inv_country").alias(ClaimPartItem.country),
         )
     )
 
