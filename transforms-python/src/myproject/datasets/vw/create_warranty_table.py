@@ -76,6 +76,9 @@ def compute(
         pl.sum("part_cost").alias("part_cost"),
         pl.sum("extra_cost").alias("extra_cost"),
         pl.sum("total_cost").alias("total_cost"),
+        # VW 원천 authoritative 보증 경과 일수(일). claim 단위 대표값(first).
+        # 표준 WarrantyClaim 스키마 외 VW 전용 추가 컬럼 — OOW 판정(detect_vw_warranty_out)용.
+        pl.first("duration_in_days").alias("warranty_duration_days"),
     )
 
     result = aggregated.select(
@@ -126,6 +129,11 @@ def compute(
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_filename),
+        # ── VW 전용 추가 컬럼 (표준 WarrantyClaim 스키마 외) ──────────────────
+        # 원천 authoritative 보증 경과 일수(일). detect_vw_warranty_out 이 claim_pk 로
+        # 조인해 OOW 판정에 사용한다. merge_warranty_claim 은 표준 스키마 컬럼만 select 하므로
+        # 병합 Warranty Claim / 온톨로지에는 전파되지 않는다. (contains(SCHEMA) 체크는 통과)
+        pl.col("warranty_duration_days").cast(pl.Int64).alias("warranty_duration_days"),
     ).collect()
 
     output_dataset.write_table(result)
