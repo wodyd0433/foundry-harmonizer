@@ -68,12 +68,15 @@ def assign_repair_event_groups(
 
     # A new group starts when:
     # - First row in VIN (null diff)
-    # - Date gap > tolerance OR mileage gap > tolerance
+    # - Date gap > tolerance AND mileage gap > tolerance
+    #   (i.e., claims stay in the same group if EITHER date OR mileage is within tolerance)
     sorted_df = sorted_df.with_columns(
         (
             pl.col("_date_diff").is_null()
-            | (pl.col("_date_diff").abs() > date_tolerance_days)
-            | (pl.col("_mileage_diff").abs() > mileage_tolerance)
+            | (
+                (pl.col("_date_diff").abs() > date_tolerance_days)
+                & (pl.col("_mileage_diff").abs() > mileage_tolerance)
+            )
         ).alias("_new_group")
     )
 
