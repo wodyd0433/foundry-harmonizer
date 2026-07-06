@@ -34,7 +34,14 @@ def compute(
 
     # Build invoice_pk on each claim for the link dataset
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.FORD) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+        pl.when(pl.col("invoice_id").is_not_null())
+        .then(
+            pl.lit(Customer.FORD) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8) + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8)
+        )
+        .otherwise(
+            pl.lit(Customer.FORD) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8) + pl.lit("-1")
+        )
+        .alias("invoice_pk"),
     )
 
     # Write link dataset (claim_pk → invoice_pk)

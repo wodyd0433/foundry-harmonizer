@@ -30,13 +30,25 @@ def compute(
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
 
     claims_with_pk = claims_df.with_columns(
-        (
+        pl.when(pl.col("invoice_id").is_not_null())
+        .then(
             pl.lit(Customer.RSA)
             + pl.lit("-")
             + pl.col("project").fill_null("")
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
-        ).alias("invoice_pk"),
+            + pl.lit("-")
+            + pl.col("invoice_id").cast(pl.Utf8)
+        )
+        .otherwise(
+            pl.lit(Customer.RSA)
+            + pl.lit("-")
+            + pl.col("project").fill_null("")
+            + pl.lit("-")
+            + pl.col("invoice_date").cast(pl.Utf8)
+            + pl.lit("-1")
+        )
+        .alias("invoice_pk"),
     )
 
     # -----------------------------------------------------------

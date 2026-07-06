@@ -54,18 +54,31 @@ def compute(
 ) -> None:
     claims_df = vw_warranty_claim.polars()
 
-    # invoice_pk = VW-{project}-{invoice_date}
+    # invoice_pk = VW-{project}-{invoice_date}-{invoice_id} when invoice_id is present,
+    # otherwise VW-{project}-{invoice_date}-1
     # (invoice_date 는 VW Warranty Claim 상단에서 2026-02-23 으로 하드코딩되어 전파됨)
     claims_with_pk = claims_df.filter(
         pl.col("invoice_date").is_not_null() & pl.col("project").is_not_null()
     ).with_columns(
-        (
+        pl.when(pl.col("invoice_id").is_not_null())
+        .then(
             pl.lit(Customer.VW)
             + pl.lit("-")
             + pl.col("project")
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
-        ).alias("invoice_pk"),
+            + pl.lit("-")
+            + pl.col("invoice_id").cast(pl.Utf8)
+        )
+        .otherwise(
+            pl.lit(Customer.VW)
+            + pl.lit("-")
+            + pl.col("project")
+            + pl.lit("-")
+            + pl.col("invoice_date").cast(pl.Utf8)
+            + pl.lit("-1")
+        )
+        .alias("invoice_pk"),
     )
 
     # ─── Invoice ↔ Claim Link (claim 1건 = 1행) ──────────────────────────
@@ -88,10 +101,11 @@ def compute(
     )
     output_invoice_project_link.write_table(inv_proj_link)
 
-    # ─── Invoice (project + invoice_date 단위 집계, 1 invoice = N repair event/claim) ───
+    # ─── Invoice (project + invoice_date + invoice_id 단위 집계, 1 invoice = N repair event/claim) ───
     invoices = claims_with_pk.group_by("invoice_pk").agg(
         pl.col("project").first().alias("project"),
         pl.col("invoice_date").first().alias("invoice_date"),
+        pl.col("invoice_id").first().alias("invoice_id"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
         pl.col("part_cost_tf").sum().alias("part_cost"),
@@ -107,7 +121,7 @@ def compute(
 
     result = invoices.select(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
-        pl.col("invoice_pk").alias(Invoice.invoice_id),
+        pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.VW).alias(Invoice.customer_id),
         pl.col("project").alias(Invoice.project),
         (pl.lit(Customer.VW) + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
