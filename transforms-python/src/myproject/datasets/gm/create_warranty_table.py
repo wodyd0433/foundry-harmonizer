@@ -288,7 +288,7 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
             + pl.lit("-Action-Battery")
             + pl.when(pl.col("_seq") > 1).then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8)).otherwise(pl.lit(""))
         ).alias("claim_pk"),
-        pl.lit(None).cast(pl.Utf8).alias("claim_id"),
+        pl.col("transaction_number").alias("claim_id"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("Action-Battery").alias("claim_category"),
