@@ -99,6 +99,10 @@ class InvoiceValidationAggregate:
         "claim_contestable_cost_warning",
         "claim_contestable_cost_info",
         "claim_contestable_cost_pass",
+        # Ratios: contestable / total_cost_tf per severity (null when tf cost <= 0)
+        "claim_contestable_ratio_critical",
+        "claim_contestable_ratio_warning",
+        "claim_contestable_ratio_total",
     ]
 
     @staticmethod
@@ -118,6 +122,35 @@ class InvoiceValidationAggregate:
             Check(
                 E.col("contestable_cost_ratio").lte(1.0),
                 "contestable_cost_ratio <= 1",
+                on_error="WARN",
+            ),
+            # Non-negative contestable amounts
+            Check(
+                E.col("total_contestable_cost").gte(0),
+                "total_contestable_cost non-negative",
+                on_error="WARN",
+            ),
+            Check(
+                E.col("contestable_cost_critical").gte(0),
+                "contestable_cost_critical non-negative",
+                on_error="WARN",
+            ),
+            # Contestable must not exceed total TF cost per severity.
+            # Ratio columns are null when claim_total_cost_tf <= 0.
+            Check(
+                E.col("claim_contestable_ratio_critical").lte(1.0),
+                "claim contestable ratio critical <= 1.0",
+                on_error="WARN",
+            ),
+            Check(
+                E.col("claim_contestable_ratio_warning").lte(1.0),
+                "claim contestable ratio warning <= 1.0",
+                on_error="WARN",
+            ),
+            # Total contestable must not exceed sum of all claim TF costs
+            Check(
+                E.col("claim_contestable_ratio_total").lte(1.0),
+                "total contestable <= total claim TF cost",
                 on_error="WARN",
             ),
         ]

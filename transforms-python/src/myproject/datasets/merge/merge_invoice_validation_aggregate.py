@@ -115,7 +115,10 @@ def compute(
             .cast(pl.Int32)
             .alias("repair_events_warning_count"),
             pl.col("warning_validation_count").sum().cast(pl.Int32).alias("total_warning_flag_count"),
-            pl.col("total_contestable_cost").sum().alias("total_contestable_cost"),
+            # NOTE: total_contestable_cost is now derived from per-claim contestable
+            # (in the claim_pivot join below) to avoid cross-invoice leakage.
+            # RE-level MECE totals include contestable from ALL claims in the RE,
+            # including claims on other invoices. Per-claim scoping is correct.
         ]
     )
 
@@ -192,19 +195,31 @@ def compute(
         .join(warning_dist, on="invoice_pk", how="left")
         .join(critical_dist, on="invoice_pk", how="left")
         .join(invoice_df, on="invoice_pk", how="left")
+        .drop("total_cost_usd")
+        .join(claim_pivot, on="invoice_pk", how="left")
+        .with_columns(
+            [
+                # Derive contestable costs from per-claim amounts (scoped to claims
+                # on THIS invoice) instead of RE-level sums. RE-level sums include
+                # contestable from ALL claims in the RE, including claims on other
+                # invoices, and aren't capped at per-claim TF costs.
+                (
+                    pl.col("claim_contestable_cost_critical").fill_null(0.0)
+                    + pl.col("claim_contestable_cost_warning").fill_null(0.0)
+                    + pl.col("claim_contestable_cost_info").fill_null(0.0)
+                    + pl.col("claim_contestable_cost_pass").fill_null(0.0)
+                ).alias("total_contestable_cost"),
+                pl.col("claim_contestable_cost_critical").fill_null(0.0)
+                .alias("contestable_cost_critical"),
+                pl.col("claim_contestable_cost_warning").fill_null(0.0)
+                .alias("contestable_cost_warning"),
+            ]
+        )
         .with_columns(
             [
                 # Use the invoice's local-currency total_cost as the denominator
-                # because the contestable amounts are also in local currency
-                # (computed from repair-event total_cost in compute_contestable_cost.py).
-                # Using total_cost_usd here would mix currencies and inflate ratios
-                # by the exchange rate factor (e.g. ~1400x for HKMC / KRW).
-                #
-                # Cap at 1.0: the invoice total_cost is LGES's liability share,
-                # while contestable amounts are computed from the full repair-event
-                # cost (which includes OEM-paid labor, handling, etc.). The sum of
-                # RE contestable costs can exceed LGES's share, but LGES can never
-                # recover more than they actually pay.
+                # because the contestable amounts are also in local currency.
+                # Cap at 1.0: LGES can never recover more than they actually pay.
                 pl.when(pl.col("total_cost") > 0)
                 .then(
                     pl.min_horizontal(
@@ -225,9 +240,36 @@ def compute(
                 .alias("contestable_cost_ratio_critical"),
             ]
         )
-        .drop("total_cost_usd", "total_cost")
-        .join(claim_pivot, on="invoice_pk", how="left")
+        .drop("total_cost")
         .select(InvoiceValidationAggregate.COLUMNS)
+    )
+
+    # ── Contestable ratio columns (for Data Health tracking) ─────────────────
+    # These allow the Check framework to track which rows violate the invariant
+    # (contestable should not exceed total TF cost per severity bucket).
+    # Null when claim_total_cost_tf <= 0 (credit/reversal invoices).
+    total_claim_cost_tf = (
+        pl.col("claim_total_cost_tf_critical").fill_null(0.0)
+        + pl.col("claim_total_cost_tf_warning").fill_null(0.0)
+        + pl.col("claim_total_cost_tf_info").fill_null(0.0)
+        + pl.col("claim_total_cost_tf_pass").fill_null(0.0)
+    )
+    result = result.with_columns(
+        [
+            pl.when(pl.col("claim_total_cost_tf_critical") > 0)
+            .then(pl.col("claim_contestable_cost_critical") / pl.col("claim_total_cost_tf_critical"))
+            .otherwise(None)
+            .alias("claim_contestable_ratio_critical"),
+            pl.when(pl.col("claim_total_cost_tf_warning") > 0)
+            .then(pl.col("claim_contestable_cost_warning") / pl.col("claim_total_cost_tf_warning"))
+            .otherwise(None)
+            .alias("claim_contestable_ratio_warning"),
+            # Overall: total contestable / sum of all claim TF costs
+            pl.when(total_claim_cost_tf > 0)
+            .then(pl.col("total_contestable_cost") / total_claim_cost_tf)
+            .otherwise(None)
+            .alias("claim_contestable_ratio_total"),
+        ]
     )
 
     output_dataset.write_table(sanitize_nan(result))
