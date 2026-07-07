@@ -114,7 +114,7 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # --- Step 1: Parse all columns ---
     df = df.with_columns(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General"))
+        (pl.lit("GM-") + pl.col("invoice_id") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General"))
         .alias("_claim_pk"),
         pl.col("vin").alias("_vin"),
         pl.col("global_labor_code").fill_null(pl.lit("")).alias("_glc"),

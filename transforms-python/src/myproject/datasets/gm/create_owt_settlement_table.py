@@ -25,7 +25,7 @@ OUTPUT_RID = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
 SELECT_COLS = [
     "transaction_id",
     "transaction_number",
-    "bill_number",
+    "invoice_id",
     "bill_status",
     "bill_approval_date",
     "adjustment_reason",
@@ -84,11 +84,11 @@ def compute(
             )
 
     # ── Create PK (same format as Warranty Claim) ────────────────────────────
-    # claim_pk = "GM-{bill_number}-{transaction_number}-General"
+    # claim_pk = "GM-{invoice_id}-{transaction_number}-General"
     combined = combined.with_columns(
         (
             pl.lit("GM-")
-            + pl.col("bill_number")
+            + pl.col("invoice_id")
             + pl.lit("-")
             + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8)
             + pl.lit("-General")
@@ -98,7 +98,7 @@ def compute(
     # ── Deduplicate: keep latest bill per claim ───────────────────────────────
     combined = (
         combined
-        .sort("bill_number", descending=True)
+        .sort("invoice_id", descending=True)
         .unique(subset=["claim_pk"], keep="first")
     )
 
@@ -108,7 +108,7 @@ def compute(
     # ── Final column order ────────────────────────────────────────────────────
     final_cols = [
         "claim_pk", "transaction_id", "project",
-        "bill_number", "bill_status", "bill_approval_date",
+        "invoice_id", "bill_status", "bill_approval_date",
         "adjustment_reason",
         "total_cost_usd", "owt_claim_total", "adjustment",
         "owt_adjusted_claim_total", "technical_factor_pct",

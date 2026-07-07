@@ -198,7 +198,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
     # 표준 스키마 매핑
     result = df.select(
-        (pl.lit("GM-") + pl.col("bill_number") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General")).alias("claim_pk"),
+        (pl.lit("GM-") + pl.col("invoice_id") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General")).alias("claim_pk"),
         pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8).alias("claim_id"),
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
@@ -211,7 +211,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("received_date"),
         pl.col("repair_dealer_country").alias("country"),
         pl.col("repair_dealer_region").alias("market"),
-        pl.col("bill_number").alias("invoice_id"),
+        pl.col("invoice_id"),
         pl.col("invoice_date"),
         pl.lit(project).alias("project"),
         pl.col("labor_cost_usd").alias("labor_cost"),
