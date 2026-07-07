@@ -445,4 +445,6 @@ def compute(output_dataset, bolt_source, vitm_source, bolt_battery, bolt_dealer)
     dealer_df = _harmonize_action_dealer(bolt_dealer.polars(), project="BOLT")
 
     result = pl.concat([bolt_df, vitm_df, battery_df, dealer_df], how="diagonal")
+    # Dedup on claim_pk: defensive against any remaining duplicates
+    result = result.unique(subset=["claim_pk"], keep="first")
     output_dataset.write_table(result)

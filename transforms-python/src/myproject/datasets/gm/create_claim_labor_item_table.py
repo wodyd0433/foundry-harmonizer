@@ -378,4 +378,5 @@ def compute(output_dataset, bolt_source, vitm_source, bolt_dealer):
     dealer_df = _process_action_dealer(bolt_dealer.polars(), project="BOLT")
 
     result = pl.concat([bolt_df, vitm_df, dealer_df], how="diagonal")
+    result = result.unique(subset=[ClaimLaborItem.claim_labor_item_pk], keep="first")
     output_dataset.write_table(result)
