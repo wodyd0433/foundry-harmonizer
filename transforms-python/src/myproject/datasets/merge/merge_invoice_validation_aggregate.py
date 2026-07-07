@@ -241,7 +241,6 @@ def compute(
             ]
         )
         .drop("total_cost")
-        .select(InvoiceValidationAggregate.COLUMNS)
     )
 
     # ── Contestable ratio columns (for Data Health tracking) ─────────────────
@@ -272,4 +271,5 @@ def compute(
         ]
     )
 
+    result = result.select(InvoiceValidationAggregate.COLUMNS)
     output_dataset.write_table(sanitize_nan(result))
