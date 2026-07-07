@@ -73,7 +73,7 @@ def compute(
     # the BMW invoice-claim link is updated by the POC team.
     link_df = link.polars().filter(pl.col("invoice_pk").is_not_null())
     revs_df = revs.polars()
-    invoice_df = invoice.polars().select("invoice_pk", "total_cost_usd")
+    invoice_df = invoice.polars().select("invoice_pk", "total_cost_usd", "total_cost")
     cvr_df = cvr.polars()
     wc_df = warranty_claim.polars().select("claim_pk", "total_cost_tf")
     claim_summary_df = claim_summary.polars().select(
@@ -194,17 +194,38 @@ def compute(
         .join(invoice_df, on="invoice_pk", how="left")
         .with_columns(
             [
-                pl.when(pl.col("total_cost_usd") > 0)
-                .then(pl.col("total_contestable_cost") / pl.col("total_cost_usd"))
+                # Use the invoice's local-currency total_cost as the denominator
+                # because the contestable amounts are also in local currency
+                # (computed from repair-event total_cost in compute_contestable_cost.py).
+                # Using total_cost_usd here would mix currencies and inflate ratios
+                # by the exchange rate factor (e.g. ~1400x for HKMC / KRW).
+                #
+                # Cap at 1.0: the invoice total_cost is LGES's liability share,
+                # while contestable amounts are computed from the full repair-event
+                # cost (which includes OEM-paid labor, handling, etc.). The sum of
+                # RE contestable costs can exceed LGES's share, but LGES can never
+                # recover more than they actually pay.
+                pl.when(pl.col("total_cost") > 0)
+                .then(
+                    pl.min_horizontal(
+                        pl.col("total_contestable_cost") / pl.col("total_cost"),
+                        pl.lit(1.0),
+                    )
+                )
                 .otherwise(None)
                 .alias("contestable_cost_ratio"),
-                pl.when(pl.col("total_cost_usd") > 0)
-                .then(pl.col("contestable_cost_critical") / pl.col("total_cost_usd"))
+                pl.when(pl.col("total_cost") > 0)
+                .then(
+                    pl.min_horizontal(
+                        pl.col("contestable_cost_critical") / pl.col("total_cost"),
+                        pl.lit(1.0),
+                    )
+                )
                 .otherwise(None)
                 .alias("contestable_cost_ratio_critical"),
             ]
         )
-        .drop("total_cost_usd")
+        .drop("total_cost_usd", "total_cost")
         .join(claim_pivot, on="invoice_pk", how="left")
         .select(InvoiceValidationAggregate.COLUMNS)
     )
