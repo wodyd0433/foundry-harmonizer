@@ -5,6 +5,6 @@
   },
   "parentTemplateVersion" : "10.138.0",
   "childTemplateVersionsByPath" : {
-    "transforms-python" : "1.1169.0"
+    "transforms-python" : "1.1169.1"
   }
 }
