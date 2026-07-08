@@ -72,18 +72,18 @@ DEFAULT_MILEAGE_TYPE = "kilometer"
 # invoice_date 가 전파되지 않던 문제의 재발을 방지한다.
 INVOICE_DATE = date(2026, 2, 23)
 # SKODA 는 VW 와 구분하기 위해 별도의 합성 invoice date 를 사용한다 (요청사항).
-INVOICE_DATE_SKODA = date(2026, 2, 24)
+INVOICE_DATE_SKODA = date(2026, 3, 25)
 # SEAT 도 VW/SKODA 와 구분되는 별도의 합성 invoice date 를 사용한다 (SKODA 와 동일 취지).
-INVOICE_DATE_SEAT = date(2026, 2, 25)
+INVOICE_DATE_SEAT = date(2026, 3, 23)
 # AUDI 도 별도의 합성 invoice date 를 사용한다 (VW/SKODA/SEAT 와 구분).
-INVOICE_DATE_AUDI = date(2026, 2, 26)
+INVOICE_DATE_AUDI = date(2026, 3, 25)
 
 
 def invoice_date_expr(project_col: str = "project") -> pl.Expr:
     """brand 별 합성 invoice date expr.
 
-    project 접미사 기준: ``_SKODA`` → 2026-02-24, ``_SEAT`` → 2026-02-25,
-    ``_AUDI`` → 2026-02-26, 그 외 (VW) → 2026-02-23. project 는 이미 brand 접미사
+    project 접미사 기준: ``_SKODA`` → 2026-03-25, ``_SEAT`` → 2026-03-23,
+    ``_AUDI`` → 2026-03-25, 그 외 (VW) → 2026-02-23. project 는 이미 brand 접미사
     (``_VW`` / ``_SKODA`` / ``_SEAT`` / ``_AUDI``) 가 적용된 상태이므로 이를 근거로
     판정한다. VW Warranty Claim / VW Repair Event(latest_invoice_date) 가 사용하며,
     그 값이 VW Invoice(invoice_pk = ``VW-{project}-{invoice_date}``) 까지 전파된다.

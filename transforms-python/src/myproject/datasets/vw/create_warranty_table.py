@@ -100,7 +100,7 @@ def compute(
         # 단일 상수 C.INVOICE_DATE 를 참조 (VW Repair Event latest_invoice_date 와 동일 값).
         # 이 값은 공통 Warranty Claim·Invoice(VW-{project}-{invoice_date}) 등
         # invoice_date 를 사용하는 모든 다운스트림으로 전파된다.
-        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-02-24).
+        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-03-25, SEAT=2026-03-23, AUDI=2026-03-25).
         C.invoice_date_expr("project").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         # ─── Cost (TF=100 raw) ───────────────────────────────────────────

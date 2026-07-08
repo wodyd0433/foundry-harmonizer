@@ -96,7 +96,7 @@ def compute(
         # VW 원천에 청구일이 없어 합성 고정값(C.INVOICE_DATE)을 사용한다.
         # 과거 이 값이 null 이라 ClaimGuard(Repair Event Validation Summary)까지
         # invoice_date 가 전파되지 않았다. Warranty Claim / Invoice 와 동일한 단일 상수.
-        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-02-24).
+        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-03-25, SEAT=2026-03-23, AUDI=2026-03-25).
         C.invoice_date_expr("_project").alias(RepairEvent.latest_invoice_date),
         # title = "{VIN} ({repair_date})" (모든 customer 컨벤션 동일)
         (
