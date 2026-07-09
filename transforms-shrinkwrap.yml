@@ -96,6 +96,12 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/00.\
+    \ Master/VW Negotiated TF Rate"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
     \ Field Action_Specific/Harmonized/VW Invoice"
   modes:
@@ -1039,6 +1045,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.9065ddc3-42ac-4738-9b92-fc5b14a65db1"
+- alias: "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
 - alias: "ri.foundry.main.dataset.916bb95a-0658-4ec6-91c2-299b081e3f8c"
   modes:
   - "BUILD"

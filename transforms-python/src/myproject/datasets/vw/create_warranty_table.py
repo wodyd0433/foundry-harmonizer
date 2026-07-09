@@ -13,7 +13,12 @@
 
 [Cost 컬럼 매핑]
   - schema.``*_cost`` (no suffix) = TF=100 raw   ← VW Harmonized ``*_cost_tf100``
-  - schema.``*_cost_tf``           = post-TF      ← VW Harmonized ``*_cost``
+  - schema.``*_cost_tf``           = **협의(negotiated) TF 적용액** = gross(TF=100) ×
+    negotiated_tf. 협의율은 ``VW Negotiated TF Rate`` 마스터에서 (brand·project·
+    category·보증연차버킷) 으로 조회 (1-2년차 0.6 / 3-4년차 0.215). 5년차(OOW)·보증연차
+    미상은 협의 미적용 → raw post-TF(``VW Harmonized *_cost``) 를 그대로 사용.
+    (기존에는 raw post-TF 였으나, LGES↔VW 협의 요율을 contestable 및 표시에 일괄
+    적용하기 위해 재정의됨. contestable 룰들은 이 ``*_cost_tf`` 를 그대로 사용.)
   - ``*_usd*`` = 위 값 × ``DEFAULT_EXCHANGE_RATE_TO_USD`` (현재 고정 1.08)
   - 비용은 claim 단위 SUM (대리점 라인 합산 / 본사 1행이라 그대로).
 
@@ -29,6 +34,20 @@ from ...schemas.warranty_claim import WarrantyClaim
 from . import _constants as C
 
 
+def _eff_tf_cost(kind: str) -> pl.Expr:
+    """``*_cost_tf`` 값: 버킷 매칭 시 gross(TF=100) × negotiated_tf, 아니면 raw post-TF.
+
+    - ``{kind}_cost_tf100`` = TF=100 gross (aggregated).
+    - ``{kind}_cost``       = raw post-TF 실제청구 (aggregated).
+    - ``_negotiated_tf``    = 협의 TF율 (버킷 1-2/3-4 매칭 시 non-null; 5년+·미상은 null).
+    """
+    return (
+        pl.when(pl.col("_negotiated_tf").is_not_null())
+        .then(pl.col(f"{kind}_cost_tf100") * pl.col("_negotiated_tf"))
+        .otherwise(pl.col(f"{kind}_cost"))
+    )
+
+
 @transform.using(
     # VW Warranty Claim
     output_dataset=Output(
@@ -40,11 +59,14 @@ from . import _constants as C
         "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
     module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    # VW Negotiated TF Rate (협의 TF율 마스터)
+    negotiated_tf_master=Input(C.NEGOTIATED_TF_MASTER_PATH),
 )
 def compute(
     output_dataset: LightweightOutput,
     vw_harmonized: LightweightInput,
     module_pn_master: LightweightInput,
+    negotiated_tf_master: LightweightInput,
 ) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
@@ -68,6 +90,9 @@ def compute(
         pl.first("repair_date").alias("repair_date"),
         pl.first("country_code").alias("country_code"),
         pl.first("project").alias("project"),
+        # 협의 TF율 조회 키 (brand) + 보증연차 산출용 warranty_start_date. claim 단위 대표값.
+        pl.first("brand").alias("brand"),
+        pl.first("warranty_start_date").alias("warranty_start_date"),
         pl.sum("labor_cost_tf100").alias("labor_cost_tf100"),
         pl.sum("part_cost_tf100").alias("part_cost_tf100"),
         pl.sum("extra_cost_tf100").alias("extra_cost_tf100"),
@@ -81,7 +106,31 @@ def compute(
         pl.first("duration_in_days").alias("warranty_duration_days"),
     )
 
-    result = aggregated.select(
+    # ── 협의 TF율 적용 ─────────────────────────────────────────────────────────
+    # 보증연차 버킷 산출 → VW Negotiated TF Rate 마스터 조회 → negotiated_tf.
+    # *_cost_tf / *_usd_tf 를 gross(TF=100) × negotiated_tf 로 재정의한다
+    # (버킷 1-2/3-4 만; 5년+·보증연차 미상은 negotiated_tf=null → raw post-TF 유지).
+    with_bucket = aggregated.with_columns(
+        C.warranty_year_bucket_expr().alias("_wty_bucket"),
+        pl.lit(C.CLAIM_CATEGORY).alias("_claim_category"),
+        pl.col("brand").fill_null("VW").alias("_brand_key"),
+    )
+    priced = C.resolve_negotiated_tf(
+        with_bucket,
+        negotiated_tf_master.polars(lazy=True),
+        brand_col="_brand_key",
+        project_col="project",
+        category_col="_claim_category",
+        bucket_col="_wty_bucket",
+        out_col="_negotiated_tf",
+    ).with_columns(
+        _eff_tf_cost("labor").alias("_labor_cost_tf"),
+        _eff_tf_cost("part").alias("_part_cost_tf"),
+        _eff_tf_cost("extra").alias("_extra_cost_tf"),
+        _eff_tf_cost("total").alias("_total_cost_tf"),
+    )
+
+    result = priced.select(
         pl.col("_claim_pk").alias(WarrantyClaim.claim_pk),
         pl.col("claim_key").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
@@ -100,7 +149,7 @@ def compute(
         # 단일 상수 C.INVOICE_DATE 를 참조 (VW Repair Event latest_invoice_date 와 동일 값).
         # 이 값은 공통 Warranty Claim·Invoice(VW-{project}-{invoice_date}) 등
         # invoice_date 를 사용하는 모든 다운스트림으로 전파된다.
-        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-03-25, SEAT=2026-03-23, AUDI=2026-03-25).
+        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-02-24).
         C.invoice_date_expr("project").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         # ─── Cost (TF=100 raw) ───────────────────────────────────────────
@@ -114,15 +163,15 @@ def compute(
         (pl.col("part_cost_tf100") * fx).alias(WarrantyClaim.part_cost_usd),
         (pl.col("extra_cost_tf100") * fx).alias(WarrantyClaim.extra_cost_usd),
         (pl.col("total_cost_tf100") * fx).alias(WarrantyClaim.total_cost_usd),
-        # ─── Cost (post-TF, 실제 청구액) ─────────────────────────────────
-        pl.col("labor_cost").alias(WarrantyClaim.labor_cost_tf),
-        pl.col("part_cost").alias(WarrantyClaim.part_cost_tf),
-        pl.col("extra_cost").alias(WarrantyClaim.extra_cost_tf),
-        pl.col("total_cost").alias(WarrantyClaim.total_cost_tf),
-        (pl.col("labor_cost") * fx).alias(WarrantyClaim.labor_cost_usd_tf),
-        (pl.col("part_cost") * fx).alias(WarrantyClaim.part_cost_usd_tf),
-        (pl.col("extra_cost") * fx).alias(WarrantyClaim.extra_cost_usd_tf),
-        (pl.col("total_cost") * fx).alias(WarrantyClaim.total_cost_usd_tf),
+        # ─── Cost (협의 TF 적용; 5년+·보증연차 미상은 raw post-TF) ───────────
+        pl.col("_labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
+        pl.col("_part_cost_tf").alias(WarrantyClaim.part_cost_tf),
+        pl.col("_extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
+        pl.col("_total_cost_tf").alias(WarrantyClaim.total_cost_tf),
+        (pl.col("_labor_cost_tf") * fx).alias(WarrantyClaim.labor_cost_usd_tf),
+        (pl.col("_part_cost_tf") * fx).alias(WarrantyClaim.part_cost_usd_tf),
+        (pl.col("_extra_cost_tf") * fx).alias(WarrantyClaim.extra_cost_usd_tf),
+        (pl.col("_total_cost_tf") * fx).alias(WarrantyClaim.total_cost_usd_tf),
         pl.lit(None, dtype=pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
         pl.lit(None, dtype=pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc),

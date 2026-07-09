@@ -6,6 +6,12 @@ VW Harmonized 의 ``labor_hour`` 또는 ``labor_cost`` 가 0 이 아닌 행, 또
 
 VW raw 에는 별도의 ``labor_code`` 가 없으므로 Volvo 컨벤션 (``"labor"`` literal) 을
 따른다 — schema 의 ``labor_code`` non-null 체크를 만족하기 위한 합성값.
+
+[TF 변환 — 협의(negotiated) TF]
+- ``labor_cost`` (no suffix) = TF=100 gross ← ``labor_cost_tf100``.
+- ``labor_cost_tf`` = gross × ``_effective_tf`` (= coalesce(협의 TF율, abs(tf)/100)).
+  1-2년차 0.6 / 3-4년차 0.215; 5년+·미상은 raw (기존 post-TF 와 동일).
+  ``technical_factor`` = ``_effective_tf``. cost_per_hour 는 gross 기준 유지.
 """
 
 import polars as pl
@@ -27,17 +33,20 @@ from . import _constants as C
         "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
     module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    # VW Negotiated TF Rate (협의 TF율 마스터)
+    negotiated_tf_master=Input(C.NEGOTIATED_TF_MASTER_PATH),
 )
 def compute(
     output_dataset: LightweightOutput,
     vw_harmonized: LightweightInput,
     module_pn_master: LightweightInput,
+    negotiated_tf_master: LightweightInput,
 ) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
     # PK 는 모든 item transform 에서 동일 source row 가 같은 값을 갖도록 filter
     # 이전에 부여 (create_warranty_table.py 의 동일 패턴 참조).
-    result = (
+    enriched = (
         C.apply_project_mapping(
             C.add_pk_columns(vw_harmonized.polars(lazy=True)),
             module_pn_master.polars(lazy=True),
@@ -54,6 +63,11 @@ def compute(
             .otherwise(None)
             .alias("_cost_per_hour"),
         )
+    )
+
+    # 협의 effective TF 부여 (cost_tf = cost_tf100 × _effective_tf, technical_factor = _effective_tf).
+    result = (
+        C.add_negotiated_effective_tf(enriched, negotiated_tf_master.polars(lazy=True))
         .select(
             # item PK 는 라인 고유 키(_line_pk)+suffix (claim_pk 는 claim 단위라 라인 중복)
             (pl.col("_line_pk") + pl.lit("-LABOR")).alias(
@@ -73,9 +87,14 @@ def compute(
             fx.alias(ClaimLaborItem.exchange_rate_to_usd),
             (pl.col("labor_cost_tf100") * fx).alias(ClaimLaborItem.labor_cost_usd),
             pl.lit(None, dtype=pl.Date).alias(ClaimLaborItem.paid_date),
-            pl.col("_tf_decimal").alias(ClaimLaborItem.technical_factor),
-            pl.col("labor_cost").alias(ClaimLaborItem.labor_cost_tf),
-            (pl.col("labor_cost") * fx).alias(ClaimLaborItem.labor_cost_usd_tf),
+            # 협의 TF (5년+·미상은 raw abs(tf)/100)
+            pl.col("_effective_tf").alias(ClaimLaborItem.technical_factor),
+            (pl.col("labor_cost_tf100") * pl.col("_effective_tf")).alias(
+                ClaimLaborItem.labor_cost_tf
+            ),
+            (pl.col("labor_cost_tf100") * pl.col("_effective_tf") * fx).alias(
+                ClaimLaborItem.labor_cost_usd_tf
+            ),
             pl.col("_project").alias(ClaimLaborItem.project),
             pl.lit(C.COMPONENT).alias(ClaimLaborItem.component),
         )

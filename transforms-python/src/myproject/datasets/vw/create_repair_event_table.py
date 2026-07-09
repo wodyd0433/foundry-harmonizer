@@ -3,6 +3,15 @@
 VW Harmonized 를 ``repair_event_pk`` 단위로 group_by 하여 1 event = 1 row 생성.
 Cost 컬럼은 SUM 으로 집계. ``abs(tf)`` 로직 덕분에 reversal 행 (±) 이 자연스럽게
 0 으로 cancel 되어 SUM 결과에 반영된다.
+
+[Cost 컬럼 매핑]
+- ``*_cost`` (no suffix) = TF=100 raw (gross)  ← SUM(VW Harmonized ``*_cost_tf100``)
+- ``*_cost_tf``          = **협의(negotiated) TF 적용액** = gross × negotiated_tf.
+  create_warranty_table 과 동일하게 VW Negotiated TF Rate 마스터에서 (brand·project·
+  category·보증연차버킷) 으로 협의율 조회 (1-2년차 0.6 / 3-4년차 0.215). 5년차(OOW)·
+  보증연차 미상은 협의 미적용 → raw post-TF(SUM(VW Harmonized ``*_cost``)) 유지.
+  이 값이 Repair Event 객체 표시 및 Repair Event Validation Summary 의 total_cost_tf /
+  contestable_cost_ratio 분모로 전파되므로, contestable(협의 기준) 과 동일 기준을 맞춘다.
 """
 
 import polars as pl
@@ -11,6 +20,20 @@ from transforms.api import Input, LightweightInput, LightweightOutput, Output, t
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 from . import _constants as C
+
+
+def _eff_tf_cost(kind: str) -> pl.Expr:
+    """``*_cost_tf`` (event 단위): 버킷 매칭 시 gross(TF=100) × negotiated_tf, 아니면 raw post-TF.
+
+    - ``_{kind}_cost``    = SUM(TF=100 gross).
+    - ``_{kind}_cost_tf`` = SUM(raw post-TF 실제청구).
+    - ``_negotiated_tf``  = 협의 TF율 (버킷 1-2/3-4 매칭 시 non-null; 5년+·미상은 null).
+    """
+    return (
+        pl.when(pl.col("_negotiated_tf").is_not_null())
+        .then(pl.col(f"_{kind}_cost") * pl.col("_negotiated_tf"))
+        .otherwise(pl.col(f"_{kind}_cost_tf"))
+    )
 
 
 @transform.using(
@@ -24,11 +47,14 @@ from . import _constants as C
         "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
     module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    # VW Negotiated TF Rate (협의 TF율 마스터)
+    negotiated_tf_master=Input(C.NEGOTIATED_TF_MASTER_PATH),
 )
 def compute(
     output_dataset: LightweightOutput,
     vw_harmonized: LightweightInput,
     module_pn_master: LightweightInput,
+    negotiated_tf_master: LightweightInput,
 ) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
@@ -45,6 +71,11 @@ def compute(
             pl.first("repair_date"),
             pl.first("mileage"),
             pl.first("project").alias("_project"),
+            # 협의 TF율 조회 키(brand) + 보증연차 산출용(warranty_start_date / duration).
+            # 동일 event(VIN+repair_date) 내에서 동일하므로 first().
+            pl.first("brand").alias("_brand"),
+            pl.first("warranty_start_date").alias("_warranty_start_date"),
+            pl.first("duration_in_days").alias("_warranty_duration_days"),
             # 청구 라인 수
             pl.len().cast(pl.Int64).alias("claim_count"),
             # Cost SUM (reversal +/- 짝은 abs(tf) 로직 덕분에 cancel 됨)
@@ -59,7 +90,32 @@ def compute(
         )
     )
 
-    result = aggregated.select(
+    # ── 협의 TF율 적용 (create_warranty_table 과 동일 기준) ────────────────────
+    # 보증연차 버킷 산출 → 마스터 조회 → negotiated_tf. *_cost_tf 를 gross × negotiated_tf
+    # 로 재정의 (버킷 1-2/3-4 만; 5년+·미상은 raw post-TF 유지).
+    with_bucket = aggregated.with_columns(
+        C.warranty_year_bucket_expr(
+            "_warranty_duration_days", "_warranty_start_date", "repair_date"
+        ).alias("_wty_bucket"),
+        pl.lit(C.CLAIM_CATEGORY).alias("_claim_category"),
+        pl.col("_brand").fill_null("VW").alias("_brand_key"),
+    )
+    priced = C.resolve_negotiated_tf(
+        with_bucket,
+        negotiated_tf_master.polars(lazy=True),
+        brand_col="_brand_key",
+        project_col="_project",
+        category_col="_claim_category",
+        bucket_col="_wty_bucket",
+        out_col="_negotiated_tf",
+    ).with_columns(
+        _eff_tf_cost("labor").alias("_labor_cost_tf_eff"),
+        _eff_tf_cost("part").alias("_part_cost_tf_eff"),
+        _eff_tf_cost("extra").alias("_extra_cost_tf_eff"),
+        _eff_tf_cost("total").alias("_total_cost_tf_eff"),
+    )
+
+    result = priced.select(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.lit(Customer.VW).alias(RepairEvent.customer_id),
@@ -84,15 +140,15 @@ def compute(
         (pl.col("_part_cost") * fx).alias(RepairEvent.part_cost_usd),
         (pl.col("_extra_cost") * fx).alias(RepairEvent.extra_cost_usd),
         (pl.col("_total_cost") * fx).alias(RepairEvent.total_cost_usd),
-        # ─── Cost (post-TF, sum across claim lines) ─────────────────────────
-        pl.col("_labor_cost_tf").alias(RepairEvent.labor_cost_tf),
-        pl.col("_part_cost_tf").alias(RepairEvent.part_cost_tf),
-        pl.col("_extra_cost_tf").alias(RepairEvent.extra_cost_tf),
-        pl.col("_total_cost_tf").alias(RepairEvent.total_cost_tf),
-        (pl.col("_labor_cost_tf") * fx).alias(RepairEvent.labor_cost_usd_tf),
-        (pl.col("_part_cost_tf") * fx).alias(RepairEvent.part_cost_usd_tf),
-        (pl.col("_extra_cost_tf") * fx).alias(RepairEvent.extra_cost_usd_tf),
-        (pl.col("_total_cost_tf") * fx).alias(RepairEvent.total_cost_usd_tf),
+        # ─── Cost (협의 TF 적용; 5년+·보증연차 미상은 raw post-TF) ───────────
+        pl.col("_labor_cost_tf_eff").alias(RepairEvent.labor_cost_tf),
+        pl.col("_part_cost_tf_eff").alias(RepairEvent.part_cost_tf),
+        pl.col("_extra_cost_tf_eff").alias(RepairEvent.extra_cost_tf),
+        pl.col("_total_cost_tf_eff").alias(RepairEvent.total_cost_tf),
+        (pl.col("_labor_cost_tf_eff") * fx).alias(RepairEvent.labor_cost_usd_tf),
+        (pl.col("_part_cost_tf_eff") * fx).alias(RepairEvent.part_cost_usd_tf),
+        (pl.col("_extra_cost_tf_eff") * fx).alias(RepairEvent.extra_cost_usd_tf),
+        (pl.col("_total_cost_tf_eff") * fx).alias(RepairEvent.total_cost_usd_tf),
         # VW 원천에 청구일이 없어 합성 고정값(C.INVOICE_DATE)을 사용한다.
         # 과거 이 값이 null 이라 ClaimGuard(Repair Event Validation Summary)까지
         # invoice_date 가 전파되지 않았다. Warranty Claim / Invoice 와 동일한 단일 상수.

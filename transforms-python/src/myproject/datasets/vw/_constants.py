@@ -384,3 +384,138 @@ def line_seq_pk_expr() -> pl.Expr:
             pl.col("_row_seq").cast(pl.Utf8),
         ]
     )
+
+
+# ── 협의 TF율 (Negotiated TF) ─────────────────────────────────────────────────
+# create_warranty_table 이 VW Warranty Claim 생성 시점에 *_cost_tf / *_usd_tf 를
+# gross(TF=100) × negotiated_tf 로 재정의하는 데 사용. VW Negotiated TF Rate 마스터
+# 데이터셋(create_negotiated_tf_rate.py 출력) 은 create_warranty_table 의 Input 으로
+# 직접 지정한다.
+
+# VW Negotiated TF Rate 마스터 데이터셋 RID (create_negotiated_tf_rate.py 출력).
+# 경로 대신 RID 사용 (MODULE_PN_MASTER 컨벤션과 동일 — rename/이동 시에도 안정).
+NEGOTIATED_TF_MASTER_PATH = "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
+
+
+def warranty_year_bucket_expr(
+    duration_col: str = "warranty_duration_days",
+    start_col: str = "warranty_start_date",
+    repair_col: str = "repair_date",
+) -> pl.Expr:
+    """보증 경과연차 → 협의 TF 버킷 ("1-2" / "3-4"), 그 외(5년+·미상)는 null.
+
+    gap(일) = coalesce(원천 LAUFZEIT(warranty_duration_days),
+                        repair_date - warranty_start_date).
+    year = ceil(gap / 365). year∈{1,2}→"1-2", {3,4}→"3-4", 그 외/미상→null
+    (detect_vw_warranty_out 의 OOW 판정 year>=5 과 동일 기준). null 버킷은
+    협의 TF 미적용(raw 유지) 을 의미한다.
+    """
+    gap = pl.coalesce(
+        pl.col(duration_col).cast(pl.Float64),
+        (pl.col(repair_col) - pl.col(start_col)).dt.total_days().cast(pl.Float64),
+    )
+    year = (gap / 365.0).ceil().cast(pl.Int32)
+    return (
+        pl.when(year.is_in([1, 2]))
+        .then(pl.lit("1-2"))
+        .when(year.is_in([3, 4]))
+        .then(pl.lit("3-4"))
+        .otherwise(pl.lit(None, dtype=pl.Utf8))
+    )
+
+
+def resolve_negotiated_tf(
+    claims: pl.LazyFrame,
+    master: pl.LazyFrame,
+    *,
+    brand_col: str,
+    project_col: str,
+    category_col: str,
+    bucket_col: str,
+    out_col: str = "negotiated_tf",
+) -> pl.LazyFrame:
+    """(brand, project, category, warranty_year_bucket) → negotiated_tf 부여.
+
+    - bucket 은 정확 매칭. brand/project/category 는 정확값 또는 "*"(기본값) 매칭 허용.
+    - 여러 후보 중 더 구체적인 행(우선순위 높음)을 선택.
+    - bucket_col 이 null (5년+·연차 미상) 이면 매칭 없음 → out_col = null (협의 미적용).
+
+    claims 의 원본 컬럼은 모두 보존하고 out_col 만 추가한다.
+    """
+    m = master.select(
+        pl.col("brand").alias("_m_brand"),
+        pl.col("project").alias("_m_project"),
+        pl.col("category").alias("_m_category"),
+        pl.col("warranty_year_bucket").alias("_m_bucket"),
+        pl.col("negotiated_tf").alias("_m_tf"),
+    ).with_columns(
+        (
+            (pl.col("_m_brand") != "*").cast(pl.Int32) * 4
+            + (pl.col("_m_project") != "*").cast(pl.Int32) * 2
+            + (pl.col("_m_category") != "*").cast(pl.Int32) * 1
+        ).alias("_m_prio")
+    )
+    claims_ix = claims.with_row_index("_cix")
+    matched = (
+        claims_ix.join(m, left_on=bucket_col, right_on="_m_bucket", how="inner")
+        .filter(
+            ((pl.col("_m_brand") == pl.col(brand_col)) | (pl.col("_m_brand") == "*"))
+            & (
+                (pl.col("_m_project") == pl.col(project_col))
+                | (pl.col("_m_project") == "*")
+            )
+            & (
+                (pl.col("_m_category") == pl.col(category_col))
+                | (pl.col("_m_category") == "*")
+            )
+        )
+        .group_by("_cix")
+        .agg(pl.col("_m_tf").sort_by("_m_prio", descending=True).first().alias(out_col))
+    )
+    return claims_ix.join(matched, on="_cix", how="left").drop("_cix")
+
+
+def add_negotiated_effective_tf(
+    line_frame: pl.LazyFrame,
+    master: pl.LazyFrame,
+    *,
+    brand_col: str = "brand",
+    project_col: str = "project",
+    tf_decimal_col: str = "_tf_decimal",
+    out_col: str = "_effective_tf",
+) -> pl.LazyFrame:
+    """라인(harmonized) 단위 프레임에 협의 effective TF (``_effective_tf``) 부여.
+
+    ``_effective_tf = coalesce(negotiated_tf(brand, project, category, bucket),
+                               tf_decimal)``
+      - 협의 버킷(1-2/3-4) 매칭 시 → negotiated_tf (0.6 / 0.215)
+      - 5년+·보증연차 미상 → raw ``tf_decimal`` (= abs(tf)/100)
+
+    라인 item transform 들은 ``cost_tf = cost_tf100 × _effective_tf`` /
+    ``technical_factor = _effective_tf`` 로 사용한다. raw 케이스에서도
+    ``cost_tf100 × (abs(tf)/100) == 원래 post-TF cost`` 이므로 5년+·미상은 기존 값과
+    정확히 동일하게 재현되고, 1-4년차만 협의율로 대체된다 (claim/event 와 동일 기준).
+
+    선결: ``line_frame`` 에 ``brand`` / ``project`` / ``duration_in_days`` /
+    ``warranty_start_date`` / ``repair_date`` / ``tf_decimal_col`` 컬럼이 존재해야 함
+    (VW Harmonized 원본 컬럼 그대로).
+    """
+    enriched = line_frame.with_columns(
+        warranty_year_bucket_expr(
+            "duration_in_days", "warranty_start_date", "repair_date"
+        ).alias("_wty_bucket"),
+        pl.lit(CLAIM_CATEGORY).alias("_claim_category"),
+        pl.col(brand_col).fill_null("VW").alias("_brand_key"),
+    )
+    resolved = resolve_negotiated_tf(
+        enriched,
+        master,
+        brand_col="_brand_key",
+        project_col=project_col,
+        category_col="_claim_category",
+        bucket_col="_wty_bucket",
+        out_col="_negotiated_tf",
+    )
+    return resolved.with_columns(
+        pl.coalesce(pl.col("_negotiated_tf"), pl.col(tf_decimal_col)).alias(out_col)
+    )
