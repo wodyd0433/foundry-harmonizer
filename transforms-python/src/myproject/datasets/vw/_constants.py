@@ -98,8 +98,10 @@ def invoice_date_expr(project_col: str = "project") -> pl.Expr:
         .otherwise(pl.lit(INVOICE_DATE))
     )
 
-# Claim 분류 (Ford "General"/"Action" 컨벤션 — "Field" 접두어 없음)
-CLAIM_CATEGORY = "Action"
+# Claim 분류. 현행 VW 파이프라인(구 "Field Action_Specific")은 Specific 으로 재분류.
+# (폴더 02. Field Specific 및 협의 TF 마스터 category='Specific' 행과 정합. Action 은
+#  별도 데이터 유입 시 03. Field Action 으로 분리 예정. General 은 별도 FG repo.)
+CLAIM_CATEGORY = "Specific"
 
 # Component (Volvo "Module" 컨벤션과 일치)
 COMPONENT = "Module"
