@@ -133,6 +133,16 @@ def compute(
             # (13) project
             # ──────────────────────────────────────────────────────────
             pl.col("project").alias(ClaimExtraItem.project),
+            # ──────────────────────────────────────────────────────────
+            # (16) source_invoice_id: invoice batch identifier from path
+            #      regex extract same as Warranty Claim invoice_id logic
+            #      e.g. "LG ES _Batteries HV_May 2026_SV.xlsx" → "May 2026"
+            # ──────────────────────────────────────────────────────────
+            pl.col("path").cast(pl.Utf8).str.extract(r"_([A-Za-z]+ \d{4})_[^_]*\.xlsx", 1).alias(ClaimExtraItem.source_invoice_id),
+            # ──────────────────────────────────────────────────────────
+            # (17) source_file_name: original Excel filename
+            # ──────────────────────────────────────────────────────────
+            pl.col("path").alias(ClaimExtraItem.source_file_name),
         )
         .with_columns(
             # ──────────────────────────────────────────────────────────

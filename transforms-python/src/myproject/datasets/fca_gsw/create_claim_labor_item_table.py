@@ -164,6 +164,16 @@ def compute(
         # (15) project: pre-set in Stage 5
         # ──────────────────────────────────────────────────────────────
         pl.col("project").alias(ClaimLaborItem.project),
+        # ──────────────────────────────────────────────────────────────
+        # (18) source_invoice_id: invoice batch identifier from path
+        #      regex extract same as Warranty Claim invoice_id logic
+        #      e.g. "LG ES _Batteries HV_May 2026_SV.xlsx" → "May 2026"
+        # ──────────────────────────────────────────────────────────────
+        pl.col("path").cast(pl.Utf8).str.extract(r"_([A-Za-z]+ \d{4})_[^_]*\.xlsx", 1).alias(ClaimLaborItem.source_invoice_id),
+        # ──────────────────────────────────────────────────────────────
+        # (19) source_file_name: original Excel filename
+        # ──────────────────────────────────────────────────────────────
+        pl.col("path").alias(ClaimLaborItem.source_file_name),
     ).with_columns(
         # ──────────────────────────────────────────────────────────────
         # (16) labor_cost_tf: labor_cost × technical_factor
