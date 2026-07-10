@@ -1,0 +1,274 @@
+"""
+Audi Field General Warranty Claim — Harmonizer
+================================================
+Creates WarrantyClaim schema from Excel HR + Labor/Part/Extra Item tables.
+
+Inputs:
+  1. Excel Harmonize Ready     — base claim info (6,580 rows)
+  2. AUDI FG Claim Labor Item  — labor cost aggregation
+  3. AUDI FG Claim Part Item   — part cost aggregation
+  4. AUDI FG Claim Extra Item  — extra-only claims (85 rows, separate concat)
+
+Output: AUDI FG Warranty Claim (40 cols, ~6,665 rows)
+
+Architecture:
+  - Base claims (6,580): from Excel HR + Labor/Part cost JOIN
+  - Extra claims (85): from Extra Item (invoice-level, NoVIN, HKMC pattern)
+  - CONCAT → final output
+
+repair_event_pk:
+  - Audi-specific: date-only, 14-day tolerance (no km — stale data issue)
+  - Applied only to base claims (Extra claims have no VIN → repair_event_pk = NULL)
+"""
+
+from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
+import polars as pl
+from ...schemas.warranty_claim import WarrantyClaim
+from ...schemas.customer import Customer
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# Constants
+# ═══════════════════════════════════════════════════════════════════════
+REPAIR_EVENT_DATE_TOLERANCE_DAYS = 14  # Audi-specific (GSW/RSA: 7)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# Helper: Date-only repair event grouping
+# ═══════════════════════════════════════════════════════════════════════
+def _assign_repair_event_pk(df: pl.DataFrame, customer_id: str, date_tolerance_days: int) -> pl.DataFrame:
+    """
+    Assign repair_event_pk using date-only greedy grouping.
+
+    Audi-specific: km stale data issue (6.6% of VIN pairs have identical km
+    across 4-5 year gaps) → mileage excluded from grouping criteria.
+
+    Logic:
+      - Sort by (vin, repair_date)
+      - New group starts when date_diff > tolerance (14 days)
+      - PK = "AUDI-{vin}-{min_repair_date_in_group}-{group_idx}"
+
+    Evidence (Work Plan):
+      - ≤14 days: all same repair event (12 pairs analyzed)
+      - 17-21 days: separate visits (km increase = vehicle driven between)
+    """
+    # Only process rows with valid VIN and repair_date
+    has_vin = df.filter(
+        pl.col(WarrantyClaim.vin).is_not_null()
+        & pl.col(WarrantyClaim.repair_date).is_not_null()
+    )
+    no_vin = df.filter(
+        pl.col(WarrantyClaim.vin).is_null()
+        | pl.col(WarrantyClaim.repair_date).is_null()
+    ).with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_event_pk))
+
+    if has_vin.height == 0:
+        return no_vin
+
+    # Sort by VIN + repair_date
+    sorted_df = has_vin.sort([WarrantyClaim.vin, WarrantyClaim.repair_date])
+
+    # Compute date diff within each VIN
+    sorted_df = sorted_df.with_columns(
+        pl.col(WarrantyClaim.repair_date)
+        .diff()
+        .over(WarrantyClaim.vin)
+        .dt.total_days()
+        .alias("_date_diff"),
+    )
+
+    # New group: first row OR date_diff > tolerance
+    sorted_df = sorted_df.with_columns(
+        (
+            pl.col("_date_diff").is_null()
+            | (pl.col("_date_diff") > date_tolerance_days)
+        ).alias("_new_group")
+    )
+
+    # Cumulative group ID per VIN
+    sorted_df = sorted_df.with_columns(
+        pl.col("_new_group").cast(pl.Int64).cum_sum().over(WarrantyClaim.vin).alias("_group_id")
+    )
+
+    # Min repair_date per group (for PK)
+    sorted_df = sorted_df.with_columns(
+        pl.col(WarrantyClaim.repair_date)
+        .min()
+        .over([WarrantyClaim.vin, "_group_id"])
+        .alias("_group_min_date")
+    )
+
+    # Build PK: customer-vin-min_date-group_idx (0-based)
+    sorted_df = sorted_df.with_columns(
+        (
+            pl.lit(customer_id) + pl.lit("-")
+            + pl.col(WarrantyClaim.vin) + pl.lit("-")
+            + pl.col("_group_min_date").cast(pl.Utf8) + pl.lit("-")
+            + (pl.col("_group_id") - 1).cast(pl.Utf8)
+        ).alias(WarrantyClaim.repair_event_pk)
+    )
+
+    sorted_df = sorted_df.drop(["_date_diff", "_new_group", "_group_id", "_group_min_date"])
+
+    return pl.concat([sorted_df, no_vin], how="diagonal")
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# Transform
+# ═══════════════════════════════════════════════════════════════════════
+@transform.using(
+    output_dataset=Output(
+        "ri.foundry.main.dataset.c84c6c14-a283-4d6d-84cf-c03610793018",
+        checks=WarrantyClaim.checks("Audi FG"),
+    ),
+    excel_hr=Input("ri.foundry.main.dataset.a3fcd965-4537-48f6-9935-df84f7189ec2"),
+    labor_item=Input("ri.foundry.main.dataset.004ac027-99ec-49dc-bccd-e5f3f3485c55"),
+    part_item=Input("ri.foundry.main.dataset.7c0a9d1d-91a7-4e3d-8714-65afcccb8f7c"),
+    extra_item=Input("ri.foundry.main.dataset.bfbc6d6e-401c-42ef-94d1-4f4453e6b150"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    excel_hr: LightweightInput,
+    labor_item: LightweightInput,
+    part_item: LightweightInput,
+    extra_item: LightweightInput,
+):
+    df = excel_hr.polars()
+    labor_df = labor_item.polars()
+    part_df = part_item.polars()
+    extra_df = extra_item.polars()
+
+    # ══════════════════════════════════════════════════════════════════
+    # PART A: Base Claims (6,580 rows from Excel HR)
+    # ══════════════════════════════════════════════════════════════════
+
+    # ─── A1: Aggregate labor costs by claim_pk ────────────────────────
+    labor_costs = labor_df.group_by("claim_pk").agg(
+        pl.col("labor_cost").sum().alias(WarrantyClaim.labor_cost),
+        pl.col("labor_cost_usd").sum().alias(WarrantyClaim.labor_cost_usd),
+        pl.col("labor_cost_tf").sum().alias(WarrantyClaim.labor_cost_tf),
+        pl.col("labor_cost_usd_tf").sum().alias(WarrantyClaim.labor_cost_usd_tf),
+    )
+
+    # ─── A2: Aggregate part costs by claim_pk ─────────────────────────
+    part_costs = part_df.group_by("claim_pk").agg(
+        pl.col("part_cost").sum().alias(WarrantyClaim.part_cost),
+        pl.col("part_cost_usd").sum().alias(WarrantyClaim.part_cost_usd),
+        pl.col("part_cost_tf").sum().alias(WarrantyClaim.part_cost_tf),
+        pl.col("part_cost_usd_tf").sum().alias(WarrantyClaim.part_cost_usd_tf),
+    )
+
+    # ─── A3: Build base claims ────────────────────────────────────────
+    base = df.select(
+        pl.col("harmonizer_claim_pk").alias(WarrantyClaim.claim_pk),
+        pl.col("harmonizer_source_invoice_id").alias(WarrantyClaim.claim_id),
+        pl.col("harmonizer_vin").alias(WarrantyClaim.vin),
+        pl.lit(Customer.AUDI).alias(WarrantyClaim.customer_id),
+        pl.col("harmonizer_claim_category").alias(WarrantyClaim.claim_category),
+        pl.col("harmonizer_mileage").alias(WarrantyClaim.mileage),
+        pl.col("harmonizer_mileage_type").alias(WarrantyClaim.mileage_type),
+        pl.col("harmonizer_repair_date").alias(WarrantyClaim.repair_date),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
+        pl.col("harmonizer_country").alias(WarrantyClaim.country),
+        pl.col("harmonizer_market").alias(WarrantyClaim.market),
+        pl.col("harmonizer_source_invoice_id").alias(WarrantyClaim.invoice_id),
+        pl.col("harmonizer_paid_date").alias(WarrantyClaim.invoice_date),
+        pl.col("harmonizer_project").alias(WarrantyClaim.project),
+        pl.col("harmonizer_currency_code").alias(WarrantyClaim.currency_code),
+        pl.col("harmonizer_exchange_rate_to_usd").alias(WarrantyClaim.exchange_rate_to_usd),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        pl.col("harmonizer_source_file_name").alias(WarrantyClaim.invoice_filename),
+    )
+
+    # ─── A4: JOIN labor + part costs ──────────────────────────────────
+    base = (
+        base
+        .join(labor_costs, on=WarrantyClaim.claim_pk, how="left")
+        .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
+    )
+
+    # ─── A5: Fill null costs with 0, add extra_cost = 0, compute totals
+    base = base.with_columns(
+        pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
+        pl.col(WarrantyClaim.labor_cost_usd).fill_null(0.0),
+        pl.col(WarrantyClaim.labor_cost_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.labor_cost_usd_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost_usd).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost_tf).fill_null(0.0),
+        pl.col(WarrantyClaim.part_cost_usd_tf).fill_null(0.0),
+        pl.lit(0.0).alias(WarrantyClaim.extra_cost),
+        pl.lit(0.0).alias(WarrantyClaim.extra_cost_usd),
+        pl.lit(0.0).alias(WarrantyClaim.extra_cost_tf),
+        pl.lit(0.0).alias(WarrantyClaim.extra_cost_usd_tf),
+    )
+
+    base = base.with_columns(
+        (pl.col(WarrantyClaim.labor_cost) + pl.col(WarrantyClaim.part_cost) + pl.col(WarrantyClaim.extra_cost)).alias(WarrantyClaim.total_cost),
+        (pl.col(WarrantyClaim.labor_cost_usd) + pl.col(WarrantyClaim.part_cost_usd) + pl.col(WarrantyClaim.extra_cost_usd)).alias(WarrantyClaim.total_cost_usd),
+        (pl.col(WarrantyClaim.labor_cost_tf) + pl.col(WarrantyClaim.part_cost_tf) + pl.col(WarrantyClaim.extra_cost_tf)).alias(WarrantyClaim.total_cost_tf),
+        (pl.col(WarrantyClaim.labor_cost_usd_tf) + pl.col(WarrantyClaim.part_cost_usd_tf) + pl.col(WarrantyClaim.extra_cost_usd_tf)).alias(WarrantyClaim.total_cost_usd_tf),
+    )
+
+    # ─── A6: Assign repair_event_pk (14-day date-only) ────────────────
+    base = _assign_repair_event_pk(base, Customer.AUDI, REPAIR_EVENT_DATE_TOLERANCE_DAYS)
+
+    # ══════════════════════════════════════════════════════════════════
+    # PART B: Extra Claims (85 rows from Extra Item, HKMC pattern)
+    # ══════════════════════════════════════════════════════════════════
+    extra_claims = extra_df.select(
+        pl.col("claim_pk").alias(WarrantyClaim.claim_pk),
+        pl.col("source_invoice_id").alias(WarrantyClaim.claim_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.vin),
+        pl.col("customer_id").alias(WarrantyClaim.customer_id),
+        pl.lit("General").alias(WarrantyClaim.claim_category),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_event_pk),
+        pl.lit(None).cast(pl.Int64).alias(WarrantyClaim.mileage),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.mileage_type),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.repair_date),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
+        pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.country),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.market),
+        pl.col("source_invoice_id").alias(WarrantyClaim.invoice_id),
+        pl.col("paid_date").alias(WarrantyClaim.invoice_date),
+        pl.col("project").alias(WarrantyClaim.project),
+        # Costs: only extra
+        pl.lit(0.0).alias(WarrantyClaim.labor_cost),
+        pl.lit(0.0).alias(WarrantyClaim.part_cost),
+        pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
+        pl.col("extra_cost").alias(WarrantyClaim.total_cost),
+        pl.col("currency_code").alias(WarrantyClaim.currency_code),
+        pl.col("exchange_rate_to_usd").alias(WarrantyClaim.exchange_rate_to_usd),
+        pl.lit(0.0).alias(WarrantyClaim.labor_cost_usd),
+        pl.lit(0.0).alias(WarrantyClaim.part_cost_usd),
+        pl.col("extra_cost_usd").alias(WarrantyClaim.extra_cost_usd),
+        pl.col("extra_cost_usd").alias(WarrantyClaim.total_cost_usd),
+        pl.lit(0.0).alias(WarrantyClaim.labor_cost_tf),
+        pl.lit(0.0).alias(WarrantyClaim.part_cost_tf),
+        pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
+        pl.col("extra_cost_tf").alias(WarrantyClaim.total_cost_tf),
+        pl.lit(0.0).alias(WarrantyClaim.labor_cost_usd_tf),
+        pl.lit(0.0).alias(WarrantyClaim.part_cost_usd_tf),
+        pl.col("extra_cost_usd_tf").alias(WarrantyClaim.extra_cost_usd_tf),
+        pl.col("extra_cost_usd_tf").alias(WarrantyClaim.total_cost_usd_tf),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        pl.col("source_file_name").alias(WarrantyClaim.invoice_filename),
+    )
+
+    # ══════════════════════════════════════════════════════════════════
+    # PART C: CONCAT + Final output
+    # ══════════════════════════════════════════════════════════════════
+    result = pl.concat([base, extra_claims], how="diagonal")
+    result = result.select(WarrantyClaim.SCHEMA.names())
+
+    output_dataset.write_table(result)
