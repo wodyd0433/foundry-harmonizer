@@ -24,6 +24,7 @@ from ...schemas.customer import Customer
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
         "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Invoice Claim Link"
     ),
+    vw_fg_link=Input("ri.foundry.main.dataset.307e8533-ffd0-4406-b380-e78b948d188b", checks=InvoiceClaimLink.checks(prefix=Customer.VW + " FG")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -39,6 +40,7 @@ def compute(
     volvo_link: LightweightInput,
     rsa_link: LightweightInput,
     vw_link: LightweightInput,
+    vw_fg_link: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -54,6 +56,7 @@ def compute(
             volvo_link.polars(),
             rsa_link.polars(),
             vw_link.polars(),
+            vw_fg_link.polars(),
         ],
         how="diagonal",
     )

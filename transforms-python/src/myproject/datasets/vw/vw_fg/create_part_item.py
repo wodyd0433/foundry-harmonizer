@@ -1,0 +1,58 @@
+"""VW FG Claim Part Item — VW Claims Initial → 표준 ClaimPartItem 스키마.
+
+VW FG 는 claim 당 1개의 part item (module 단위 청구). 1:1 매핑.
+엔진: Lightweight (Polars). Rule D-1.
+"""
+import polars as pl
+from transforms.api import transform, Input, Output
+
+from myproject.datasets.vw.vw_fg import _constants as C
+from myproject.schemas.claim_part_item import ClaimPartItem
+from myproject.schemas.customer import Customer
+
+
+@transform.using(
+    source=Input(C.VW_CLAIMS_INITIAL_RID),
+    output=Output(C.OUTPUT_CLAIM_PART_ITEM, checks=ClaimPartItem.checks("VW FG")),
+)
+def compute(source, output):
+    df = source.polars(lazy=True)
+
+    # 중복 제거 + null VIN/repair_date 필터
+    df = df.unique().filter(
+        pl.col("vin").is_not_null()
+        & (pl.col("vin") != "")
+        & pl.col("repair_date").is_not_null()
+    )
+
+    # material_cost 가 null 이 아닌 행만 (part cost 가 있는 행)
+    df = df.filter(pl.col("material_cost_before_tf").is_not_null())
+
+    result = df.select(
+        C.line_item_pk_expr("PART").alias(ClaimPartItem.claim_part_item_pk),
+        C.claim_pk_expr().alias(ClaimPartItem.claim_pk),
+        pl.col("vin").alias(ClaimPartItem.vin),
+        pl.lit(Customer.VW).alias(ClaimPartItem.customer_id),
+        # Part 식별
+        pl.col("mounted_part").alias(ClaimPartItem.part_number),
+        pl.col("part_description").alias(ClaimPartItem.part_description),
+        pl.lit(1, dtype=pl.Int64).alias(ClaimPartItem.quantity),
+        # 비용
+        pl.col("material_cost_before_tf").alias(ClaimPartItem.part_cost),
+        pl.col("currency").alias(ClaimPartItem.currency_code),
+        pl.col("exchange_rate").alias(ClaimPartItem.exchange_rate_to_usd),
+        pl.col("material_cost_before_tf_usd").alias(ClaimPartItem.part_cost_usd),
+        # TF 적용
+        pl.col("technical_factor").alias(ClaimPartItem.technical_factor),
+        pl.col("material_cost_tf").alias(ClaimPartItem.part_cost_tf),
+        pl.col("material_cost_tf_usd").alias(ClaimPartItem.part_cost_usd_tf),
+        # 날짜/프로젝트
+        pl.col("invoice_date").alias(ClaimPartItem.paid_date),
+        pl.col("project").alias(ClaimPartItem.project),
+        pl.lit(C.COMPONENT).alias(ClaimPartItem.component),
+        # 추가
+        pl.col("invoice_id").alias(ClaimPartItem.source_invoice_id),
+        pl.col("source_file_name").alias(ClaimPartItem.source_file_name),
+    )
+
+    output.write_table(result)

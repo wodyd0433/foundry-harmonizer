@@ -21,6 +21,7 @@ from ...schemas.customer import Customer
     volvo_dataset=Input("ri.foundry.main.dataset.91bf5954-66eb-4acf-b4fd-a1a310bb543c", checks=ClaimLaborItem.checks(prefix=Customer.VOLVO)),
     rsa_dataset=Input("ri.foundry.main.dataset.1675c5b0-b6d5-43b6-a740-52eba6651d84", checks=ClaimLaborItem.checks(prefix=Customer.RSA)),
     vw_dataset=Input("ri.foundry.main.dataset.168f3509-1c33-4648-86b6-c1abe9d3b116", checks=ClaimLaborItem.checks(prefix=Customer.VW)),
+    vw_fg_dataset=Input("ri.foundry.main.dataset.1f4c64aa-d876-4973-a810-d98a96518345", checks=ClaimLaborItem.checks(prefix=Customer.VW + " FG")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -36,6 +37,7 @@ def compute(
     volvo_dataset: LightweightInput,
     rsa_dataset: LightweightInput,
     vw_dataset: LightweightInput,
+    vw_fg_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -51,6 +53,7 @@ def compute(
             volvo_dataset.polars(),
             rsa_dataset.polars(),
             vw_dataset.polars(),
+            vw_fg_dataset.polars(),
         ],
         how="diagonal",
     )
