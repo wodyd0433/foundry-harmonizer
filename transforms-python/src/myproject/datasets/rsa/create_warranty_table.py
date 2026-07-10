@@ -170,11 +170,11 @@ def compute(
                         + pl.duration(days=pl.col("Expense_month").cast(pl.Int64, strict=False)),
                     ),
                 ).alias("repair_date_parsed"),
-                # Parse received_date from Delivery_date
-                pl.when(pl.col("Delivery_date").is_not_null())
-                .then(pl.col("Delivery_date").cast(pl.Utf8).str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False))
-                .otherwise(None)
-                .alias("received_date_parsed"),
+                # received_date: Delivery_date는 차량 고객 인도일(warranty_start_date 성격)로
+                # outlier 통계 기준일로 부적합 (2022년 데이터로 2026년 클레임 판단).
+                # null로 고정 → fallback 체인이 invoice_date를 사용하도록 함.
+                # (BMW, JLR, PSA, VW 등 대다수 고객사와 동일한 방식)
+                pl.lit(None).cast(pl.Date).alias("received_date_parsed"),
                 # Create claim_id: use Repair_order_Number_BIN if valid, otherwise Repair_order_Number
                 pl.when(
                     pl.col("Repair_order_Number_BIN").is_not_null()
