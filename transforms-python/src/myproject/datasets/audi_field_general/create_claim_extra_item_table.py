@@ -109,8 +109,9 @@ def compute(
         ).alias(ClaimExtraItem.claim_extra_item_pk),
         # (2) claim_pk: synthetic NoVIN-based
         pl.col("_claim_pk").alias(ClaimExtraItem.claim_pk),
-        # (3) vin: "NoVIN" (invoice-level, no specific vehicle)
-        pl.lit("NoVIN").alias(ClaimExtraItem.vin),
+        # (3) vin: NULL (invoice-level, no specific vehicle)
+        #     PAG pattern: claim_pk contains "NoVIN" but vin column itself = NULL
+        pl.lit(None).cast(pl.Utf8).alias(ClaimExtraItem.vin),
         # (4) customer_id: "AUDI"
         pl.col("harmonizer_customer_id").alias(ClaimExtraItem.customer_id),
         # (5) extra_code: "Freight" (NOT NULL required by schema check)
