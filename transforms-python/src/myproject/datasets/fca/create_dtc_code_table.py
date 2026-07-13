@@ -31,5 +31,12 @@ def compute(output: LightweightOutput, vsr_dtc: LightweightInput) -> None:
             pl.col("dtc_code").str.split("-").list.last().alias(DtcCode.failure_type),
         )
         .select(DtcCode.SCHEMA.names())
+        # Deduplicate by code_short, prioritizing rows where ecu == "BPCM"
+        .sort(
+            DtcCode.code_short,
+            pl.col(DtcCode.ecu).eq(pl.lit("BPCM")).cast(pl.Int8),
+            descending=[False, True],
+        )
+        .unique(subset=[DtcCode.code_short], keep="first")
     )
     output.write_table(df)
