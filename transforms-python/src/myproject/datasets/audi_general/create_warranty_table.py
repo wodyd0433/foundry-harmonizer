@@ -17,7 +17,8 @@ Architecture:
   - CONCAT → final output
 
 repair_event_pk:
-  - Audi-specific: date-only, 14-day tolerance (no km — stale data issue)
+  - Audi-specific: 14-day OR 20km tolerance (GSW benchmark OR logic)
+  - Same group if date_diff ≤ 14 OR mileage_diff ≤ 20km
   - Applied only to base claims (Extra claims have no VIN → repair_event_pk = NULL)
 """
 
@@ -31,26 +32,30 @@ from ...schemas.customer import Customer
 # Constants
 # ═══════════════════════════════════════════════════════════════════════
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 14  # Audi-specific (GSW/RSA: 7)
+REPAIR_EVENT_MILEAGE_TOLERANCE = 20    # km — GSW benchmark (GSW: 80, DT/RU: 50)
 
 
 # ═══════════════════════════════════════════════════════════════════════
-# Helper: Date-only repair event grouping
+# Helper: Date + Mileage OR-based repair event grouping (GSW benchmark)
 # ═══════════════════════════════════════════════════════════════════════
-def _assign_repair_event_pk(df: pl.DataFrame, customer_id: str, date_tolerance_days: int) -> pl.DataFrame:
+def _assign_repair_event_pk(
+    df: pl.DataFrame, customer_id: str, date_tolerance_days: int, mileage_tolerance: int,
+) -> pl.DataFrame:
     """
-    Assign repair_event_pk using date-only greedy grouping.
+    Assign repair_event_pk using date+mileage OR-based greedy grouping.
 
-    Audi-specific: km stale data issue (6.6% of VIN pairs have identical km
-    across 4-5 year gaps) → mileage excluded from grouping criteria.
+    GSW benchmark: claims stay in the same group if EITHER date OR mileage
+    is within tolerance (OR logic for grouping, AND logic for splitting).
 
     Logic:
-      - Sort by (vin, repair_date)
-      - New group starts when date_diff > tolerance (14 days)
+      - Sort by (vin, repair_date, mileage)
+      - Same group: date_diff ≤ 14 OR mileage_diff ≤ 20  (either within tolerance)
+      - New group:  date_diff > 14 AND mileage_diff > 20  (both exceed tolerance)
       - PK = "AUDI-{vin}-{min_repair_date_in_group}-{group_idx}"
 
-    Evidence (Work Plan):
-      - ≤14 days: all same repair event (12 pairs analyzed)
-      - 17-21 days: separate visits (km increase = vehicle driven between)
+    Note: ~1% of claim pairs are affected by OR vs AND logic difference.
+    Stale data risk (6.6% of VIN pairs with identical km across 4-5 year gaps)
+    exists but is accepted for consistency with GSW benchmark approach.
     """
     # Only process rows with valid VIN and repair_date
     has_vin = df.filter(
@@ -65,23 +70,31 @@ def _assign_repair_event_pk(df: pl.DataFrame, customer_id: str, date_tolerance_d
     if has_vin.height == 0:
         return no_vin
 
-    # Sort by VIN + repair_date
-    sorted_df = has_vin.sort([WarrantyClaim.vin, WarrantyClaim.repair_date])
+    # Sort by VIN + repair_date + mileage
+    sorted_df = has_vin.sort([WarrantyClaim.vin, WarrantyClaim.repair_date, WarrantyClaim.mileage])
 
-    # Compute date diff within each VIN
+    # Compute diffs to previous row within each VIN
     sorted_df = sorted_df.with_columns(
         pl.col(WarrantyClaim.repair_date)
         .diff()
         .over(WarrantyClaim.vin)
         .dt.total_days()
         .alias("_date_diff"),
+        pl.col(WarrantyClaim.mileage)
+        .diff()
+        .over(WarrantyClaim.vin)
+        .alias("_mileage_diff"),
     )
 
-    # New group: first row OR date_diff > tolerance
+    # New group: first row OR (date > tolerance AND mileage > tolerance)
+    # i.e., same group if EITHER date OR mileage is within tolerance
     sorted_df = sorted_df.with_columns(
         (
             pl.col("_date_diff").is_null()
-            | (pl.col("_date_diff") > date_tolerance_days)
+            | (
+                (pl.col("_date_diff").abs() > date_tolerance_days)
+                & (pl.col("_mileage_diff").abs() > mileage_tolerance)
+            )
         ).alias("_new_group")
     )
 
@@ -108,7 +121,7 @@ def _assign_repair_event_pk(df: pl.DataFrame, customer_id: str, date_tolerance_d
         ).alias(WarrantyClaim.repair_event_pk)
     )
 
-    sorted_df = sorted_df.drop(["_date_diff", "_new_group", "_group_id", "_group_min_date"])
+    sorted_df = sorted_df.drop(["_date_diff", "_mileage_diff", "_new_group", "_group_id", "_group_min_date"])
 
     return pl.concat([sorted_df, no_vin], how="diagonal")
 
@@ -215,8 +228,8 @@ def compute(
         (pl.col(WarrantyClaim.labor_cost_usd_tf) + pl.col(WarrantyClaim.part_cost_usd_tf) + pl.col(WarrantyClaim.extra_cost_usd_tf)).alias(WarrantyClaim.total_cost_usd_tf),
     )
 
-    # ─── A6: Assign repair_event_pk (14-day date-only) ────────────────
-    base = _assign_repair_event_pk(base, Customer.AUDI, REPAIR_EVENT_DATE_TOLERANCE_DAYS)
+    # ─── A6: Assign repair_event_pk (14-day OR 20km, GSW benchmark) ──
+    base = _assign_repair_event_pk(base, Customer.AUDI, REPAIR_EVENT_DATE_TOLERANCE_DAYS, REPAIR_EVENT_MILEAGE_TOLERANCE)
 
     # ══════════════════════════════════════════════════════════════════
     # PART B: Extra Claims (85 rows from Extra Item, HKMC pattern)
