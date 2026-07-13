@@ -2,11 +2,8 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from ..fca.utils import generate_claim_pk, assign_repair_event_groups
+from ..fca.utils import generate_claim_pk
 from ..shared import MILEAGE_TYPE_MAP
-
-REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7  # days tolerance for grouping repair events
-REPAIR_EVENT_MILEAGE_TOLERANCE = 50  # mileage tolerance for grouping repair events
 
 
 @transform.using(
@@ -337,13 +334,27 @@ def compute(
     # -----------------------------------------------------------
     result = result.with_columns(
         pl.lit(Customer.FORD).alias(WarrantyClaim.customer_id),
+        # claim_category 확정 (category1 이메일 분류 → 없으면 "General").
+        pl.coalesce([pl.col("claim_category_from_email"), pl.lit("General")]).alias(
+            WarrantyClaim.claim_category
+        ),
     )
 
-    result = assign_repair_event_groups(
-        result,
-        customer_id=Customer.FORD,
-        date_tolerance_days=REPAIR_EVENT_DATE_TOLERANCE_DAYS,
-        mileage_tolerance=REPAIR_EVENT_MILEAGE_TOLERANCE,
+    # repair_event_pk (Ford 독자 로직 — FCA 공용 assign_repair_event_groups 미사용):
+    #   FORD-{VIN}-{General/Action/Specific}-{repair_date}
+    # 날짜/주행거리 tolerance 및 세션 그룹핑 없이 claim 의 repair_date 를 그대로 사용한다.
+    # → 수리일 또는 category 가 다르면 항상 별개의 repair event 로 취급한다
+    #   (BMW/GM/JLR 등 다른 계열사와 동일한 행 단위 직접 결합 방식).
+    result = result.with_columns(
+        (
+            pl.lit(Customer.FORD)
+            + pl.lit("-")
+            + pl.col(WarrantyClaim.vin)
+            + pl.lit("-")
+            + pl.col(WarrantyClaim.claim_category)
+            + pl.lit("-")
+            + pl.col(WarrantyClaim.repair_date).cast(pl.Utf8)
+        ).alias(WarrantyClaim.repair_event_pk)
     )
 
     # -----------------------------------------------------------
@@ -358,11 +369,8 @@ def compute(
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
-        # category1 (이메일에서 추출)을 ClaimGuard 까지 전파.
-        # 이메일 매칭이 안되거나(C727 등) null 인 경우 기본값 "General".
-        pl.coalesce([pl.col("claim_category_from_email"), pl.lit("General")]).alias(
-            WarrantyClaim.claim_category
-        ),
+        # claim_category 는 위(§6)에서 이미 확정됨 — repair_event_pk 에 박힌 category 와 동일 값 보장.
+        pl.col(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
         pl.col(WarrantyClaim.mileage_type),
