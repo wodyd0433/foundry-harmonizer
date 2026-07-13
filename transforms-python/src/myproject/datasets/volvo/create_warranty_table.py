@@ -108,7 +108,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.when(pl.col("document_number").is_not_null())
         .then(pl.col("document_number"))
         .otherwise(pl.concat_str([
-            pl.col("supplier_code"), pl.lit("-"),
+            pl.col("supplier_code").replace({"30676": "WA", "27556": "OC"}), pl.lit("-"),
             pl.col("invoice_seg"), pl.lit("-"),
             pl.col("period"),
         ]))
