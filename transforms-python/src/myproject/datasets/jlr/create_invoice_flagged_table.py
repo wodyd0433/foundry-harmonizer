@@ -356,6 +356,7 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
 
     non_h441_spwo = _compute_non_h441_spwo_from_cvr(df_cvr_raw)
     action_fair_usage = _compute_action_amounts_from_cvr(df_cvr_raw, "fair_usage_reduction_jlr")
+    general_fair_usage = _compute_general_amounts_from_cvr(df_cvr_raw, "fair_usage_reduction_jlr")
     action_lid = _compute_action_amounts_from_cvr(df_cvr_raw, "lid_cost_reduction_jlr")
     general_lid = _compute_general_amounts_from_cvr(df_cvr_raw, "lid_cost_reduction_jlr")
     action_ltm = _compute_action_amounts_from_cvr(df_cvr_raw, "labor_time_mismatch_jlr")
@@ -445,6 +446,10 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         {"claim_pk": list(action_fair_usage.keys()), "_action_fair_usage": list(action_fair_usage.values())},
         schema={"claim_pk": pl.String, "_action_fair_usage": pl.Float64},
     )
+    general_fair_usage_df = pl.DataFrame(
+        {"claim_pk": list(general_fair_usage.keys()), "_general_fair_usage": list(general_fair_usage.values())},
+        schema={"claim_pk": pl.String, "_general_fair_usage": pl.Float64},
+    )
 
     # Lid lookup DataFrames
     action_lid_df = pl.DataFrame(
@@ -471,6 +476,7 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         .join(h441_df, on="claim_pk", how="left")
         .join(non_h441_df, on="claim_pk", how="left")
         .join(action_fair_usage_df, on="claim_pk", how="left")
+        .join(general_fair_usage_df, on="claim_pk", how="left")
         .join(action_lid_df, on="claim_pk", how="left")
         .join(general_lid_df, on="claim_pk", how="left")
         .join(action_ltm_df, on="claim_pk", how="left")
@@ -478,10 +484,15 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
     )
 
     df_result = df_result.with_columns([
-        # Fair Usage: H441 → CVR Action, Non-H441 → £0 (JLR General Fair Usage = £0, CVR에 General entity_pk 없음)
+        # Fair Usage: H441 → CVR Action, Non-H441 → CVR General
+        # v6: detect_fair_usage_reduction_jlr.py가 General(Non-H441) claim_category도 처리하도록
+        #     수정되어 CVR에 '-General' entity_pk가 생성됨 → Lid/LTM과 동일하게 행 레벨 적용
         pl.when(
             pl.col("flag_fair_usage_reduction_jlr") & (pl.col("H441_Decision") != "Non-H441")
         ).then(pl.col("_action_fair_usage").fill_null(0.0))
+        .when(
+            pl.col("flag_fair_usage_reduction_jlr") & (pl.col("H441_Decision") == "Non-H441")
+        ).then(pl.col("_general_fair_usage").fill_null(0.0))
         .otherwise(pl.lit(0.0))
         .alias("contestable_amount_fair_usage_reduction_jlr"),
 
@@ -514,6 +525,6 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
         ).then(pl.col("_general_ltm").fill_null(0.0))
         .otherwise(pl.lit(0.0))
         .alias("contestable_amount_labor_time_mismatch_jlr"),
-    ]).drop(["_h441_spwo", "_non_h441_spwo", "_action_fair_usage", "_action_lid", "_general_lid", "_action_ltm", "_general_ltm"])
+    ]).drop(["_h441_spwo", "_non_h441_spwo", "_action_fair_usage", "_general_fair_usage", "_action_lid", "_general_lid", "_action_ltm", "_general_ltm"])
 
     output.write_table(df_result)
