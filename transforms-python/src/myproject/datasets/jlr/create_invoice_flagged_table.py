@@ -298,6 +298,7 @@ def _build_lookups(
 )
 def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, output):
     # ── 1. 2026+ 분기 인보이스 raw 로드 ─────────────────────────────────────────
+    # v4.2 (2026-07-13): Claim_Number normalization fix - use last 9 chars only
     df_raw = (
         raw_invoice.polars(lazy=False)
         .filter(
@@ -305,7 +306,12 @@ def compute(raw_invoice, validation_result, warranty_claim, quarterly_enriched, 
             pl.col("_invoice_id").map_elements(lambda x: _is_2026_plus(x) if x else False, return_dtype=pl.Boolean),
         )
         .with_columns(
-            pl.concat_str([pl.lit("JLR-"), pl.col("VIN").fill_null(""), pl.lit("-"), pl.col("Claim_Number").fill_null("")]).alias("claim_pk")
+            pl.concat_str([
+                pl.lit("JLR-"),
+                pl.col("VIN").fill_null(""),
+                pl.lit("-"),
+                pl.col("Claim_Number").fill_null("").str.slice(-9),
+            ]).alias("claim_pk")
         )
     )
 
