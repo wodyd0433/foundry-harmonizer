@@ -366,17 +366,65 @@ def _process_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
+def _process_action_battery(df: pl.DataFrame) -> pl.DataFrame:
+    """Process Action-Battery (Battery Part Replacement) into ClaimLaborItem schema."""
+
+    df = _normalize_columns(df)
+
+    df = df.filter(
+        pl.col("vin").is_not_null()
+        & pl.col("labor_operation_code").is_not_null()
+        & (pl.col("labor_operation_code") != "")
+    )
+
+    df = df.with_columns(
+        (
+            pl.lit("GM-")
+            + pl.col("vin")
+            + pl.lit("-")
+            + pl.col("job_card_date").cast(pl.String)
+            + pl.lit("-Action-Battery")
+        ).alias("_claim_pk"),
+        _safe_float("total_labor_amt").alias("_labor_cost"),
+    )
+
+    result = df.select(
+        (pl.col("_claim_pk") + pl.lit("-") + pl.col("labor_operation_code")).alias(ClaimLaborItem.claim_labor_item_pk),
+        pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
+        pl.col("vin").alias(ClaimLaborItem.vin),
+        pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),
+        pl.col("labor_operation_code").alias(ClaimLaborItem.labor_code),
+        pl.col("labor_operation_desc").fill_null("").alias(ClaimLaborItem.labor_description),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.labor_hours),
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.cost_per_hour),
+        pl.lit("USD").alias(ClaimLaborItem.currency_code),
+        pl.lit(1.0).alias(ClaimLaborItem.exchange_rate_to_usd),
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost_usd),
+        pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
+        pl.lit(1.0).alias(ClaimLaborItem.technical_factor),
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost_tf),
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost_usd_tf),
+        pl.lit("BOLT").alias(ClaimLaborItem.project),
+        pl.lit("Pack").alias(ClaimLaborItem.component),
+    )
+
+    return result
+
+
 @transform.using(
     output_dataset=Output("ri.foundry.main.dataset.1ed42ee2-8e5a-44b9-b14c-7c60f831f981", checks=ClaimLaborItem.checks()),
     bolt_source=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
     vitm_source=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
     bolt_dealer=Input("ri.foundry.main.dataset.21a6149e-291a-453d-bd5b-f03360d6d38f"),
+    bolt_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),
 )
-def compute(output_dataset, bolt_source, vitm_source, bolt_dealer):
+def compute(output_dataset, bolt_source, vitm_source, bolt_dealer, bolt_battery):
     bolt_df = _process_source(bolt_source.polars(), project="BOLT")
     vitm_df = _process_source(vitm_source.polars(), project="VITM")
     dealer_df = _process_action_dealer(bolt_dealer.polars(), project="BOLT")
+    battery_df = _process_action_battery(bolt_battery.polars())
 
-    result = pl.concat([bolt_df, vitm_df, dealer_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, dealer_df, battery_df], how="diagonal")
     result = result.unique(subset=[ClaimLaborItem.claim_labor_item_pk], keep="first")
     output_dataset.write_table(result)
