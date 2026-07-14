@@ -21,7 +21,7 @@ class Customer:
     VOLVO = "VOLVO"
     PSA = "PSA"
     VW = "VW"
-    AUDI = "AUDI"
+    AUDI = "VW_AUDI"
     BMW = "BMW"
     JLR = "JLR"
     HKMC = "HKMC"

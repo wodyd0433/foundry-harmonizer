@@ -176,7 +176,7 @@ def compute(
         pl.col("harmonizer_claim_pk").alias(WarrantyClaim.claim_pk),
         pl.col("harmonizer_source_invoice_id").alias(WarrantyClaim.claim_id),
         pl.col("harmonizer_vin").alias(WarrantyClaim.vin),
-        pl.lit("VW (AUDI)").alias(WarrantyClaim.customer_id),
+        pl.lit(Customer.AUDI).alias(WarrantyClaim.customer_id),
         pl.col("harmonizer_claim_category").alias(WarrantyClaim.claim_category),
         pl.col("harmonizer_mileage").alias(WarrantyClaim.mileage),
         pl.col("harmonizer_mileage_type").alias(WarrantyClaim.mileage_type),

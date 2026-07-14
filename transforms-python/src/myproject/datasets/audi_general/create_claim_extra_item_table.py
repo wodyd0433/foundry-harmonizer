@@ -47,6 +47,7 @@ Exchange rate logic:
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
 from ...schemas.claim_extra_item import ClaimExtraItem
+from ...schemas.customer import Customer
 
 
 @transform.using(
@@ -93,7 +94,7 @@ def compute(
     # ──────────────────────────────────────────────────────────────
     df = df.with_columns(
         (
-            pl.lit("AUDI-NoVIN-")
+            pl.lit(Customer.AUDI + "-NoVIN-")
             + pl.col("belastungsvoranzeige")
             + pl.lit("-")
             + pl.col("monat")

@@ -109,7 +109,7 @@ def compute(
     )
 
     result = invoices.with_columns(
-        pl.lit("VW (AUDI)").alias(Invoice.customer_id),
+        pl.lit(Customer.AUDI).alias(Invoice.customer_id),
         (pl.lit(Customer.AUDI) + pl.lit("-") + pl.col(Invoice.project).fill_null("")).alias(Invoice.project_pk),
         (
             pl.lit("AUDI FG Invoice ")

@@ -76,7 +76,7 @@ def compute(
         pl.col(Vehicle.warranty_start_date),
         pl.col(Vehicle.sold_date),
         pl.lit(None).cast(pl.Date).alias(Vehicle.customer_delivery_date),
-        pl.lit("VW (AUDI)").alias(Vehicle.customer_id),
+        pl.lit(Customer.AUDI).alias(Vehicle.customer_id),
         pl.col(Vehicle.project),
     )
 
