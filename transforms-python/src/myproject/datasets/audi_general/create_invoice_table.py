@@ -105,6 +105,7 @@ def compute(
         pl.col("part_cost_usd_tf").sum().alias(Invoice.part_cost_usd),
         pl.col("extra_cost_usd_tf").sum().alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd_tf").sum().alias(Invoice.total_cost_usd),
+        pl.col("claim_category").drop_nulls().unique().sort().alias(Invoice.claim_categories),
     )
 
     result = invoices.with_columns(

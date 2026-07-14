@@ -23,6 +23,7 @@ class Invoice:
             "part_cost_usd": pl.Float64,
             "extra_cost_usd": pl.Float64,
             "total_cost_usd": pl.Float64,
+            "claim_categories": pl.List(pl.Utf8),
             "title": pl.Utf8,
         }
     )
@@ -45,6 +46,7 @@ class Invoice:
         part_cost_usd,
         extra_cost_usd,
         total_cost_usd,
+        claim_categories,
         title,
     ) = SCHEMA.names()
 

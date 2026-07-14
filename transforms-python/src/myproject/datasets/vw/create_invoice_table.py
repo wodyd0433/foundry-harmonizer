@@ -117,6 +117,7 @@ def compute(
         pl.col("part_cost_usd_tf").sum().alias("part_cost_usd"),
         pl.col("extra_cost_usd_tf").sum().alias("extra_cost_usd"),
         pl.col("total_cost_usd_tf").sum().alias("total_cost_usd"),
+        pl.col("claim_category").drop_nulls().unique().sort().alias("claim_categories"),
     )
 
     result = invoices.select(
@@ -137,6 +138,7 @@ def compute(
         pl.col("part_cost_usd").alias(Invoice.part_cost_usd),
         pl.col("extra_cost_usd").alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd").alias(Invoice.total_cost_usd),
+        pl.col("claim_categories").alias(Invoice.claim_categories),
         (
             pl.lit("VW Invoice ")
             + pl.col("project")
