@@ -5,6 +5,7 @@ Each claim produces up to two extra item rows:
   2. markup: markup_cost
 Currency is USD → exchange_rate_to_usd = 1.0.
 TF-applied costs: pre-computed at row level in union, then summed.
+EV uses failing_part as part key; PHEV uses fitted_part.
 """
 
 import polars as pl
@@ -31,7 +32,7 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
                 pl.lit("-"),
                 pl.col("project").fill_null(""),
                 pl.lit("-"),
-                pl.col("fitted_part").fill_null(""),
+                pl.col("part_key").fill_null(""),
                 pl.lit("-" + extra_code),
             ]).alias(ClaimExtraItem.claim_extra_item_pk),
             pl.concat_str([
@@ -47,13 +48,13 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
             pl.col("vin").alias(ClaimExtraItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimExtraItem.customer_id),
             pl.lit(extra_code).alias(ClaimExtraItem.extra_code),
-            pl.col("fitted_part_desc").alias(ClaimExtraItem.extra_description),
+            pl.col("part_desc").alias(ClaimExtraItem.extra_description),
             pl.col(cost_col).alias(ClaimExtraItem.extra_cost),
             pl.col("currency").alias(ClaimExtraItem.currency_code),
             exchange_rate.alias(ClaimExtraItem.exchange_rate_to_usd),
             (pl.col(cost_col) * exchange_rate).alias(ClaimExtraItem.extra_cost_usd),
             pl.col("invoiceDate").alias(ClaimExtraItem.paid_date),
-            pl.lit(None).cast(pl.Float64).alias(ClaimExtraItem.technical_factor),
+            pl.col("tf").alias(ClaimExtraItem.technical_factor),
             pl.col(cost_tf_col).alias(ClaimExtraItem.extra_cost_tf),
             (pl.col(cost_tf_col) * exchange_rate).alias(ClaimExtraItem.extra_cost_usd_tf),
             pl.col("project").alias(ClaimExtraItem.project),
@@ -73,19 +74,32 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
 def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # Group by vin+claim_number+period+project+fitted_part: sum costs
+    # Normalize part key/desc: EV uses failing_part, PHEV uses fitted_part
+    unified = unified.with_columns(
+        pl.when(pl.col("source") == "EV")
+        .then(pl.col("failing_part"))
+        .otherwise(pl.col("fitted_part"))
+        .alias("part_key"),
+        pl.when(pl.col("source") == "EV")
+        .then(pl.col("failing_part_desc"))
+        .otherwise(pl.col("fitted_part_desc"))
+        .alias("part_desc"),
+    )
+
+    # Group by vin+claim_number+period+project+part_key: sum costs
     df = (
         unified
-        .group_by("vin", "claim_number", "period", "project", "fitted_part")
+        .group_by("vin", "claim_number", "period", "project", "part_key")
         .agg(
             pl.col("handling_cost").fill_null(0.0).sum(),
             pl.col("markup_cost").fill_null(0.0).sum(),
             # Pre-computed TF costs
             pl.col("handling_cost_tf").fill_null(0.0).sum(),
             pl.col("markup_cost_tf").fill_null(0.0).sum(),
-            pl.first("fitted_part_desc"),
+            pl.first("part_desc"),
             pl.first("currency"),
             pl.first("invoiceDate"),
+            pl.first("tf"),
         )
     )
 
