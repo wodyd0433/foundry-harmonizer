@@ -37,6 +37,9 @@ def compute(
     rsa_dataset: LightweightInput,
     vw_dataset: LightweightInput,
 ) -> None:
+    # 전-OEM 공용 Vehicle backing. VW 그룹의 VIN 중복 제거는 상류(datasets/vw/
+    # create_vehicle_table)에서 이미 끝나므로 여기서는 단순 concat 만 수행하며,
+    # 다른 제조사 로직/데이터는 건드리지 않는다.
     result = pl.concat(
         [
             fca_dataset.polars(),

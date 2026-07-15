@@ -79,21 +79,19 @@ INVOICE_DATE_SEAT = date(2026, 3, 23)
 INVOICE_DATE_AUDI = date(2026, 3, 25)
 
 
-def invoice_date_expr(project_col: str = "project") -> pl.Expr:
-    """brand 별 합성 invoice date expr.
+def invoice_date_expr(brand_col: str = "brand") -> pl.Expr:
+    """brand 별 합성 invoice date expr (Phase 2: project 접미사가 아니라 brand 기준).
 
-    project 접미사 기준: ``_SKODA`` → 2026-03-25, ``_SEAT`` → 2026-03-23,
-    ``_AUDI`` → 2026-03-25, 그 외 (VW) → 2026-02-23. project 는 이미 brand 접미사
-    (``_VW`` / ``_SKODA`` / ``_SEAT`` / ``_AUDI``) 가 적용된 상태이므로 이를 근거로
-    판정한다. VW Warranty Claim / VW Repair Event(latest_invoice_date) 가 사용하며,
-    그 값이 VW Invoice(invoice_pk = ``VW-{project}-{invoice_date}``) 까지 전파된다.
+    ``SKODA`` → 2026-03-25, ``SEAT`` → 2026-03-23, ``AUDI`` → 2026-03-25,
+    그 외 (VW) → 2026-02-23. project 가 접미사 없는 클린값(MEB 등)이 되었으므로
+    판정 근거를 원천 ``brand`` 컬럼으로 이동한다.
     """
     return (
-        pl.when(pl.col(project_col).str.ends_with("_SKODA"))
+        pl.when(pl.col(brand_col) == "SKODA")
         .then(pl.lit(INVOICE_DATE_SKODA))
-        .when(pl.col(project_col).str.ends_with("_SEAT"))
+        .when(pl.col(brand_col) == "SEAT")
         .then(pl.lit(INVOICE_DATE_SEAT))
-        .when(pl.col(project_col).str.ends_with("_AUDI"))
+        .when(pl.col(brand_col) == "AUDI")
         .then(pl.lit(INVOICE_DATE_AUDI))
         .otherwise(pl.lit(INVOICE_DATE))
     )
@@ -149,6 +147,44 @@ def _apply_brand_suffix(project_col: str, brand: pl.Expr) -> pl.Expr:
         pl.when(brand == pl.lit(_DEFAULT_BRAND))
         .then(pl.col(project_col))
         .otherwise(stripped + pl.lit("_") + brand)
+    )
+
+
+# ── Phase 2: customer_id / clean project / category-suffixed PK ──────────────
+# customer_id = "VW_{brand}" (VW_VW / VW_AUDI / VW_SKODA / VW_SEAT). project 는
+# 접미사 없는 클린값(MEB/EVO/eUp/Invalid). FA/FG(카테고리) 구분은 claim_category
+# 컬럼 + 충돌 우려 PK 끝의 category suffix 로 표현한다(Option X: 카테고리별 별도 이벤트).
+def customer_id_expr(claims_lazy: pl.LazyFrame) -> pl.Expr:
+    """customer_id = 'VW_{brand}'. brand 컬럼 없으면 'VW_VW'."""
+    return pl.lit("VW_") + _brand_expr(claims_lazy)
+
+
+def clean_project_expr(project_col: str) -> pl.Expr:
+    """project 의 brand 접미사(_VW/_SKODA/_SEAT/_AUDI) 제거 → 클린값.
+
+    ``MEB_VW`` → ``MEB``, ``Invalid_VW`` → ``Invalid``. null 은 그대로 보존.
+    """
+    return pl.col(project_col).str.replace(r"_(VW|SKODA|SEAT|AUDI)$", "")
+
+
+def repair_event_pk_expr(
+    customer_id_col: str = "customer_id", category: str | None = None
+) -> pl.Expr:
+    """repair_event_pk = '{customer_id}-{vin}-{repair_date}-{category}' (Phase 2).
+
+    category(FA=Specific) suffix 로 FA/FG 를 서로 다른 repair event 로 구분(Option X).
+    선결: ``customer_id`` 컬럼(= customer_id_expr) 존재.
+    """
+    cat = CLAIM_CATEGORY if category is None else category
+    return pl.concat_str(
+        [
+            pl.col(customer_id_col),
+            pl.lit("-"),
+            pl.col("vin"),
+            pl.lit("-"),
+            pl.col("repair_date").cast(pl.Utf8),
+            pl.lit("-" + cat),
+        ]
     )
 
 
@@ -225,11 +261,10 @@ def apply_project_mapping(
             .fill_null(pl.lit(INVALID_PROJECT))
             .alias("_base_project")
         )
-        # brand(VW/SKODA)에 따라 PJT 접미사 결정: VW→원본, SKODA→ _SKODA 로 치환.
+        # Phase 2: project 는 접미사 없는 클린값(MEB/EVO/eUp/Invalid). 제조사 구분은
+        # customer_id(VW_{brand}) 가 담당하므로 여기서 brand 접미사를 붙이지 않고 제거한다.
         .with_columns(
-            _apply_brand_suffix("_base_project", _brand_expr(claims_lazy)).alias(
-                "project"
-            )
+            clean_project_expr("_base_project").alias("project")
         )
         .drop("_norm_pn", "_line_pjt", "_base_project")
     )
@@ -285,14 +320,11 @@ def add_demounted_mounted_pjt(
             on="_mounted_norm",
             how="left",
         )
-        # brand(VW/SKODA)에 따라 line 단위 PJT 접미사 결정 (VW→원본, SKODA→ _SKODA).
+        # Phase 2: demounted/mounted PJT 도 접미사 없는 클린값. validation rule 은 두 PJT
+        # 의 일치/비-LGES 여부만 판정하므로 클린값끼리 비교해도 동일하게 동작한다.
         .with_columns(
-            _apply_brand_suffix("demounted_pjt", _brand_expr(claims_lazy)).alias(
-                "demounted_pjt"
-            ),
-            _apply_brand_suffix("mounted_pjt", _brand_expr(claims_lazy)).alias(
-                "mounted_pjt"
-            ),
+            clean_project_expr("demounted_pjt").alias("demounted_pjt"),
+            clean_project_expr("mounted_pjt").alias("mounted_pjt"),
         )
         .drop("_demounted_norm", "_mounted_norm")
     )
@@ -337,7 +369,9 @@ def add_pk_columns(df: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
-def claim_pk_expr() -> pl.Expr:
+def claim_pk_expr(
+    customer_id_col: str = "customer_id", category: str | None = None
+) -> pl.Expr:
     """WarrantyClaim.claim_pk — 대리점은 claim 단위, 본사는 행 단위 (하이브리드).
 
     - 대리점 (``is_dealership=True``, KTSL): ``"VW-{vin}-{repair_date}-{claim_key}"``
@@ -352,38 +386,46 @@ def claim_pk_expr() -> pl.Expr:
     선결 조건: ``add_pk_columns(df)`` 로 ``_row_seq`` 컬럼, 그리고 ``is_dealership`` /
     ``claim_key`` 컬럼이 있어야 함.
     """
+    cat = CLAIM_CATEGORY if category is None else category
     base = pl.concat_str(
         [
-            pl.lit("VW-"),
+            pl.col(customer_id_col),
+            pl.lit("-"),
             pl.col("vin"),
             pl.lit("-"),
             pl.col("repair_date").cast(pl.Utf8),
             pl.lit("-"),
         ]
     )
-    return (
+    core = (
         pl.when(pl.col("is_dealership").fill_null(False))
         .then(base + pl.col("claim_key"))
         .otherwise(base + pl.col("_row_seq").cast(pl.Utf8))
     )
+    # Phase 2: customer_id(VW_{brand}) prefix + category suffix.
+    return core + pl.lit("-" + cat)
 
 
-def line_seq_pk_expr() -> pl.Expr:
+def line_seq_pk_expr(
+    customer_id_col: str = "customer_id", category: str | None = None
+) -> pl.Expr:
     """라인 단위 고유 PK (ClaimPart/Labor/ExtraItem 의 item PK 생성용).
 
-    형식: ``"VW-{vin}-{repair_date}-{_row_seq}"`` — 항상 행 단위 고유.
-    claim_pk 는 대리점에선 claim 단위(여러 라인이 공유)라 item PK 로 못 쓰므로,
-    item PK 는 이 라인 고유 키에 ``-PART`` / ``-LABOR`` / ``-EXTRA`` suffix 를 붙인다.
-    선결 조건: ``add_pk_columns(df)`` 로 ``_row_seq`` 컬럼이 있어야 함.
+    Phase 2 형식: ``"{customer_id}-{vin}-{repair_date}-{_row_seq}-{category}"`` — 항상
+    행 단위 고유. item PK 는 이 라인 고유 키에 ``-PART`` / ``-LABOR`` / ``-EXTRA`` suffix
+    를 붙인다. 선결: ``add_pk_columns(df)`` 로 ``_row_seq``, 그리고 ``customer_id`` 컬럼.
     """
+    cat = CLAIM_CATEGORY if category is None else category
     return pl.concat_str(
         [
-            pl.lit("VW-"),
+            pl.col(customer_id_col),
+            pl.lit("-"),
             pl.col("vin"),
             pl.lit("-"),
             pl.col("repair_date").cast(pl.Utf8),
             pl.lit("-"),
             pl.col("_row_seq").cast(pl.Utf8),
+            pl.lit("-" + cat),
         ]
     )
 

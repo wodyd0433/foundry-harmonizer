@@ -18,7 +18,6 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.claim_labor_item import ClaimLaborItem
-from ...schemas.customer import Customer
 from . import _constants as C
 
 
@@ -75,7 +74,7 @@ def compute(
             ),
             pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
             pl.col("vin").alias(ClaimLaborItem.vin),
-            pl.lit(Customer.VW).alias(ClaimLaborItem.customer_id),
+            pl.col("customer_id").alias(ClaimLaborItem.customer_id),
             pl.lit(C.LABOR_CODE).alias(ClaimLaborItem.labor_code),
             # VW Harmonized 에 노동 설명 컬럼 없음 (raw 의 Bezeichnung 은 향후
             # Downloader 보강 시 채울 수 있음).

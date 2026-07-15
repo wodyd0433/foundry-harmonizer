@@ -35,8 +35,9 @@ def compute(
         .filter(
             pl.col(Project.customer_id).is_not_null()
             & pl.col("project").is_not_null()
-            # 방어적: 입력은 VW 전용이지만 만약을 대비해 customer_id 를 VW 로 한정.
-            & (pl.col(Project.customer_id) == "VW")
+            # 방어적 한정. Phase 2 로 customer_id 가 VW_{brand}(VW_VW/VW_AUDI/VW_SKODA/
+            # VW_SEAT) 이므로 "VW" 로 시작하는 VW 그룹만 통과시킨다.
+            & pl.col(Project.customer_id).str.starts_with("VW")
         )
         .with_columns(
             pl.col("project").alias(Project.project_id),

@@ -18,7 +18,6 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.claim_extra_item import ClaimExtraItem
-from ...schemas.customer import Customer
 from . import _constants as C
 
 
@@ -74,7 +73,7 @@ def compute(
             ),
             pl.col("_claim_pk").alias(ClaimExtraItem.claim_pk),
             pl.col("vin").alias(ClaimExtraItem.vin),
-            pl.lit(Customer.VW).alias(ClaimExtraItem.customer_id),
+            pl.col("customer_id").alias(ClaimExtraItem.customer_id),
             pl.lit(C.EXTRA_CODE).alias(ClaimExtraItem.extra_code),
             pl.lit(None, dtype=pl.Utf8).alias(ClaimExtraItem.extra_description),
             pl.col("extra_cost_tf100").alias(ClaimExtraItem.extra_cost),

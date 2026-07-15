@@ -25,7 +25,6 @@ VW 가 ClaimGuard 에서 0 건으로 표시된다.
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
-from ...schemas.customer import Customer
 from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 
 
@@ -60,25 +59,21 @@ def compute(
     claims_with_pk = claims_df.filter(
         pl.col("invoice_date").is_not_null() & pl.col("project").is_not_null()
     ).with_columns(
-        pl.when(pl.col("invoice_id").is_not_null())
-        .then(
-            pl.lit(Customer.VW)
+        # Phase 2: invoice_pk = "{customer_id}-{project}-{invoice_date}-{invoice_id|1}-{category}"
+        # customer_id=VW_{brand}, project 클린값, 끝에 category suffix(FA/FG 충돌 방지, Option X).
+        (
+            pl.col("customer_id")
             + pl.lit("-")
             + pl.col("project")
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
             + pl.lit("-")
-            + pl.col("invoice_id").cast(pl.Utf8)
-        )
-        .otherwise(
-            pl.lit(Customer.VW)
+            + pl.when(pl.col("invoice_id").is_not_null())
+            .then(pl.col("invoice_id").cast(pl.Utf8))
+            .otherwise(pl.lit("1"))
             + pl.lit("-")
-            + pl.col("project")
-            + pl.lit("-")
-            + pl.col("invoice_date").cast(pl.Utf8)
-            + pl.lit("-1")
-        )
-        .alias("invoice_pk"),
+            + pl.col("claim_category")
+        ).alias("invoice_pk"),
     )
 
     # ─── Invoice ↔ Claim Link (claim 1건 = 1행) ──────────────────────────
@@ -94,7 +89,7 @@ def compute(
         claims_with_pk
         .select(
             pl.col("invoice_pk"),
-            (Customer.VW + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
+            (pl.col("customer_id") + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
         )
         .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
         .unique()
@@ -103,6 +98,7 @@ def compute(
 
     # ─── Invoice (project + invoice_date + invoice_id 단위 집계, 1 invoice = N repair event/claim) ───
     invoices = claims_with_pk.group_by("invoice_pk").agg(
+        pl.col("customer_id").first().alias("customer_id"),
         pl.col("project").first().alias("project"),
         pl.col("invoice_date").first().alias("invoice_date"),
         pl.col("invoice_id").first().alias("invoice_id"),
@@ -123,9 +119,9 @@ def compute(
     result = invoices.select(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
         pl.col("invoice_id").alias(Invoice.invoice_id),
-        pl.lit(Customer.VW).alias(Invoice.customer_id),
+        pl.col("customer_id").alias(Invoice.customer_id),
         pl.col("project").alias(Invoice.project),
-        (pl.lit(Customer.VW) + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
+        (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),

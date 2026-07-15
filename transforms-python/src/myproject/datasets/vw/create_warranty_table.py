@@ -29,7 +29,6 @@
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
-from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from . import _constants as C
 
@@ -83,6 +82,7 @@ def compute(
     # claim_pk 단위 집계: 단일 값 컬럼은 first(), 비용은 SUM.
     # (본사 행은 claim_pk 가 행마다 고유 → 1행 group = 그대로 통과)
     aggregated = enriched.group_by("_claim_pk").agg(
+        pl.first("customer_id").alias("customer_id"),
         pl.first("claim_key").alias("claim_key"),
         pl.first("vin").alias("vin"),
         pl.first("repair_event_pk").alias("repair_event_pk"),
@@ -134,7 +134,7 @@ def compute(
         pl.col("_claim_pk").alias(WarrantyClaim.claim_pk),
         pl.col("claim_key").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
-        pl.lit(Customer.VW).alias(WarrantyClaim.customer_id),
+        pl.col("customer_id").alias(WarrantyClaim.customer_id),
         pl.lit(C.CLAIM_CATEGORY).alias(WarrantyClaim.claim_category),
         pl.col("repair_event_pk").alias(WarrantyClaim.repair_event_pk),
         pl.col("mileage").alias(WarrantyClaim.mileage),
@@ -149,8 +149,8 @@ def compute(
         # 단일 상수 C.INVOICE_DATE 를 참조 (VW Repair Event latest_invoice_date 와 동일 값).
         # 이 값은 공통 Warranty Claim·Invoice(VW-{project}-{invoice_date}) 등
         # invoice_date 를 사용하는 모든 다운스트림으로 전파된다.
-        # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-02-24).
-        C.invoice_date_expr("project").alias(WarrantyClaim.invoice_date),
+        # brand 별 합성 invoice date (Phase 2: project 접미사 제거 → brand 기준 판정).
+        C.invoice_date_expr("brand").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         # ─── Cost (TF=100 raw) ───────────────────────────────────────────
         pl.col("labor_cost_tf100").alias(WarrantyClaim.labor_cost),

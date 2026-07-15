@@ -17,7 +17,6 @@ Cost 컬럼은 SUM 으로 집계. ``abs(tf)`` 로직 덕분에 reversal 행 (±)
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
-from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 from . import _constants as C
 
@@ -67,6 +66,7 @@ def compute(
         .group_by("repair_event_pk")
         .agg(
             # 동일 repair event 안에서는 vin / repair_date / project 가 같으므로 first().
+            pl.first("customer_id").alias("_customer_id"),
             pl.first("vin"),
             pl.first("repair_date"),
             pl.first("mileage"),
@@ -118,10 +118,11 @@ def compute(
     result = priced.select(
         pl.col("repair_event_pk").alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
-        pl.lit(Customer.VW).alias(RepairEvent.customer_id),
+        pl.col("_customer_id").alias(RepairEvent.customer_id),
         pl.lit(C.CLAIM_CATEGORY).alias(RepairEvent.claim_category),
         pl.col("_project").alias(RepairEvent.project),
-        (pl.lit(Customer.VW) + pl.lit("-") + pl.col("_project")).alias(
+        # project_pk = "{customer_id}-{clean_project}" (예: VW_SKODA-MEB)
+        (pl.col("_customer_id") + pl.lit("-") + pl.col("_project")).alias(
             RepairEvent.project_pk
         ),
         pl.lit(None, dtype=pl.Date).alias(RepairEvent.received_date),
@@ -153,7 +154,7 @@ def compute(
         # 과거 이 값이 null 이라 ClaimGuard(Repair Event Validation Summary)까지
         # invoice_date 가 전파되지 않았다. Warranty Claim / Invoice 와 동일한 단일 상수.
         # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-03-25, SEAT=2026-03-23, AUDI=2026-03-25).
-        C.invoice_date_expr("_project").alias(RepairEvent.latest_invoice_date),
+        C.invoice_date_expr("_brand").alias(RepairEvent.latest_invoice_date),
         # title = "{VIN} ({repair_date})" (모든 customer 컨벤션 동일)
         (
             pl.col("vin")

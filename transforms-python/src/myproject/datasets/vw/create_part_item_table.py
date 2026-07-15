@@ -17,7 +17,6 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.claim_part_item import ClaimPartItem
-from ...schemas.customer import Customer
 from . import _constants as C
 
 
@@ -74,7 +73,7 @@ def compute(
             ),
             pl.col("_claim_pk").alias(ClaimPartItem.claim_pk),
             pl.col("vin").alias(ClaimPartItem.vin),
-            pl.lit(Customer.VW).alias(ClaimPartItem.customer_id),
+            pl.col("customer_id").alias(ClaimPartItem.customer_id),
             pl.col("mounted_part").alias(ClaimPartItem.part_number),
             # VW Harmonized 에 부품 설명 컬럼 없음 (raw 의 Teilebezeichnung 은
             # 향후 Downloader 보강 시 채울 수 있음).

@@ -45,7 +45,6 @@ VW Downloader 가 생성한 `VW_combined` (BatterieModule + KTSL_S435 + LGP_TPI 
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
-from ...schemas.customer import Customer
 from . import _constants as C
 
 
@@ -93,26 +92,22 @@ def compute(
     output_dataset: LightweightOutput,
 ) -> None:
     """VW_combined → VW Harmonized 변환."""
-    df = (
-        vw_combined.polars(lazy=True)
+    base = vw_combined.polars(lazy=True).filter(
         # PK 생성을 위해 필수 키 컬럼 null 행 제거
-        .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
-        .with_columns(
-            # ---- 1. Unique ID (PK): "{CUSTOMER}-{VIN}-{REPAIR_DATE}" ----
-            pl.concat_str(
-                [
-                    pl.lit(Customer.VW + "-"),
-                    pl.col("vin"),
-                    pl.lit("-"),
-                    pl.col("repair_date").cast(pl.Utf8),
-                ]
-            ).alias("repair_event_pk"),
-            # ---- 2. TF=100 으로 역산한 cost 컬럼들 ----
-            _back_calculate_to_tf100("part_cost").alias("part_cost_tf100"),
-            _back_calculate_to_tf100("labor_cost").alias("labor_cost_tf100"),
-            _back_calculate_to_tf100("extra_cost").alias("extra_cost_tf100"),
-            _back_calculate_to_tf100("total_cost").alias("total_cost_tf100"),
-        )
+        pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null()
+    )
+    df = base.with_columns(
+        # ---- 1. Phase 2: customer_id = "VW_{brand}" (VW_VW/VW_AUDI/VW_SKODA/VW_SEAT) ----
+        C.customer_id_expr(base).alias("customer_id"),
+        # ---- 2. TF=100 으로 역산한 cost 컬럼들 ----
+        _back_calculate_to_tf100("part_cost").alias("part_cost_tf100"),
+        _back_calculate_to_tf100("labor_cost").alias("labor_cost_tf100"),
+        _back_calculate_to_tf100("extra_cost").alias("extra_cost_tf100"),
+        _back_calculate_to_tf100("total_cost").alias("total_cost_tf100"),
+    ).with_columns(
+        # ---- 3. Unique ID (PK): "{customer_id}-{vin}-{repair_date}-{category}" ----
+        # category(FA=Specific) suffix 로 FA/FG 를 서로 다른 repair event 로 구분(Option X).
+        C.repair_event_pk_expr().alias("repair_event_pk"),
     )
 
     # ---- 4. demounted_pjt / mounted_pjt (PN→PJT 마스터 line 단위 조회) ----
