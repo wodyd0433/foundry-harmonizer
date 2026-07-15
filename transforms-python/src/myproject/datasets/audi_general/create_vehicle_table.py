@@ -23,7 +23,7 @@ Mapping:
   model                  = typ (Audi platform code, e.g., "4A", "F4", "GE")
   assembly_date          = pro_datum (str.to_date, Produktionsdatum)
   warranty_start_date    = MIN(zu_datum) (earliest Zulassungsdatum per VIN)
-  sold_date              = MIN(zu_datum) (= warranty_start_date, PAG pattern)
+  sold_date              = NULL (not available)
   customer_delivery_date = NULL (not available)
   customer_id            = "AUDI"
   project                = harmonizer_project (from TF Conditions reference table)
@@ -63,7 +63,7 @@ def compute(
         pl.col("typ").drop_nulls().first().alias(Vehicle.model),
         pl.col("_assembly_date").drop_nulls().first().alias(Vehicle.assembly_date),
         pl.col("_warranty_start_date").min().alias(Vehicle.warranty_start_date),
-        pl.col("_warranty_start_date").min().alias(Vehicle.sold_date),
+        pl.lit(None).cast(pl.Date).alias(Vehicle.sold_date),
         pl.col("harmonizer_project").drop_nulls().first().alias(Vehicle.project),
     )
 
