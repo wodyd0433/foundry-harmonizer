@@ -25,6 +25,7 @@ from ...schemas.customer import Customer
         "Datasets/Customers/VW/02. Field Action_Specific/Harmonized/VW Invoice"
     ),
     vw_fg_dataset=Input("ri.foundry.main.dataset.294d8a3e-1e9d-4796-ae9c-f5af1e6e145c", checks=Invoice.checks(prefix=Customer.VW + " FG")),
+    audi_fg_dataset=Input("ri.foundry.main.dataset.f7210aa8-fdb6-458f-aee4-2128329e08e2", checks=Invoice.checks(prefix=Customer.AUDI + " FG")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -41,6 +42,7 @@ def compute(
     rsa_dataset: LightweightInput,
     vw_dataset: LightweightInput,
     vw_fg_dataset: LightweightInput,
+    audi_fg_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -57,6 +59,7 @@ def compute(
             rsa_dataset.polars(),
             vw_dataset.polars(),
             vw_fg_dataset.polars(),
+            audi_fg_dataset.polars(),
         ],
         how="diagonal",
     )

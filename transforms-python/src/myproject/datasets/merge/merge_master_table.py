@@ -18,6 +18,7 @@ from ...schemas.customer import Customer
     psa_dataset=Input("ri.foundry.main.dataset.0d0beb66-afa0-4420-9ef4-1186bed98c2c", checks=MasterTable.checks(prefix=Customer.PSA)),
     rsa_dataset=Input("ri.foundry.main.dataset.390b543f-bf1a-4972-a55b-4683512a26e3", checks=MasterTable.checks(prefix=Customer.RSA)),
     ford_dataset=Input("ri.foundry.main.dataset.ce153cde-c670-4653-b6b4-ad55ff8653d1", checks=MasterTable.checks(prefix=Customer.FORD)),
+    audi_fg_dataset=Input("ri.foundry.main.dataset.90db68b1-365f-4b30-af35-80c1ea4c290c", checks=MasterTable.checks(prefix=Customer.AUDI + " FG")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -30,6 +31,7 @@ def compute(
     psa_dataset: LightweightInput,
     rsa_dataset: LightweightInput,
     ford_dataset: LightweightInput,
+    audi_fg_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -42,6 +44,7 @@ def compute(
             psa_dataset.polars(),
             rsa_dataset.polars(),
             ford_dataset.polars(),
+            audi_fg_dataset.polars(),
         ],
         how="diagonal",
     )

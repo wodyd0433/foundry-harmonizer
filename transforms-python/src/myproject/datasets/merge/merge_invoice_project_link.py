@@ -29,6 +29,7 @@ from ...schemas.customer import Customer
     bmw_link=Input("ri.foundry.main.dataset.1d75e526-ab62-4c3e-937f-ae2a2f8a20dc", checks=InvoiceProjectLink.checks(prefix=Customer.BMW)),
     bmw_nocap_link=Input("ri.foundry.main.dataset.03b99434-0ab9-43e1-8401-45f151cb8146", checks=InvoiceProjectLink.checks(prefix=Customer.BMW + " NoCap")),
     volvo_link=Input("ri.foundry.main.dataset.c822b89c-3c24-406c-9afe-6b4d073c53b3", checks=InvoiceProjectLink.checks(prefix=Customer.VOLVO)),
+    audi_fg_link=Input("ri.foundry.main.dataset.d97eabc1-7636-4120-b949-c3c4aa202c53", checks=InvoiceProjectLink.checks(prefix=Customer.AUDI + " FG")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -46,6 +47,7 @@ def compute(
     bmw_link: LightweightInput,
     bmw_nocap_link: LightweightInput,
     volvo_link: LightweightInput,
+    audi_fg_link: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -63,6 +65,7 @@ def compute(
             bmw_link.polars(),
             bmw_nocap_link.polars(),
             volvo_link.polars(),
+            audi_fg_link.polars(),
         ],
         how="diagonal",
     )
