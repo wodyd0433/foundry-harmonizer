@@ -1,7 +1,12 @@
 """HKMC Warranty Claim harmonization.
 
-Reads the HKMC intermediate warranty claims and exchange-rate reference,
-then produces a dataset conforming to the common WarrantyClaim schema.
+Reads the unified HKMC intermediate warranty claims (HQ + WA) and
+exchange-rate reference, then produces a dataset conforming to the
+common WarrantyClaim schema.
+
+Multi-currency support:
+  - HQ claims (KRW): converted via KRW_USD_1000 / 1000
+  - WA claims (EUR): converted via EUR_USD
 """
 from transforms.api import transform, Input, Output, LightweightInput, LightweightOutput
 import polars as pl
@@ -17,7 +22,7 @@ from ..shared import DEFAULT_MILEAGE_TYPE
         "ri.foundry.main.dataset.99a4936b-9c88-4a72-9b95-9b55a36303b9",
         checks=WarrantyClaim.checks(),
     ),
-    hkmc_intermediate=Input("ri.foundry.main.dataset.3cc69160-e246-453d-bc38-835ad842fb0f"),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.6ff0db87-4e20-445c-86f8-0673c5e9e04a"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(
@@ -28,6 +33,11 @@ def compute(
     claims = hkmc_intermediate.polars()
     fx = exchange_rate.polars()
 
+    # ----- 0. Filter to Head rows only (claim-level summary) -----
+    # HQ rows: all "H" (each row = one claim)
+    # WA rows: "H" = summary row with total cost, "D" = detail line items
+    claims = claims.filter(pl.col("title_index") == "H")
+
     # Save original vin (preserves nulls for output), then override vin with non-null for all operations
     claims = claims.with_columns(
         pl.col("vin").alias("_vin_original"),
@@ -35,13 +45,15 @@ def compute(
     )
 
     # ----- 1. Prepare exchange rate lookup (most recent rate on or before invoice_date) -----
+    # Support multi-currency: KRW via KRW_USD_1000, EUR via EUR_USD
     fx = (
         fx.select(
             pl.col("date").alias("_fx_date"),
-            (pl.col("KRW_USD_1000") / 1000.0).alias("_fx_rate"),
+            (pl.col("KRW_USD_1000") / 1000.0).alias("_fx_krw_usd"),
+            pl.col("EUR_USD").alias("_fx_eur_usd"),
         )
         .sort("_fx_date")
-        .drop_nulls(subset=["_fx_date", "_fx_rate"])
+        .drop_nulls(subset=["_fx_date"])
     )
 
     # ----- 2. Build DTC array: combine cause_code, symptom_code, dtc1, dtc2, dtc3 -----
@@ -81,21 +93,9 @@ def compute(
         pl.lit(DEFAULT_MILEAGE_TYPE).alias(WarrantyClaim.mileage_type),
     )
 
-    # ----- 6. Assign repair_event_pk (same VIN + same ro_number + same repair_date = same event) -----
-    # Extract ro_number from claim_id (first segment before '-')
-    claims = claims.with_columns(
-        pl.col("claim_id").str.split("-").list.first().alias("_ro_number"),
-    )
-    claims = claims.with_columns(
-        pl.concat_str([
-            pl.lit(Customer.HKMC + "-"),
-            pl.col("vin"),
-            pl.lit("-"),
-            pl.col("_ro_number"),
-            pl.lit("-"),
-            pl.col(WarrantyClaim.repair_date).cast(pl.Utf8),
-        ]).alias(WarrantyClaim.repair_event_pk),
-    )
+    # ----- 6. Use repair_event_pk from upstream preprocess (already computed) -----
+    # Format: "HKMC-{vin}-{ro_number}-{repair_date(yyyy-MM-dd)}"
+    # No recomputation needed; the column is provided by the intermediate dataset.
 
     # ----- 7. Generate claim_pk -----
     claims = claims.with_columns(
@@ -112,6 +112,14 @@ def compute(
         left_on=WarrantyClaim.repair_date,
         right_on="_fx_date",
         strategy="backward",
+    )
+
+    # Select FX rate based on currency_code (KRW → KRW_USD_1000/1000, EUR → EUR_USD)
+    claims = claims.with_columns(
+        pl.when(pl.col("currency_code") == "EUR")
+        .then(pl.col("_fx_eur_usd"))
+        .otherwise(pl.col("_fx_krw_usd"))
+        .alias("_fx_rate"),
     )
 
     # ----- 10. Recompute total_cost as sum of components (align with FCA/PAG pattern) -----
@@ -157,7 +165,7 @@ def compute(
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
         pl.col("country").alias(WarrantyClaim.country),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.market),
-        pl.col("oem_notification_number").alias(WarrantyClaim.invoice_id),
+        pl.col("invoice_id").alias(WarrantyClaim.invoice_id),
         pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost").alias(WarrantyClaim.labor_cost),

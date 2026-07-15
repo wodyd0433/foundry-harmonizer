@@ -16,7 +16,7 @@ from ..fca.utils import generate_claim_pk
         "ri.foundry.main.dataset.f0e98bb6-c496-4d00-b0c0-a1daac8d55df",
         checks=ClaimExtraItem.checks(),
     ),
-    hkmc_intermediate=Input("ri.foundry.main.dataset.3cc69160-e246-453d-bc38-835ad842fb0f"),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.6ff0db87-4e20-445c-86f8-0673c5e9e04a"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
 )
 def compute(
@@ -26,6 +26,12 @@ def compute(
 ):
     df = hkmc_intermediate.polars()
     fx = exchange_rate.polars()
+
+    # ----- Filter: HQ rows (all "H", each row = line item) + WA "D" rows (detail line items) -----
+    # Exclude WA "H" rows (summary only, would double-count)
+    df = df.filter(
+        (pl.col("title_index") == "D") | (pl.col("claim_id").str.starts_with("HQ_"))
+    )
 
     # Create helper column for PK generation (null VIN → "Null" string); original vin stays unchanged
     df = df.with_columns(
@@ -40,14 +46,15 @@ def compute(
         pl.col("extra_cost").cast(pl.Float64),
     )
 
-    # Prepare exchange rate
+    # Prepare exchange rate (multi-currency: KRW + EUR)
     fx = (
         fx.select(
             pl.col("date").alias("_fx_date"),
-            (pl.col("KRW_USD_1000") / 1000.0).alias("_fx_rate"),
+            (pl.col("KRW_USD_1000") / 1000.0).alias("_fx_krw_usd"),
+            pl.col("EUR_USD").alias("_fx_eur_usd"),
         )
         .sort("_fx_date")
-        .drop_nulls(subset=["_fx_date", "_fx_rate"])
+        .drop_nulls(subset=["_fx_date"])
     )
 
     # Add customer_id and generate claim_pk
@@ -84,6 +91,14 @@ def compute(
         left_on="invoice_date",
         right_on="_fx_date",
         strategy="backward",
+    )
+
+    # Select FX rate based on currency_code
+    df = df.with_columns(
+        pl.when(pl.col("currency_code") == "EUR")
+        .then(pl.col("_fx_eur_usd"))
+        .otherwise(pl.col("_fx_krw_usd"))
+        .alias("_fx_rate"),
     )
 
     # Compute costs

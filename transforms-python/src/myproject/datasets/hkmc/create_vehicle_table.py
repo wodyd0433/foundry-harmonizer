@@ -15,7 +15,7 @@ from ...schemas.customer import Customer
         "ri.foundry.main.dataset.caa36dcb-5905-4cfd-90a8-12d73c92ad3c",
         checks=Vehicle.checks(),
     ),
-    hkmc_intermediate=Input("ri.foundry.main.dataset.3cc69160-e246-453d-bc38-835ad842fb0f"),
+    hkmc_intermediate=Input("ri.foundry.main.dataset.6ff0db87-4e20-445c-86f8-0673c5e9e04a"),
 )
 def compute(
     output_dataset: LightweightOutput,
