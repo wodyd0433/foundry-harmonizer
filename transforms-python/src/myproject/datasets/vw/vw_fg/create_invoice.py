@@ -66,7 +66,7 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
         pl.col("labour_cost_before_tf_usd").sum().alias(Invoice.labor_cost_usd),
         pl.col("additional_cost_before_tf_usd").sum().alias(Invoice.extra_cost_usd),
         pl.col("total_cost_before_tf_usd").sum().alias(Invoice.total_cost_usd),
-        pl.col("claim_type").drop_nulls().unique().sort().alias(Invoice.claim_categories),
+        pl.concat_list(pl.lit(C.CLAIM_CATEGORY)).alias(Invoice.claim_categories),
         # 통화/환율
         pl.col("currency").first().alias(Invoice.currency_code),
         pl.col("exchange_rate").first().alias(Invoice.exchange_rate_to_usd),
