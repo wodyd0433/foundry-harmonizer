@@ -41,7 +41,12 @@ def compute(source, output):
         # 식별 정보
         pl.col("claim_identification_key").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
-        pl.lit(Customer.VW).alias(WarrantyClaim.customer_id),
+        # customer_id: oem 기반 동적 매핑 (통일 기준 적용)
+        # VW/VW_USA → VW_VW, SKODA → VW_SKODA, SEAT → VW_SEAT
+        pl.col("oem").replace(
+            {"VW": "VW_VW", "VW_USA": "VW_VW", "SKODA": "VW_SKODA", "SEAT": "VW_SEAT"},
+            default="VW_VW",
+        ).alias(WarrantyClaim.customer_id),
         pl.lit(C.CLAIM_CATEGORY).alias(WarrantyClaim.claim_category),
         # 날짜/마일리지
         pl.col("repair_date").alias(WarrantyClaim.repair_date),
