@@ -40,8 +40,8 @@ VW Harmonized 의 cost 매핑 및 PK 구성에 관한 컨벤션을 한 곳에 �
   ``"OTHER"`` 와 일관되게 ``"OTHER"`` 채택.
 
 [Project — Master 기반 PN→PJT 매핑]
-- VW Field Action 은 3 개 차종 프로젝트로 구성: ``eUp_VW`` / ``MEB_VW`` /
-  ``EVO_VW``. PJT 명 컨벤션은 ``{차종}_{제조사}`` 형식 (예: ``MEB_VW``).
+- VW Field Action 은 3 개 차종 프로젝트로 구성: ``eUp`` / ``MEB`` / ``EVO``
+  (접미사 없는 클린값; 제조사 구분은 customer_id ``VW_{brand}`` 가 담당).
 - 도메인 담당자 제공 lookup master (``VW Module PN Project Master``) 의
   ``module_pn → pjt`` 매핑으로 분류.
 - 입력 ``demounted_part`` (탈거된 모듈, 원래 차량 PJT 판단 근거) 우선,
@@ -49,10 +49,11 @@ VW Harmonized 의 cost 매핑 및 PK 구성에 관한 컨벤션을 한 곳에 �
 - BatterieModule data_source 의 PN 어순 (``XXXXXX0Z1Y``) 은 표준 어순
   (``0Z1XXXXXXY``) 으로 normalize 후 join.
 - 매핑 단위: ``repair_event_pk`` — 동일 event 안 어느 한 line item 이라도
-  module match 가 있으면 그 event 전체에 동일 PJT 부여 (broadcast).
-- 매핑 실패한 repair event (어느 line item 도 module match 0) 는
-  ``"Invalid_VW"`` 로 분류 (drop 하지 않고 downstream 까지 전파).
-  → 향후 validation rule 들이 이 invalid 청구도 검증하여 추적 가능.
+  module match 가 있으면 그 event 전체에 동일 PJT 부여 (broadcast, 매칭 우선).
+- 매핑 실패한 repair event (어느 line item 도 module match 0) 는 조회 키 유무로 2분할:
+  ``"non_lges"`` (부품번호는 있으나 master 미등재 = LG 부품 아님) / ``"unmatched"``
+  (탈/부착 부품번호 자체 없음). drop 하지 않고 downstream 까지 전파해
+  validation rule 들이 추적 가능.
 """
 
 from datetime import date
@@ -112,9 +113,13 @@ EXTRA_CODE = "OTHER"      # PSA 동일
 # 경로 대신 RID 를 사용하여 데이터셋 rename/이동 시에도 안정적으로 참조한다.
 MODULE_PN_MASTER_PATH = "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"
 
-# Master 매칭 실패한 repair event 에 부여할 project 값. downstream 까지 전파되어
-# validation rule 들이 이 invalid 청구도 검증할 수 있다.
-INVALID_PROJECT = "Invalid_VW"
+# Master 매칭 실패한 repair event 에 부여할 project 값 (2분할). downstream 까지 전파되어
+# validation rule 들이 이 청구도 검증/추적할 수 있다. 두 값 모두 접미사 없는 클린값이라
+# clean_project_expr 에 영향받지 않는다.
+#   - NON_LGES_PROJECT : 조회 키(부품번호)는 있으나 PN→PJT master 에 없음 → LG 부품 아님.
+#   - UNMATCHED_PROJECT: 조회 키(탈/부착 부품번호) 자체가 없음 → 매칭할 PJT 가 없음.
+NON_LGES_PROJECT = "non_lges"
+UNMATCHED_PROJECT = "unmatched"
 
 # ── 제조사 브랜드별 PJT 접미사 (VW Group: VW / SKODA) ──────────────────────────
 # VW Downloader 가 각 행에 부여한 ``brand`` 컬럼(VW/SKODA)에 따라 master PJT 의
@@ -152,7 +157,7 @@ def _apply_brand_suffix(project_col: str, brand: pl.Expr) -> pl.Expr:
 
 # ── Phase 2: customer_id / clean project / category-suffixed PK ──────────────
 # customer_id = "VW_{brand}" (VW_VW / VW_AUDI / VW_SKODA / VW_SEAT). project 는
-# 접미사 없는 클린값(MEB/EVO/eUp/Invalid). FA/FG(카테고리) 구분은 claim_category
+# 접미사 없는 클린값(MEB/EVO/eUp/non_lges/unmatched). FA/FG(카테고리) 구분은 claim_category
 # 컬럼 + 충돌 우려 PK 끝의 category suffix 로 표현한다(Option X: 카테고리별 별도 이벤트).
 def customer_id_expr(claims_lazy: pl.LazyFrame) -> pl.Expr:
     """customer_id = 'VW_{brand}'. brand 컬럼 없으면 'VW_VW'."""
@@ -227,10 +232,13 @@ def apply_project_mapping(
     절차:
       1. demounted_part 우선 normalize, 없으면 mounted_part normalize.
       2. master 와 join → line item 단위 PJT 매칭.
-      3. ``repair_event_pk`` 단위로 PJT broadcast — event 안 매칭이 1 개라도
+      3. ``repair_event_pk`` 단위로 PJT broadcast (매칭 우선) — event 안 매칭이 1 개라도
          있으면 그 event 의 모든 line items 에 동일 PJT 부여.
-      4. event 전체 매칭 0인 경우 ``INVALID_PROJECT`` (``"Invalid_VW"``) 부여.
-         drop 하지 않고 downstream 까지 전파.
+      4. event 전체 매칭 0 인 경우 조회 키(부품번호) 유무로 2분할:
+         - 키 있음 → ``NON_LGES_PROJECT`` (``"non_lges"``): 부품번호는 있으나 master
+           미등재 (LG 부품 아님).
+         - 키 없음 → ``UNMATCHED_PROJECT`` (``"unmatched"``): 매칭할 부품번호 자체 없음.
+         두 경우 모두 drop 하지 않고 downstream 까지 전파.
 
     Returns:
         ``claims_lazy`` 의 모든 원본 컬럼 + ``project`` 컬럼 (null 없음).
@@ -250,23 +258,40 @@ def apply_project_mapping(
             how="left",
         )
         .with_columns(
-            # repair_event 단위 broadcast: event 안의 유일한 non-null PJT (있으면).
-            # 한 event 안에 다른 모듈 PN 이 섞일 가능성은 거의 없지만, 그런 경우
-            # 첫 번째 non-null 을 사용 (deterministic).
-            # event 전체 매칭 0 인 경우 INVALID_PROJECT 로 fallback.
+            # repair_event 단위 broadcast (매칭 우선): event 안의 첫 non-null PJT.
+            # 한 event 안에 다른 모듈 PN 이 섞일 가능성은 거의 없지만, 그런 경우 첫 번째
+            # non-null 을 사용 (deterministic). LG 모듈이 하나라도 매칭되면 그 PJT 가 이긴다.
             pl.col("_line_pjt")
             .drop_nulls()
             .first()
             .over("repair_event_pk")
-            .fill_null(pl.lit(INVALID_PROJECT))
+            .alias("_event_pjt"),
+            # event 안에 조회 키(정규화 부품번호)가 하나라도 있었는지 여부.
+            pl.col("_norm_pn")
+            .is_not_null()
+            .any()
+            .over("repair_event_pk")
+            .alias("_event_has_key"),
+        )
+        .with_columns(
+            # 매칭 실패(_event_pjt is null) 를 조회 키 유무로 2분할:
+            #   - 키 있음 → NON_LGES_PROJECT (부품번호는 있으나 master 미등재 = 비-LGES)
+            #   - 키 없음 → UNMATCHED_PROJECT (매칭할 부품번호 자체가 없음)
+            pl.when(pl.col("_event_pjt").is_not_null())
+            .then(pl.col("_event_pjt"))
+            .when(pl.col("_event_has_key"))
+            .then(pl.lit(NON_LGES_PROJECT))
+            .otherwise(pl.lit(UNMATCHED_PROJECT))
             .alias("_base_project")
         )
-        # Phase 2: project 는 접미사 없는 클린값(MEB/EVO/eUp/Invalid). 제조사 구분은
-        # customer_id(VW_{brand}) 가 담당하므로 여기서 brand 접미사를 붙이지 않고 제거한다.
+        # Phase 2: project 는 접미사 없는 클린값(MEB/EVO/eUp/non_lges/unmatched). 제조사
+        # 구분은 customer_id(VW_{brand}) 가 담당하므로 brand 접미사를 붙이지 않고 제거한다.
+        # master pjt 는 이미 클린이라 clean_project_expr 은 사실상 no-op 이지만, FG 등
+        # 다른 경로 재사용 안전성을 위해 유지한다.
         .with_columns(
             clean_project_expr("_base_project").alias("project")
         )
-        .drop("_norm_pn", "_line_pjt", "_base_project")
+        .drop("_norm_pn", "_line_pjt", "_event_pjt", "_event_has_key", "_base_project")
     )
     return with_match
 
