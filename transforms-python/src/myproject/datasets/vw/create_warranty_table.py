@@ -69,10 +69,18 @@ def compute(
 ) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
+    # 신규 유입분 invoice_date override 컬럼(VW_combined→VW Harmonized 전파). 구 VW
+    # Harmonized 로 폴백되어 컬럼이 없을 수도 있으므로 없으면 null 컬럼으로 보강한다.
+    harmonized_lazy = vw_harmonized.polars(lazy=True)
+    if "invoice_date_override" not in harmonized_lazy.collect_schema().names():
+        harmonized_lazy = harmonized_lazy.with_columns(
+            pl.lit(None, dtype=pl.Date).alias("invoice_date_override")
+        )
+
     # 하이브리드 claim_pk (대리점 claim_key / 본사 _row_seq) 부여 후 claim 단위 집계.
     enriched = (
         C.apply_project_mapping(
-            C.add_pk_columns(vw_harmonized.polars(lazy=True)),
+            C.add_pk_columns(harmonized_lazy),
             module_pn_master.polars(lazy=True),
         )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
@@ -104,6 +112,9 @@ def compute(
         # VW 원천 authoritative 보증 경과 일수(일). claim 단위 대표값(first).
         # 표준 WarrantyClaim 스키마 외 VW 전용 추가 컬럼 — OOW 판정(detect_vw_warranty_out)용.
         pl.first("duration_in_days").alias("warranty_duration_days"),
+        # 신규 유입분 합성 invoice_date override (신규 SKODA 포털=2026-07-16, 그 외 null).
+        # claim 단위 대표값(first). 아래 select 에서 coalesce(override, brand식) 로 사용.
+        pl.first("invoice_date_override").alias("invoice_date_override"),
     )
 
     # ── 협의 TF율 적용 ─────────────────────────────────────────────────────────
@@ -150,7 +161,11 @@ def compute(
         # 이 값은 공통 Warranty Claim·Invoice(VW-{project}-{invoice_date}) 등
         # invoice_date 를 사용하는 모든 다운스트림으로 전파된다.
         # brand 별 합성 invoice date (Phase 2: project 접미사 제거 → brand 기준 판정).
-        C.invoice_date_expr("brand").alias(WarrantyClaim.invoice_date),
+        # 단, 신규 유입분(invoice_date_override non-null; 신규 SKODA 포털 2026-07-16)은
+        # override 값을 우선 사용한다 → 이번에 들어온 데이터가 별도 invoice_date 로 전파.
+        pl.coalesce(
+            [pl.col("invoice_date_override"), C.invoice_date_expr("brand")]
+        ).alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         # ─── Cost (TF=100 raw) ───────────────────────────────────────────
         pl.col("labor_cost_tf100").alias(WarrantyClaim.labor_cost),

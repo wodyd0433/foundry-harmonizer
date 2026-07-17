@@ -57,9 +57,17 @@ def compute(
 ) -> None:
     fx = pl.lit(C.DEFAULT_EXCHANGE_RATE_TO_USD)
 
+    # 신규 유입분 invoice_date override 컬럼(VW_combined→VW Harmonized 전파). 구 VW
+    # Harmonized 로 폴백되어 컬럼이 없을 수도 있으므로 없으면 null 컬럼으로 보강한다.
+    harmonized_lazy = vw_harmonized.polars(lazy=True)
+    if "invoice_date_override" not in harmonized_lazy.collect_schema().names():
+        harmonized_lazy = harmonized_lazy.with_columns(
+            pl.lit(None, dtype=pl.Date).alias("invoice_date_override")
+        )
+
     aggregated = (
         C.apply_project_mapping(
-            vw_harmonized.polars(lazy=True),
+            harmonized_lazy,
             module_pn_master.polars(lazy=True),
         )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
@@ -76,6 +84,9 @@ def compute(
             pl.first("brand").alias("_brand"),
             pl.first("warranty_start_date").alias("_warranty_start_date"),
             pl.first("duration_in_days").alias("_warranty_duration_days"),
+            # 신규 유입분 합성 invoice_date override (신규 SKODA 포털=2026-07-16, 그 외 null).
+            # event 단위 대표값(first). 아래 select 에서 coalesce(override, brand식) 로 사용.
+            pl.first("invoice_date_override").alias("_invoice_date_override"),
             # 청구 라인 수
             pl.len().cast(pl.Int64).alias("claim_count"),
             # Cost SUM (reversal +/- 짝은 abs(tf) 로직 덕분에 cancel 됨)
@@ -154,7 +165,11 @@ def compute(
         # 과거 이 값이 null 이라 ClaimGuard(Repair Event Validation Summary)까지
         # invoice_date 가 전파되지 않았다. Warranty Claim / Invoice 와 동일한 단일 상수.
         # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-03-25, SEAT=2026-03-23, AUDI=2026-03-25).
-        C.invoice_date_expr("_brand").alias(RepairEvent.latest_invoice_date),
+        # 단, 신규 유입분(_invoice_date_override non-null; 신규 SKODA 포털 2026-07-16)은
+        # override 값을 우선 사용한다 (create_warranty_table 와 동일 기준으로 전파).
+        pl.coalesce(
+            [pl.col("_invoice_date_override"), C.invoice_date_expr("_brand")]
+        ).alias(RepairEvent.latest_invoice_date),
         # title = "{VIN} ({repair_date})" (모든 customer 컨벤션 동일)
         (
             pl.col("vin")
