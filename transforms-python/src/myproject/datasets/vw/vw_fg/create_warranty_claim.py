@@ -6,7 +6,6 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
-from myproject.schemas.customer import Customer
 from myproject.schemas.warranty_claim import WarrantyClaim
 
 
@@ -27,6 +26,9 @@ def compute(source, output):
         & pl.col("repair_date").is_not_null()
     )
 
+    # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)
+    df = df.with_columns(C.customer_id_expr().alias("customer_id"))
+
     # PK 생성
     result = df.with_columns(
         C.claim_pk_expr().alias(WarrantyClaim.claim_pk),
@@ -41,12 +43,8 @@ def compute(source, output):
         # 식별 정보
         pl.col("claim_identification_key").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
-        # customer_id: oem 기반 동적 매핑 (통일 기준 적용)
-        # VW/VW_USA → VW_VW, SKODA → VW_SKODA, SEAT → VW_SEAT
-        pl.col("oem").replace(
-            {"VW": "VW_VW", "VW_USA": "VW_VW", "SKODA": "VW_SKODA", "SEAT": "VW_SEAT"},
-            default="VW_VW",
-        ).alias(WarrantyClaim.customer_id),
+        # customer_id: oem 기반 동적 매핑 (C.customer_id_expr() 로 사전 계산됨)
+        pl.col("customer_id").alias(WarrantyClaim.customer_id),
         pl.lit(C.CLAIM_CATEGORY).alias(WarrantyClaim.claim_category),
         # 날짜/마일리지
         pl.col("repair_date").alias(WarrantyClaim.repair_date),

@@ -7,7 +7,6 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
-from myproject.schemas.customer import Customer
 from myproject.schemas.repair_event import RepairEvent
 
 
@@ -21,7 +20,7 @@ def compute(source, output):
     result = df.group_by(RepairEvent.repair_event_pk).agg(
         # 식별 정보 (그룹 내 동일값 → first)
         pl.col("vin").first(),
-        pl.lit(Customer.VW).first().alias(RepairEvent.customer_id),
+        pl.col("customer_id").first().alias(RepairEvent.customer_id),
         pl.lit(C.CLAIM_CATEGORY).first().alias(RepairEvent.claim_category),
         pl.col("project").first(),
         # 날짜/마일리지
@@ -59,7 +58,7 @@ def compute(source, output):
         pl.lit(None, dtype=pl.Utf8).first().alias(RepairEvent.title),
     ).with_columns(
         # project_pk 추가
-        pl.concat_str([pl.lit(f"{C.PK_PREFIX}-"), pl.col("project")]).alias(RepairEvent.project_pk),
+        C.project_pk_expr().alias(RepairEvent.project_pk),
     )
 
     output.write_table(result)

@@ -113,14 +113,8 @@ def compute(
             pl.col("register_install_date").alias(Vehicle.warranty_start_date),
             pl.lit(None, dtype=pl.Date).alias(Vehicle.sold_date),
             pl.lit(None, dtype=pl.Date).alias(Vehicle.customer_delivery_date),
-            (
-                pl.lit("VW_")
-                + pl.coalesce(
-                    pl.col("project").str.extract(r"(VW|SKODA|SEAT|AUDI)", 1),
-                    pl.lit("VW"),
-                )
-            ).alias(Vehicle.customer_id),
-            C.clean_project_expr("project").alias(Vehicle.project),
+            FG_C.customer_id_expr().alias(Vehicle.customer_id),
+            pl.col("project").alias(Vehicle.project),
         )
         .collect()
     )

@@ -9,7 +9,6 @@ from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.claim_labor_item import ClaimLaborItem
-from myproject.schemas.customer import Customer
 
 
 @transform.using(
@@ -29,11 +28,14 @@ def compute(source, output):
     # labour_cost 가 null 이 아닌 행만
     df = df.filter(pl.col("labour_cost_before_tf").is_not_null())
 
+    # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)
+    df = df.with_columns(C.customer_id_expr().alias("customer_id"))
+
     result = df.select(
         C.line_item_pk_expr("LABOR").alias(ClaimLaborItem.claim_labor_item_pk),
         C.claim_pk_expr().alias(ClaimLaborItem.claim_pk),
         pl.col("vin").alias(ClaimLaborItem.vin),
-        pl.lit(Customer.VW).alias(ClaimLaborItem.customer_id),
+        pl.col("customer_id").alias(ClaimLaborItem.customer_id),
         # Labor 식별 — labour_operation 전체 null → 상수값 사용
         pl.lit(C.LABOR_CODE).alias(ClaimLaborItem.labor_code),
         pl.lit(None, dtype=pl.Utf8).alias(ClaimLaborItem.labor_description),

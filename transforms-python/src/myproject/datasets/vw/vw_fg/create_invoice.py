@@ -14,7 +14,6 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
-from myproject.schemas.customer import Customer
 from myproject.schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 
 
@@ -40,6 +39,9 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
         & pl.col("repair_date").is_not_null()
     )
 
+    # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)
+    df = df.with_columns(C.customer_id_expr().alias("customer_id"))
+
     # PK 생성
     df = df.with_columns(
         C.claim_pk_expr().alias("claim_pk"),
@@ -51,7 +53,7 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
     # ── Invoice: invoice_pk 별 집계 ──────────────────────────────────────────
     invoice = df.group_by(Invoice.invoice_pk).agg(
         pl.col("invoice_id").first().alias(Invoice.invoice_id),
-        pl.lit(Customer.VW).first().alias(Invoice.customer_id),
+        pl.col("customer_id").first().alias(Invoice.customer_id),
         pl.col("project").first().alias(Invoice.project),
         pl.col("project_pk").first().alias(Invoice.project_pk),
         pl.col("invoice_date").first().alias(Invoice.invoice_date),

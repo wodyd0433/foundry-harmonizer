@@ -8,7 +8,6 @@ from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.claim_part_item import ClaimPartItem
-from myproject.schemas.customer import Customer
 
 
 @transform.using(
@@ -28,11 +27,14 @@ def compute(source, output):
     # material_cost 가 null 이 아닌 행만 (part cost 가 있는 행)
     df = df.filter(pl.col("material_cost_before_tf").is_not_null())
 
+    # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)
+    df = df.with_columns(C.customer_id_expr().alias("customer_id"))
+
     result = df.select(
         C.line_item_pk_expr("PART").alias(ClaimPartItem.claim_part_item_pk),
         C.claim_pk_expr().alias(ClaimPartItem.claim_pk),
         pl.col("vin").alias(ClaimPartItem.vin),
-        pl.lit(Customer.VW).alias(ClaimPartItem.customer_id),
+        pl.col("customer_id").alias(ClaimPartItem.customer_id),
         # Part 식별
         pl.col("mounted_part").alias(ClaimPartItem.part_number),
         pl.col("part_description").alias(ClaimPartItem.part_description),

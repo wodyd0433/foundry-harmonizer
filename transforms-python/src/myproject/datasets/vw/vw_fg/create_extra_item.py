@@ -9,7 +9,6 @@ from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.claim_extra_item import ClaimExtraItem
-from myproject.schemas.customer import Customer
 
 
 @transform.using(
@@ -32,11 +31,14 @@ def compute(source, output):
         & (pl.col("additional_cost_before_tf").abs() > 0)
     )
 
+    # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)
+    df = df.with_columns(C.customer_id_expr().alias("customer_id"))
+
     result = df.select(
         C.line_item_pk_expr("EXTRA").alias(ClaimExtraItem.claim_extra_item_pk),
         C.claim_pk_expr().alias(ClaimExtraItem.claim_pk),
         pl.col("vin").alias(ClaimExtraItem.vin),
-        pl.lit(Customer.VW).alias(ClaimExtraItem.customer_id),
+        pl.col("customer_id").alias(ClaimExtraItem.customer_id),
         # Extra 식별
         pl.lit(C.EXTRA_CODE).alias(ClaimExtraItem.extra_code),
         pl.lit("Additional Cost").alias(ClaimExtraItem.extra_description),

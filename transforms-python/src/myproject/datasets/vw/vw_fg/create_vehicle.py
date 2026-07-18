@@ -8,7 +8,6 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 from myproject.datasets.vw.vw_fg import _constants as C
-from myproject.schemas.customer import Customer
 from myproject.schemas.vehicle import Vehicle
 
 # VIN 10번째 문자 → Model Year 매핑 (ISO 3779 표준)
@@ -34,6 +33,9 @@ def compute(source, output):
         pl.col("vin").is_not_null() & (pl.col("vin") != "")
     )
 
+    # customer_id 사전 계산 (VIN별 group_by 전에 미리 계산)
+    df = df.with_columns(C.customer_id_expr().alias("customer_id"))
+
     # VIN별 고유 레코드 — 가장 최근 repair_date 기준 첫 행
     result = (
         df.sort("repair_date", descending=True)
@@ -41,7 +43,7 @@ def compute(source, output):
         .first()
         .select(
             pl.col("vin").alias(Vehicle.vin),
-            pl.lit(Customer.VW).alias(Vehicle.customer_id),
+            pl.col("customer_id").alias(Vehicle.customer_id),
             pl.col("project").alias(Vehicle.project),
             # VIN 10번째 문자에서 Model Year 추출 (ISO 3779)
             pl.col("vin").str.slice(9, 1).replace_strict(VIN_YEAR_MAP, default=None).alias(Vehicle.model_year),
