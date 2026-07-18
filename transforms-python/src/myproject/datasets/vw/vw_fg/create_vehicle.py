@@ -11,6 +11,16 @@ from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.customer import Customer
 from myproject.schemas.vehicle import Vehicle
 
+# VIN 10번째 문자 → Model Year 매핑 (ISO 3779 표준)
+VIN_YEAR_MAP = {
+    "A": "2010", "B": "2011", "C": "2012", "D": "2013", "E": "2014",
+    "F": "2015", "G": "2016", "H": "2017", "J": "2018", "K": "2019",
+    "L": "2020", "M": "2021", "N": "2022", "P": "2023", "R": "2024",
+    "S": "2025", "T": "2026", "V": "2027", "W": "2028", "X": "2029",
+    "Y": "2030", "1": "2001", "2": "2002", "3": "2003", "4": "2004",
+    "5": "2005", "6": "2006", "7": "2007", "8": "2008", "9": "2009",
+}
+
 
 @transform.using(
     source=Input(C.VW_CLAIMS_INITIAL_RID),
@@ -33,9 +43,9 @@ def compute(source, output):
             pl.col("vin").alias(Vehicle.vin),
             pl.lit(Customer.VW).alias(Vehicle.customer_id),
             pl.col("project").alias(Vehicle.project),
-            # VW FG 에서 제공되지 않는 Vehicle 정보 (null)
-            pl.lit(None, dtype=pl.Utf8).alias(Vehicle.model_year),
-            pl.lit(None, dtype=pl.Utf8).alias(Vehicle.model),
+            # VIN 10번째 문자에서 Model Year 추출 (ISO 3779)
+            pl.col("vin").str.slice(9, 1).replace_strict(VIN_YEAR_MAP, default=None).alias(Vehicle.model_year),
+            pl.col("sales_model").alias(Vehicle.model),
             pl.col("production_date").alias(Vehicle.assembly_date),
             pl.col("register_install_date").alias(Vehicle.warranty_start_date),
             pl.lit(None, dtype=pl.Date).alias(Vehicle.sold_date),
