@@ -8,7 +8,7 @@ VW Field General Invoice Parser 에서 전처리된 VW Claims Initial 데이터�
   → Module PN→PJT 매핑 불필요 (upstream 에서 처리됨)
 - 환율: 행별 개별 환율 (고정값 아님) — Claims Initial 의 `exchange_rate` 컬럼
 - invoice_date: 실제값 사용 (합성 날짜 불필요) — Claims Initial 의 `invoice_date` 컬럼
-- PK prefix: "VW-FG-" (VW Field Action "VW-" 와 충돌 방지)
+- PK suffix: "-General" (VW FA "-Specific" 와 동일 패턴, VW-FG- 접두사 방식 폐기)
 - claim_category: "General" (VW FA 는 "Action")
 - Negotiated TF: 미적용 (최초 청구 금액 검증 목적)
 
@@ -19,14 +19,17 @@ FG 는 brand 컬럼 대신 oem 컬럼을 사용한다.
   - SKODA       → VW_SKODA
   - SEAT        → VW_SEAT
 
-[PK 설계 — Phase 2: customer_id 포함]
+[PK 설계 — Phase 2: customer_id 포함 + category suffix]
 모든 PK 에 customer_id 를 포함하여 OEM 별 구분을 보장한다.
-VW FA 의 PK 설계(customer_id + category suffix)와 일관성 유지.
-  - claim_pk: "VW-FG-{customer_id}-{vin}-{note_number}-{running_number}"
-  - repair_event_pk: "VW-FG-{customer_id}-{vin}-{repair_date}"
+VW FA 의 PK 설계(customer_id + category suffix)와 **완전히 동일한 규칙** 적용:
+  - claim_pk: "{customer_id}-{vin}-{note_number}-{running_number}-General"
+  - repair_event_pk: "{customer_id}-{vin}-{repair_date}-General"
   - line_item_pk: claim_pk + "-PART"/"-LABOR"/"-EXTRA"
-  - invoice_pk: "VW-FG-{customer_id}-{project}-{invoice_date}-{note_number}"
-  - project_pk: "VW-FG-{customer_id}-{project}"
+  - invoice_pk: "{customer_id}-{project}-{invoice_date}-{note_number}-General"
+  - project_pk: "{customer_id}-{project}" (category 무관, Specific/General 공유)
+
+과거 PK_PREFIX("VW-FG-") 접두사 방식에서, VW FA 와 동일한 접미사("-General")
+방식으로 전환. project_pk 는 접미사 없이 Project 객체 PK 와 직접 매칭.
 
 선결: 모든 PK 함수는 pl.col("customer_id") 를 참조하므로,
 호출 전에 customer_id 컬럼이 사전 계산되어 있어야 한다.
@@ -50,8 +53,11 @@ import polars as pl
 CLAIM_CATEGORY = "General"  # VW Field Action = "Action"
 COMPONENT = "Module"        # Volvo 동일
 
-# ── PK prefix ────────────────────────────────────────────────────────────────
-PK_PREFIX = "VW-FG"
+# ── PK category suffix (VW FA 의 "-Specific" 와 동일 패턴) ─────────────────
+# 과거 PK_PREFIX = "VW-FG" 접두사 방식 → 접미사("-General") 방식으로 전환.
+# VW FA(_constants.py)의 repair_event_pk_expr / claim_pk_expr 가 "-Specific"
+# 접미사를 붙이는 것과 동일한 패턴. Project PK 는 접미사 없이 공유.
+PK_CATEGORY_SUFFIX = "General"
 
 # ── Item 코드 ────────────────────────────────────────────────────────────────
 LABOR_CODE = "labor"   # labour_operation 이 전체 null → 상수값 사용
@@ -100,15 +106,14 @@ def customer_id_expr() -> pl.Expr:
 # 호출 전에 customer_id 컬럼이 사전 계산되어 있어야 한다.
 
 def claim_pk_expr() -> pl.Expr:
-    """VW FG claim_pk: "VW-FG-{customer_id}-{vin}-{note_number}-{running_number}"
+    """VW FG claim_pk: "{customer_id}-{vin}-{note_number}-{running_number}-General"
 
-    VW Claims Initial 의 각 행은 (vin, note_number, running_number) 조합으로
-    고유하므로 별도의 sequence 생성 불필요.
+    VW FA 의 claim_pk_expr 와 동일한 접미사 패턴. VW Claims Initial 의 각 행은
+    (vin, note_number, running_number) 조합으로 고유하므로 별도의 sequence 생성 불필요.
     선결: customer_id 컬럼 존재.
     """
     return pl.concat_str(
         [
-            pl.lit(f"{PK_PREFIX}-"),
             pl.col("customer_id"),
             pl.lit("-"),
             pl.col("vin"),
@@ -116,24 +121,26 @@ def claim_pk_expr() -> pl.Expr:
             pl.col("note_number"),
             pl.lit("-"),
             pl.col("running_number").cast(pl.Utf8),
+            pl.lit(f"-{PK_CATEGORY_SUFFIX}"),
         ]
     )
 
 
 def repair_event_pk_expr() -> pl.Expr:
-    """VW FG repair_event_pk: "VW-FG-{customer_id}-{vin}-{repair_date}"
+    """VW FG repair_event_pk: "{customer_id}-{vin}-{repair_date}-General"
 
+    VW FA 의 repair_event_pk_expr(category="Specific") 와 동일한 접미사 패턴.
     동일 (vin, repair_date) 를 공유하는 모든 claim 이 하나의 수리 이벤트로 집계됨.
     선결: customer_id 컬럼 존재.
     """
     return pl.concat_str(
         [
-            pl.lit(f"{PK_PREFIX}-"),
             pl.col("customer_id"),
             pl.lit("-"),
             pl.col("vin"),
             pl.lit("-"),
             pl.col("repair_date").cast(pl.Utf8),
+            pl.lit(f"-{PK_CATEGORY_SUFFIX}"),
         ]
     )
 
@@ -142,7 +149,8 @@ def line_item_pk_expr(suffix: str) -> pl.Expr:
     """VW FG line item PK: claim_pk + "-{suffix}"
 
     suffix: "PART", "LABOR", "EXTRA"
-    claim_pk 가 행 단위 고유이므로 suffix 로 item 타입 구분만 추가하면 됨.
+    claim_pk 가 이미 "-General" 접미사를 포함하므로, 그 뒤에 item type suffix 추가.
+    결과: "{customer_id}-{vin}-{note}-{running}-General-{suffix}"
     선결: customer_id 컬럼 존재 (claim_pk_expr 내부 참조).
     """
     return pl.concat_str(
@@ -154,14 +162,13 @@ def line_item_pk_expr(suffix: str) -> pl.Expr:
 
 
 def invoice_pk_expr() -> pl.Expr:
-    """VW FG invoice_pk: "VW-FG-{customer_id}-{project}-{invoice_date}-{note_number}"
+    """VW FG invoice_pk: "{customer_id}-{project}-{invoice_date}-{note_number}-General"
 
-    note_number 가 인보이스 식별자 역할. customer_id + project + invoice_date 로 그룹화.
+    VW FA 와 동일한 접미사 패턴. note_number 가 인보이스 식별자 역할.
     선결: customer_id 컬럼 존재.
     """
     return pl.concat_str(
         [
-            pl.lit(f"{PK_PREFIX}-"),
             pl.col("customer_id"),
             pl.lit("-"),
             pl.col("project"),
@@ -169,6 +176,7 @@ def invoice_pk_expr() -> pl.Expr:
             pl.col("invoice_date").cast(pl.Utf8),
             pl.lit("-"),
             pl.col("note_number"),
+            pl.lit(f"-{PK_CATEGORY_SUFFIX}"),
         ]
     )
 
@@ -185,14 +193,15 @@ VALID_PROJECTS = [
 
 
 def project_pk_expr() -> pl.Expr:
-    """project_pk: "VW-FG-{customer_id}-{project}" — Invoice Project Link 에서 사용.
+    """project_pk: "{customer_id}-{project}" — Project 객체 PK 와 직접 매칭.
 
+    VW FA 의 project_pk 와 동일한 포맷. category suffix 없이 Specific/General 공유.
+    merge_project.py 가 생성하는 Project 객체의 PK 포맷과 정확히 일치.
     customer_id 포함으로 동일 project(MEB) 를 사용하는 서로 다른 OEM 이 구분됨.
     선결: customer_id 컬럼 존재.
     """
     return pl.concat_str(
         [
-            pl.lit(f"{PK_PREFIX}-"),
             pl.col("customer_id"),
             pl.lit("-"),
             pl.col("project"),
