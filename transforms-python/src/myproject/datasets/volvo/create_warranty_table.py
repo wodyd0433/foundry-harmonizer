@@ -48,6 +48,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.first("invoiceDate"),
             pl.first("currency"),
             pl.first("filename_invoice"),
+            pl.first("claim_category"),
             pl.first("dtc_llm"),
             pl.first("dtc").alias("dtc_raw"),
             # Sum costs (each row = per-module cost)
@@ -90,12 +91,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("claim_number").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.lit(Customer.VOLVO).alias(WarrantyClaim.customer_id),
-        pl.when(
-            (pl.col("project") == "519H") & pl.col("dtc_raw").list.join(",").fill_null("").str.contains("LRDV")
-        )
-        .then(pl.lit("Specific"))
-        .otherwise(pl.lit("General"))
-        .alias(WarrantyClaim.claim_category),
+        pl.col("claim_category").alias(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col("mileage").alias(WarrantyClaim.mileage),
         pl.col("mileage_type").alias(WarrantyClaim.mileage_type),
