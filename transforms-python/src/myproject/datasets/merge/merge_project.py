@@ -40,10 +40,10 @@ def compute(
         .filter(
             pl.col(Project.customer_id).is_not_null()
             & pl.col("project").is_not_null()
-            # VW 그룹만 통과: FA/AUDI FG 는 VW_{brand}(VW_VW/VW_AUDI/VW_SKODA/VW_SEAT),
-            # 미이관 VW FG 는 bare "VW". 둘 다 "VW" 로 시작하므로 starts_with 로 한정한다.
+            # VW 그룹만 통과: FA/VW FG/AUDI FG 모두 VW_{brand}(VW_VW/VW_AUDI/VW_SKODA/
+            # VW_SEAT)로 이관 완료. bare "VW" 는 은퇴했으므로 "VW_" 로 정확히 한정한다.
             # (전 OEM 병합본에서 나머지 10개 OEM 은 여기서 제외됨)
-            & pl.col(Project.customer_id).str.starts_with("VW")
+            & pl.col(Project.customer_id).str.starts_with("VW_")
         )
         .with_columns(
             pl.col("project").alias(Project.project_id),
