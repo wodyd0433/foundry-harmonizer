@@ -93,9 +93,28 @@ class WarrantyClaim:
     ) = SCHEMA.names()
 
     @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
+    def checks(prefix: str = "", output: bool = False) -> list[Check]:
+        """Return data quality checks for Warranty Claim datasets.
+
+        Args:
+            prefix: Label prefix for check names (e.g. customer ID).
+            output: If True, include strict value-level checks that should
+                    only be enforced after sanitization (i.e. on the merge output).
+        """
         label = f"{prefix} - " if prefix else ""
-        return [
+        base = [
             Check(E.primary_key(WarrantyClaim.claim_pk), f"{label}Primary key", on_error="FAIL"),
             Check(E.schema().contains(WarrantyClaim.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]
+        if output:
+            base.append(
+                Check(
+                    E.all(
+                        E.col(WarrantyClaim.mileage_type).non_null(),
+                        E.col(WarrantyClaim.mileage_type).is_in("kilometer", "mile"),
+                    ),
+                    f"{label}Mileage type must be 'kilometer' or 'mile'",
+                    on_error="FAIL",
+                )
+            )
+        return base
