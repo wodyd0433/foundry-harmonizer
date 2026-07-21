@@ -1,15 +1,13 @@
-"""HKMC Invoice — Groups warranty claims by invoice_id (site + period) to produce Invoice objects.
+"""HKMC Invoice — Groups warranty claims by invoice_id + project to produce Invoice objects.
 
-HKMC structure differs from other customers:
-  - Other customers: 1 project = 1 invoice
-  - HKMC: multiple projects in 1 invoice (monthly), 2 sites (HQ / WA)
-  - So there are 2 invoices per month: HQ_YYYYMM and WA_YYYYMM
-
-invoice_pk = HKMC-{invoice_id}  (e.g., HKMC-HQ_202604)
+HKMC structure:
+  - 2 sites (HQ / WA), monthly invoicing
+  - Multiple projects in 1 month/site → one Invoice per project per month per site
+  - invoice_pk = HKMC-{invoice_id}-{project}  (e.g., HKMC-HQ_202604-HQ_2604_001)
 
 Also produces:
   - Invoice-Claim link table (one row per claim)
-  - Invoice-Project link table (N:M, one invoice → many projects)
+  - Invoice-Project link table (1:1, one invoice → one project)
 """
 
 import polars as pl
@@ -42,9 +40,13 @@ def compute(
     claims_df = hkmc_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null() & pl.col("invoice_id").is_not_null())
 
-    # invoice_pk: one per site per month (e.g., HKMC-HQ_202604)
+    # invoice_pk: one per project per site per month (e.g., HKMC-HQ_202604-HQ_2604_001)
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.HKMC) + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8)).alias("invoice_pk"),
+        (
+            pl.lit(Customer.HKMC) + pl.lit("-")
+            + pl.col("invoice_id").cast(pl.Utf8) + pl.lit("-")
+            + pl.col("project").fill_null("").cast(pl.Utf8)
+        ).alias("invoice_pk"),
     )
 
     # Invoice-Claim Link (one row per claim)
@@ -55,7 +57,7 @@ def compute(
     )
     output_link.write_table(link_df)
 
-    # Invoice-Project Link (N:M — one invoice contains many projects)
+    # Invoice-Project Link (1:1 — each invoice maps to exactly one project)
     inv_proj_link = (
         claims_with_pk
         .select(
@@ -67,8 +69,8 @@ def compute(
     )
     output_invoice_project_link.write_table(inv_proj_link)
 
-    # Invoice aggregation — group by invoice_id (site + period)
-    invoices = claims_with_pk.group_by("invoice_id", "invoice_pk").agg(
+    # Invoice aggregation — group by invoice_id + project
+    invoices = claims_with_pk.group_by("invoice_id", "invoice_pk", "project").agg(
         pl.col("invoice_date").first().alias("invoice_date"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
@@ -88,8 +90,8 @@ def compute(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.HKMC).alias(Invoice.customer_id),
-        pl.lit(None).cast(pl.Utf8).alias(Invoice.project),
-        pl.lit(None).cast(pl.Utf8).alias(Invoice.project_pk),
+        pl.col("project").alias(Invoice.project),
+        (pl.lit(Customer.HKMC) + pl.lit("-") + pl.col("project").fill_null("")).alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),
@@ -103,7 +105,7 @@ def compute(
         pl.col("extra_cost_usd").alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd").alias(Invoice.total_cost_usd),
         pl.col("claim_categories").alias(Invoice.claim_categories),
-        (pl.lit(Customer.HKMC) + pl.lit(" Invoice ") + pl.col("invoice_id").cast(pl.Utf8)).alias(Invoice.title),
+        (pl.lit(Customer.HKMC) + pl.lit(" Invoice ") + pl.col("invoice_id").cast(pl.Utf8) + pl.lit(" ") + pl.col("project").fill_null("").cast(pl.Utf8)).alias(Invoice.title),
     )
 
     output_dataset.write_table(result)
