@@ -220,7 +220,9 @@ def compute(
         .join(country_code_df, left_on="country_raw", right_on="iso_alpha2", how="left")
         .with_columns(
             pl.col("mileage_value").cast(pl.Int64).alias(WarrantyClaim.mileage),
-            pl.lit("km").alias(WarrantyClaim.mileage_type),
+            # "km"이 아니라 "kilometer" — BMW/HKMC/PSA/VOLVO/VW 등 다른 미터법
+            # 고객사 표준(및 All Warranty Conditions 데이터셋)과 정렬 (2026-07-21)
+            pl.lit("kilometer").alias(WarrantyClaim.mileage_type),
             pl.col("country_raw").alias(WarrantyClaim.country),
             pl.col("continent_common_code").alias(WarrantyClaim.market),
         )
