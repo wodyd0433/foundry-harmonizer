@@ -121,13 +121,6 @@ MODULE_PN_MASTER_PATH = "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d6
 NON_LGES_PROJECT = "non_lges"
 UNMATCHED_PROJECT = "unmatched"
 
-# 부품번호(매칭 키)가 없는 AUDI Field Specific claim 의 임시 기본 project.
-# 신규 AUDI(Kulanz Details) 원천은 아직 Demounted/Mounted_Part 컬럼이 없어 PN 매칭이
-# 불가하나, 기존 AUDI FS 는 100% MEB(동일 Q4 e-tron 차종)이므로 향후 부품번호 유입
-# 전까지 기존 2개 데이터셋과 동일하게 MEB 로 간주한다(요청사항). 부품번호가 유입되면
-# 정상 PN 매칭 경로가 우선하여 자연히 대체된다.
-AUDI_NO_KEY_PROJECT = "MEB"
-
 # ── 제조사 브랜드별 PJT 접미사 (VW Group: VW / SKODA) ──────────────────────────
 # VW Downloader 가 각 행에 부여한 ``brand`` 컬럼(VW/SKODA)에 따라 master PJT 의
 # 접미사(``_VW``)를 해당 브랜드로 치환한다. SKODA 는 VW 파이프라인을 그대로 타되
@@ -281,22 +274,13 @@ def apply_project_mapping(
             .alias("_event_has_key"),
         )
         .with_columns(
-            # 매칭 실패(_event_pjt is null) 를 조회 키 유무 / brand 로 분류:
+            # 매칭 실패(_event_pjt is null) 를 조회 키 유무로 2분할:
             #   - 키 있음 → NON_LGES_PROJECT (부품번호는 있으나 master 미등재 = 비-LGES)
-            #   - 키 없음 + AUDI brand → AUDI_NO_KEY_PROJECT ("MEB", 아래 주석 참조)
-            #   - 키 없음 + 그 외 brand → UNMATCHED_PROJECT (매칭할 부품번호 자체가 없음)
-            #
-            # [AUDI 예외/임시] 신규 AUDI Field Specific(Kulanz Details)은 현재 Demounted/
-            # Mounted_Part 컬럼이 없어 전량 조회 키가 없다. 기존 AUDI FS 가 100% MEB 이므로
-            # 향후 부품번호 유입 전까지 AUDI brand 의 키 없는 claim 을 기존 2개 데이터셋과
-            # 동일하게 MEB 로 간주한다(요청사항). 부품번호가 유입되면 위 정상 PN 매칭
-            # (_event_pjt / _event_has_key) 이 우선하여 자연히 대체된다.
+            #   - 키 없음 → UNMATCHED_PROJECT (매칭할 부품번호 자체가 없음)
             pl.when(pl.col("_event_pjt").is_not_null())
             .then(pl.col("_event_pjt"))
             .when(pl.col("_event_has_key"))
             .then(pl.lit(NON_LGES_PROJECT))
-            .when(_brand_expr(claims_lazy) == pl.lit("AUDI"))
-            .then(pl.lit(AUDI_NO_KEY_PROJECT))
             .otherwise(pl.lit(UNMATCHED_PROJECT))
             .alias("_base_project")
         )
