@@ -337,6 +337,6 @@ def compute(
         pl.col(WarrantyClaim.invoice_filename),
     )
 
-    result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
+    result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP, default=None))
 
     output_dataset.write_table(result)
