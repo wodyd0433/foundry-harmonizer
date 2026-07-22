@@ -38,7 +38,7 @@ def compute(source, output):
         # Part 식별
         pl.col("mounted_part").alias(ClaimPartItem.part_number),
         pl.col("part_description").alias(ClaimPartItem.part_description),
-        pl.lit(1, dtype=pl.Int64).alias(ClaimPartItem.quantity),
+        pl.col("part_quantity").alias(ClaimPartItem.quantity),
         # 비용
         pl.col("material_cost_before_tf").alias(ClaimPartItem.part_cost),
         pl.col("currency").alias(ClaimPartItem.currency_code),

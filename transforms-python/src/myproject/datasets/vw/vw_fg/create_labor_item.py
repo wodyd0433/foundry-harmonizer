@@ -39,7 +39,7 @@ def compute(source, output):
         # Labor 식별 — labour_operation 전체 null → 상수값 사용
         pl.lit(C.LABOR_CODE).alias(ClaimLaborItem.labor_code),
         pl.lit(None, dtype=pl.Utf8).alias(ClaimLaborItem.labor_description),
-        pl.col("time_units").alias(ClaimLaborItem.labor_hours),
+        (pl.col("time_units") / 100).alias(ClaimLaborItem.labor_hours),
         # 비용
         pl.col("labour_cost_before_tf").alias(ClaimLaborItem.labor_cost),
         pl.col("labour_rate").alias(ClaimLaborItem.cost_per_hour),
