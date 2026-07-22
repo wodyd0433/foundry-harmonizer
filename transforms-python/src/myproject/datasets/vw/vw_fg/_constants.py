@@ -53,6 +53,12 @@ import polars as pl
 CLAIM_CATEGORY = "General"  # VW Field Action = "Action"
 COMPONENT = "Module"        # Volvo 동일
 
+# ── Invoice Type 필터 ────────────────────────────────────────────────────────
+# Credit 인보이스 제외: Debit 인보이스만 시스템에 포함.
+# Credit 인보이스가 도착하면 기존 Debit 검증 결과가 상계되는 문제 방지.
+# 원본 데이터(VW Claims Initial)에는 Credit 데이터가 보존됨.
+DEBIT_INVOICE_TYPE = "Debit"
+
 # ── PK category suffix (VW FA 의 "-Specific" 와 동일 패턴) ─────────────────
 # 과거 PK_PREFIX = "VW-FG" 접두사 방식 → 접미사("-General") 방식으로 전환.
 # VW FA(_constants.py)의 repair_event_pk_expr / claim_pk_expr 가 "-Specific"

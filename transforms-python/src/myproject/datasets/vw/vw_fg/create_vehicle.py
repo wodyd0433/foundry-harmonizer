@@ -28,9 +28,11 @@ VIN_YEAR_MAP = {
 def compute(source, output):
     df = source.polars(lazy=True)
 
-    # 완전 중복 제거 + null VIN 필터
+    # 완전 중복 제거 + null VIN 필터 + Credit 인보이스 제외
     df = df.unique().filter(
-        pl.col("vin").is_not_null() & (pl.col("vin") != "")
+        pl.col("vin").is_not_null()
+        & (pl.col("vin") != "")
+        & (pl.col("invoice_type") == C.DEBIT_INVOICE_TYPE)
     )
 
     # customer_id 사전 계산 (VIN별 group_by 전에 미리 계산)

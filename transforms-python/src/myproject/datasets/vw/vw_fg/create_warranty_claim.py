@@ -19,11 +19,12 @@ def compute(source, output):
     # 완전 중복 행 제거 (upstream 파싱 이슈로 일부 note에 exact duplicate 존재)
     df = df.unique()
 
-    # null VIN 또는 repair_date 필터링 (PK 생성 불가)
+    # null VIN 또는 repair_date 필터링 (PK 생성 불가) + Credit 인보이스 제외
     df = df.filter(
         pl.col("vin").is_not_null()
         & (pl.col("vin") != "")
         & pl.col("repair_date").is_not_null()
+        & (pl.col("invoice_type") == C.DEBIT_INVOICE_TYPE)
     )
 
     # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)

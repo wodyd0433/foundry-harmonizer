@@ -17,11 +17,12 @@ from myproject.schemas.claim_part_item import ClaimPartItem
 def compute(source, output):
     df = source.polars(lazy=True)
 
-    # 중복 제거 + null VIN/repair_date 필터
+    # 중복 제거 + null VIN/repair_date 필터 + Credit 인보이스 제외
     df = df.unique().filter(
         pl.col("vin").is_not_null()
         & (pl.col("vin") != "")
         & pl.col("repair_date").is_not_null()
+        & (pl.col("invoice_type") == C.DEBIT_INVOICE_TYPE)
     )
 
     # material_cost 가 null 이 아닌 행만 (part cost 가 있는 행)

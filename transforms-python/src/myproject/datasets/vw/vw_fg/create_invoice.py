@@ -32,11 +32,12 @@ from myproject.schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectL
 def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_out):
     df = source.polars(lazy=True)
 
-    # 중복 제거 + null 필터
+    # 중복 제거 + null 필터 + Credit 인보이스 제외
     df = df.unique().filter(
         pl.col("vin").is_not_null()
         & (pl.col("vin") != "")
         & pl.col("repair_date").is_not_null()
+        & (pl.col("invoice_type") == C.DEBIT_INVOICE_TYPE)
     )
 
     # customer_id 사전 계산 (PK 함수가 pl.col("customer_id") 를 참조)

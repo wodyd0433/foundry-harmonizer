@@ -18,11 +18,12 @@ from myproject.schemas.claim_extra_item import ClaimExtraItem
 def compute(source, output):
     df = source.polars(lazy=True)
 
-    # 중복 제거 + null VIN/repair_date 필터
+    # 중복 제거 + null VIN/repair_date 필터 + Credit 인보이스 제외
     df = df.unique().filter(
         pl.col("vin").is_not_null()
         & (pl.col("vin") != "")
         & pl.col("repair_date").is_not_null()
+        & (pl.col("invoice_type") == C.DEBIT_INVOICE_TYPE)
     )
 
     # additional_cost > 0 인 행만 (extra cost 가 있는 행)
