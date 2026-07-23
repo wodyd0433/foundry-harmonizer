@@ -197,6 +197,9 @@ def compute(
         pl.col("project_calculated").alias(ClaimPartItem.project),
         # component
         pl.col("component_calculated").alias(ClaimPartItem.component),
+        # provenance fields from the original RSA invoice
+        pl.col("Invoice_file_number").alias(ClaimPartItem.source_invoice_id),
+        pl.col("source_file").alias(ClaimPartItem.source_file_name),
     ).select(ClaimPartItem.SCHEMA.names())
 
     output_dataset.write_table(result)
