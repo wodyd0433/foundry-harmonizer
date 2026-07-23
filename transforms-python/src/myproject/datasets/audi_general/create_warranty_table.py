@@ -17,8 +17,8 @@ Architecture:
   - CONCAT → final output
 
 repair_event_pk:
-  - Audi-specific: 14-day OR 20km tolerance (GSW benchmark OR logic)
-  - Same group if date_diff ≤ 14 OR mileage_diff ≤ 20km
+  - Audi-specific: 7-day OR 15km tolerance (aligned with Claim Validation grouping)
+  - Same group if date_diff ≤ 7 OR mileage_diff ≤ 15km
   - Applied only to base claims (Extra claims have no VIN → repair_event_pk = NULL)
 """
 
@@ -31,8 +31,8 @@ from ...schemas.customer import Customer
 # ═══════════════════════════════════════════════════════════════════════
 # Constants
 # ═══════════════════════════════════════════════════════════════════════
-REPAIR_EVENT_DATE_TOLERANCE_DAYS = 14  # Audi-specific (GSW/RSA: 7)
-REPAIR_EVENT_MILEAGE_TOLERANCE = 20    # km — GSW benchmark (GSW: 80, DT/RU: 50)
+REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7   # Audi-specific (aligned with Claim Validation grouping)
+REPAIR_EVENT_MILEAGE_TOLERANCE = 15    # km (aligned with Claim Validation grouping)
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -49,8 +49,8 @@ def _assign_repair_event_pk(
 
     Logic:
       - Sort by (vin, repair_date, mileage)
-      - Same group: date_diff ≤ 14 OR mileage_diff ≤ 20  (either within tolerance)
-      - New group:  date_diff > 14 AND mileage_diff > 20  (both exceed tolerance)
+      - Same group: date_diff ≤ 7 OR mileage_diff ≤ 15  (either within tolerance)
+      - New group:  date_diff > 7 AND mileage_diff > 15  (both exceed tolerance)
       - PK = "AUDI-{vin}-{min_repair_date_in_group}-{group_idx}"
 
     Note: ~1% of claim pairs are affected by OR vs AND logic difference.
@@ -228,7 +228,7 @@ def compute(
         (pl.col(WarrantyClaim.labor_cost_usd_tf) + pl.col(WarrantyClaim.part_cost_usd_tf) + pl.col(WarrantyClaim.extra_cost_usd_tf)).alias(WarrantyClaim.total_cost_usd_tf),
     )
 
-    # ─── A6: Assign repair_event_pk (14-day OR 20km, GSW benchmark) ──
+    # ─── A6: Assign repair_event_pk (7-day OR 15km, aligned with Claim Validation) ──
     base = _assign_repair_event_pk(base, Customer.AUDI, REPAIR_EVENT_DATE_TOLERANCE_DAYS, REPAIR_EVENT_MILEAGE_TOLERANCE)
 
     # ══════════════════════════════════════════════════════════════════
