@@ -126,6 +126,12 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.30be1b43-f2eb-4267-8c7c-b1f2acf22897"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Validations/Repair\
+    \ Event Validation Summary"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.42a5c307-45d8-40c3-8c1a-820ea97c39ea"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Warranty\
     \ Claim Contestable Cost"
   modes:
