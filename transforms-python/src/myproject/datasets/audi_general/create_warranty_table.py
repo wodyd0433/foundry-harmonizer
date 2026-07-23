@@ -19,7 +19,7 @@ Architecture:
 repair_event_pk:
   - Audi-specific: 7-day OR 15km tolerance (aligned with Claim Validation grouping)
   - Same group if date_diff ≤ 7 OR mileage_diff ≤ 15km
-  - Applied only to base claims (Extra claims have no VIN → repair_event_pk = NULL)
+  - VIN NULL claims: one surrogate event per claim using claim_pk + "-RE"
 """
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
@@ -57,18 +57,36 @@ def _assign_repair_event_pk(
     Stale data risk (6.6% of VIN pairs with identical km across 4-5 year gaps)
     exists but is accepted for consistency with GSW benchmark approach.
     """
-    # Only process rows with valid VIN and repair_date
+    # Keep the existing VIN/date grouping path unchanged.
     has_vin = df.filter(
         pl.col(WarrantyClaim.vin).is_not_null()
         & pl.col(WarrantyClaim.repair_date).is_not_null()
     )
+
+    # VIN NULL claims cannot participate in VIN-based grouping.
+    # Assign one deterministic surrogate repair event per claim.
     no_vin = df.filter(
         pl.col(WarrantyClaim.vin).is_null()
-        | pl.col(WarrantyClaim.repair_date).is_null()
-    ).with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_event_pk))
+    ).with_columns(
+        (
+            pl.col(WarrantyClaim.claim_pk)
+            + pl.lit("-RE")
+        ).alias(WarrantyClaim.repair_event_pk)
+    )
+
+    # A present VIN with a missing repair date is not a NoVIN claim and
+    # therefore keeps the existing NULL repair_event_pk behavior.
+    missing_repair_date = df.filter(
+        pl.col(WarrantyClaim.vin).is_not_null()
+        & pl.col(WarrantyClaim.repair_date).is_null()
+    ).with_columns(
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_event_pk)
+    )
+
+    ungroupable = pl.concat([no_vin, missing_repair_date], how="diagonal")
 
     if has_vin.height == 0:
-        return no_vin
+        return ungroupable
 
     # Sort by VIN + repair_date + mileage
     sorted_df = has_vin.sort([WarrantyClaim.vin, WarrantyClaim.repair_date, WarrantyClaim.mileage])
@@ -123,7 +141,7 @@ def _assign_repair_event_pk(
 
     sorted_df = sorted_df.drop(["_date_diff", "_mileage_diff", "_new_group", "_group_id", "_group_min_date"])
 
-    return pl.concat([sorted_df, no_vin], how="diagonal")
+    return pl.concat([sorted_df, ungroupable], how="diagonal")
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -240,7 +258,10 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.vin),
         pl.col("customer_id").alias(WarrantyClaim.customer_id),
         pl.lit("General").alias(WarrantyClaim.claim_category),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_event_pk),
+        (
+            pl.col("claim_pk")
+            + pl.lit("-RE")
+        ).alias(WarrantyClaim.repair_event_pk),
         pl.lit(None).cast(pl.Int64).alias(WarrantyClaim.mileage),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.mileage_type),
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.repair_date),
