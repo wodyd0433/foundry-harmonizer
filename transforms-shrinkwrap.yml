@@ -126,6 +126,12 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.30be1b43-f2eb-4267-8c7c-b1f2acf22897"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Warranty\
+    \ Claim Contestable Cost"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.fea1da43-8dd1-4000-9cbb-8fe6385cbcf5"
 - alias: "ri.foundry.main.dataset.004ac027-99ec-49dc-bccd-e5f3f3485c55"
   modes:
   - "BUILD"
@@ -1102,6 +1108,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.90db68b1-365f-4b30-af35-80c1ea4c290c"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.90db68b1-365f-4b30-af35-80c1ea4c290c"
 - alias: "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
@@ -1263,6 +1270,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.b62b56e2-39fc-43dd-a548-7ce9341332ee"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.b62b56e2-39fc-43dd-a548-7ce9341332ee"
 - alias: "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"
@@ -1457,6 +1465,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.d97eabc1-7636-4120-b949-c3c4aa202c53"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.d97eabc1-7636-4120-b949-c3c4aa202c53"
 - alias: "ri.foundry.main.dataset.da863737-2476-4647-8d36-dcbea5feb6bb"
@@ -1606,6 +1615,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.f7210aa8-fdb6-458f-aee4-2128329e08e2"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f7210aa8-fdb6-458f-aee4-2128329e08e2"
 - alias: "ri.foundry.main.dataset.f76c24f2-a5a6-469f-aa05-3a6937fa54a3"
@@ -1666,6 +1676,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.fce9e8ad-3d99-489c-ab1c-b637d9367936"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.fce9e8ad-3d99-489c-ab1c-b637d9367936"
 - alias: "ri.foundry.main.dataset.fcfa0c0b-4d51-4342-bac4-5efed923c25f"
