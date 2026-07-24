@@ -186,6 +186,15 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         _safe_date("proc_date", "received_date"),
         _safe_date("statement_date", "invoice_date"),
     )
+    df = df.with_columns(
+        pl.when(
+            (pl.col("invoice_id") == "999999")
+            & pl.col("invoice_date").is_null()
+        )
+        .then(pl.lit("2025-12-31").str.to_date("%Y-%m-%d"))
+        .otherwise(pl.col("invoice_date"))
+        .alias("invoice_date")
+    )
 
     # serial_number — BOLT만 old_serial_number 컬럼 보유
     if "old_serial_number" in df.columns:
