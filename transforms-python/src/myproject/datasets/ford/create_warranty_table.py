@@ -80,19 +80,11 @@ def compute(
     #       반영하여 최종 계산한다. (여기서 미리 coalesce 하지 않음)
 
     # -----------------------------------------------------------
-    # 1. Parse country and market from Market column
-    #    e.g. "ITA - ITALY" → market="ITA", country="ITALY"
-    #         "US"          → market="US",  country="US"
+    # 1. Preserve Market verbatim. Standardized country fields come from
+    #    Claim CS Manager Output_48V below; do not parse country from Market.
     # -----------------------------------------------------------
     claims = basic_df.with_columns(
-        pl.when(pl.col("Market").str.contains(" - "))
-        .then(pl.col("Market").str.split(" - ").list.first().str.strip_chars())
-        .otherwise(pl.col("Market").str.strip_chars())
-        .alias(WarrantyClaim.market),
-        pl.when(pl.col("Market").str.contains(" - "))
-        .then(pl.col("Market").str.split(" - ").list.last().str.strip_chars())
-        .otherwise(pl.col("Market").str.strip_chars())
-        .alias(WarrantyClaim.country),
+        pl.col("Market").str.strip_chars().alias(WarrantyClaim.market),
     )
 
     # -----------------------------------------------------------
@@ -123,7 +115,6 @@ def compute(
         pl.col(WarrantyClaim.received_date),
         pl.col(WarrantyClaim.mileage),
         pl.col("Milage_Type_M/KM_").alias(WarrantyClaim.mileage_type),
-        pl.col(WarrantyClaim.country),
         pl.col(WarrantyClaim.market),
         pl.col("Invoice_Id").alias(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),
@@ -190,6 +181,8 @@ def compute(
         pl.col("mail_received_date"),
         pl.col("dtc_category"),
         pl.col("source_filename"),
+        pl.col("country_name"),
+        pl.col("country_ISO_alpha2"),
         pl.col("Total_Cost_Gross").cast(pl.Float64, strict=False).alias("_inv_total_cost"),
         pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("_inv_labor_cost"),
         pl.col("Material_Cost").cast(pl.Float64, strict=False).alias("_inv_part_cost"),
@@ -201,6 +194,7 @@ def compute(
     )
     period_lookup = invoice_cost_lookup.select(
         "vin", "claim_id", "mail_received_date", "dtc_category", "source_filename",
+        "country_name", "country_ISO_alpha2",
         "_inv_total_cost", "_inv_labor_cost", "_inv_part_cost", "_inv_extra_cost",
     )
 
@@ -377,7 +371,8 @@ def compute(
         pl.col(WarrantyClaim.repair_date),
         pl.col(WarrantyClaim.occurrence_date),
         pl.col(WarrantyClaim.received_date),
-        pl.col(WarrantyClaim.country),
+        pl.col(WarrantyClaim.country_name),
+        pl.col(WarrantyClaim.country_ISO_alpha2),
         pl.col(WarrantyClaim.market),
         pl.col(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),

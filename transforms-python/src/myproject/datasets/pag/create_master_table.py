@@ -76,7 +76,8 @@ def compute(
         pl.col("vehicleAcceptanceDate")
         .str.to_date("%Y-%m-%d", strict=False)
         .alias(MasterTable.received_date),
-        pl.col("dealer_country").alias(MasterTable.country),
+        pl.col("country_name").alias(MasterTable.country_name),
+        pl.col("country_ISO_alpha2").alias(MasterTable.country_ISO_alpha2),
         pl.col("region").alias(MasterTable.market),
         pl.col("transaction_number").alias(MasterTable.invoice_id),
         pl.col("service_date").alias(MasterTable.invoice_date),

@@ -10,7 +10,7 @@ from transforms.api import transform, Input, Output
 def compute(output, common):
     cm = common.polars().select(
         "project", "type", "debit_note_number", "vin", "claimNo",
-        "currency", "dealId", "country", "region", "dealer_country",
+        "currency", "dealId", "country_name", "country_ISO_alpha2", "region",
         "material_origin", "material_sum", "technical_factor", "result_parts_cnt",
     )
 
@@ -33,7 +33,7 @@ def compute(output, common):
 
     result = cm.select(
         "project", "type", "debit_note_number", "vin", "claimNo",
-        "currency", "dealId", "region", "country", "dealer_country",
+        "currency", "dealId", "country_name", "country_ISO_alpha2", "region",
         "material_origin", "technical_factor", "material_calculated", "material_sum",
         "result_parts_cnt", "diff_percent",
     ).sort(["vin", "claimNo", "debit_note_number"])

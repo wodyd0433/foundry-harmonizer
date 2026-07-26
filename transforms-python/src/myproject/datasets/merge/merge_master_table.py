@@ -33,20 +33,20 @@ def compute(
     ford_dataset: LightweightInput,
     audi_fg_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat(
-        [
-            fca_dataset.polars(),
-            jlr_dataset.polars(),
-            fca_gsw_dataset.polars(),
-            pag_dataset.polars(),
-            bmw_dataset.polars(),
-            volvo_dataset.polars(),
-            psa_dataset.polars(),
-            rsa_dataset.polars(),
-            ford_dataset.polars(),
-            audi_fg_dataset.polars(),
-        ],
-        how="diagonal",
-    )
-    result = result.select(MasterTable.SCHEMA.names()).cast(MasterTable.SCHEMA)
+    frames = [
+        fca_dataset.polars(),
+        jlr_dataset.polars(),
+        fca_gsw_dataset.polars(),
+        pag_dataset.polars(),
+        bmw_dataset.polars(),
+        volvo_dataset.polars(),
+        psa_dataset.polars(),
+        rsa_dataset.polars(),
+        ford_dataset.polars(),
+        audi_fg_dataset.polars(),
+    ]
+    # Project every customer to the standardized schema before concatenation so
+    # missing country fields fail at the responsible customer boundary.
+    standardized = [df.select(MasterTable.SCHEMA.names()).cast(MasterTable.SCHEMA) for df in frames]
+    result = pl.concat(standardized, how="vertical")
     output_dataset.write_table(sanitize_nan(result))

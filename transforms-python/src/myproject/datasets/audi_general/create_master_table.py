@@ -108,9 +108,10 @@ def compute(
         pl.col(MasterTable.occurrence_date),
         # (12) received_date (NULL)
         pl.col(MasterTable.received_date),
-        # (13) country
-        pl.col(MasterTable.country),
-        # (14) market
+        # (13-14) standardized country
+        pl.col(MasterTable.country_name),
+        pl.col(MasterTable.country_ISO_alpha2),
+        # (15) market
         pl.col(MasterTable.market),
         # (15) invoice_id
         pl.col(MasterTable.invoice_id),

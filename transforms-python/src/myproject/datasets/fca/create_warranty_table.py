@@ -2,8 +2,10 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from .utils import generate_claim_pk, assign_repair_event_groups, COUNTRY_MAP, build_project_lookup, override_project
-from ..shared import MILEAGE_TYPE_MAP
+from .utils import generate_claim_pk, assign_repair_event_groups, build_project_lookup, override_project
+from ..shared import MILEAGE_TYPE_MAP, prepare_country_lookup
+
+COUNTRY_ISO_MAP = {"Canada": "CA", "United States": "US", "International": None}
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
 REPAIR_EVENT_MILEAGE_TOLERANCE = 50
@@ -23,6 +25,7 @@ REPAIR_EVENT_MILEAGE_TOLERANCE = 50
     dealer_info=Input("ri.foundry.main.dataset.8ab81743-fa02-4c8b-a199-6cdcee0be78f"),
     case_project_map=Input("ri.foundry.main.dataset.1b4147c0-0532-4c06-ad53-eae752da61b0"),
     manual_excel_map=Input("ri.foundry.main.dataset.79a3fdac-09fd-42e9-83b0-2df1c149bbc8"),
+    country_code=Input("ri.foundry.main.dataset.d7b99c8b-1d48-4cf3-a49b-19d30d7a4bf0"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -35,6 +38,7 @@ def compute(
     dealer_info: LightweightInput,
     case_project_map: LightweightInput,
     manual_excel_map: LightweightInput,
+    country_code: LightweightInput,
 ):
     project_lookup = build_project_lookup(case_project_map.polars(), manual_excel_map.polars())
 
@@ -42,6 +46,7 @@ def compute(
     lop_df = lop_expense.polars()
     lop_df = override_project(lop_df, project_lookup)
     vsr_df = vsr_data.polars().filter(pl.col("publication_date").is_not_null())
+    country_lookup = prepare_country_lookup(country_code.polars())
 
     # -----------------------------------------------------------
     # 1. GCS VIN Details → 1 row per (vin, claim_id)
@@ -52,7 +57,10 @@ def compute(
             pl.col("completed_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
             pl.col("received_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.received_date),
-            pl.col("occurrence_country").str.strip_chars().replace(COUNTRY_MAP).alias(WarrantyClaim.country),
+            pl.col("occurrence_country")
+            .str.strip_chars()
+            .replace_strict(COUNTRY_ISO_MAP, default=None)
+            .alias(WarrantyClaim.country_ISO_alpha2),
         )
         .unique(subset=["vin", "claim_id"])
         .select(
@@ -63,9 +71,10 @@ def compute(
             WarrantyClaim.received_date,
             pl.col("odometer").alias(WarrantyClaim.mileage),
             pl.col("odometerType").alias(WarrantyClaim.mileage_type),
-            WarrantyClaim.country,
+            WarrantyClaim.country_ISO_alpha2,
             pl.col("market").alias(WarrantyClaim.market),
         )
+        .join(country_lookup, on=WarrantyClaim.country_ISO_alpha2, how="left")
     )
 
     # -----------------------------------------------------------
@@ -306,7 +315,8 @@ def compute(
         pl.col(WarrantyClaim.repair_date),
         pl.col(WarrantyClaim.occurrence_date),
         pl.col(WarrantyClaim.received_date),
-        pl.col(WarrantyClaim.country),
+        pl.col(WarrantyClaim.country_name),
+        pl.col(WarrantyClaim.country_ISO_alpha2),
         pl.col(WarrantyClaim.market),
         pl.col(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),

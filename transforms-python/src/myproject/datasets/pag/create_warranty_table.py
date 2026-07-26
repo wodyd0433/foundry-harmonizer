@@ -13,11 +13,10 @@ from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
         checks=WarrantyClaim.checks(),
     ),
     common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
-    dealer=Input("ri.foundry.main.dataset.cbd6123e-fd40-4e82-bdf0-dc76af8419e9"),
     doc_j1=Input("ri.foundry.main.dataset.0faf420b-80dc-41c8-91d8-251f067aacfa"),
     doc_12v=Input("ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"),
 )
-def compute(output, common, dealer, doc_j1, doc_12v):
+def compute(output, common, doc_j1, doc_12v):
     # ── 1. Load common table ──
     cm = common.polars()
 
@@ -32,6 +31,9 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         pl.col("mileage").first(),
         pl.col("mileageType").first().replace(MILEAGE_TYPE_MAP).fill_null(DEFAULT_MILEAGE_TYPE).alias("mileage_type"),
         pl.col("dealId").first(),
+        pl.col("country_name").first(),
+        pl.col("country_ISO_alpha2").first(),
+        pl.col("region").first().alias("market"),
         pl.col("service_date").first().alias("invoice_date"),
         pl.col("transaction_number").first().alias("invoice_id"),
         pl.col("customerComplaintDate").first().alias("occurrence_date"),
@@ -145,18 +147,6 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         pl.lit(None).cast(pl.Utf8).alias("state"),
     )
 
-    # Dealer → country, market
-    dl = (
-        dealer.polars()
-        .select(
-            pl.col("Dealer_ID").cast(pl.Utf8).alias("dealId"),
-            pl.col("Country").alias("country"),
-            pl.col("Region").alias("market"),
-        )
-        .unique(subset=["dealId"])
-    )
-    agg = agg.join(dl, on="dealId", how="left")
-
     # ── 5. Rounding ──
     _R4 = [
         "labor_cost",
@@ -198,7 +188,8 @@ def compute(output, common, dealer, doc_j1, doc_12v):
         "repair_date",
         "occurrence_date",
         "received_date",
-        "country",
+        "country_name",
+        "country_ISO_alpha2",
         "market",
         "invoice_id",
         "invoice_date",

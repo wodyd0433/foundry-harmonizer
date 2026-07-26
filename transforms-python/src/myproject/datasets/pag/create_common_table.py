@@ -2,6 +2,7 @@
 from datetime import timedelta
 import polars as pl
 from transforms.api import transform, Input, Output
+from ..shared import prepare_country_lookup
 
 _SHARED_COLS = [
     "supplierNo", "debit_note_number", "vin", "claimNo",
@@ -74,6 +75,7 @@ def _transform_serial(sn):
     an_12v=Input("ri.foundry.main.dataset.de4ab5e5-3b1a-436f-acbb-7d8abd710dd7"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
     dealer=Input("ri.foundry.main.dataset.cbd6123e-fd40-4e82-bdf0-dc76af8419e9"),
+    country_code=Input("ri.foundry.main.dataset.d7b99c8b-1d48-4cf3-a49b-19d30d7a4bf0"),
     pdf_invoice=Input("ri.foundry.main.dataset.2f92347a-7eed-45f6-a6ad-572300f6ba60"),
     doc_j1=Input("ri.foundry.main.dataset.0faf420b-80dc-41c8-91d8-251f067aacfa"),
     doc_12v=Input("ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"),
@@ -88,7 +90,7 @@ def _transform_serial(sn):
     vi_j1=Input("ri.foundry.main.dataset.0a47b8fd-41e8-4bf7-aec6-863a223565ff"),
     vi_12v=Input("ri.foundry.main.dataset.7a8b4862-4126-4cd6-a1cf-94e1fb4723ef"),
 )
-def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
+def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer, country_code,
             pdf_invoice, doc_j1, doc_12v, parts_j1, parts_12v, sn_j1, sn_12v,
             va_j1, va_12v, fc_j1, fc_12v, vi_j1, vi_12v):
     # ── 1. NonRequested ──
@@ -245,13 +247,26 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
     ], how="vertical_relaxed").unique(subset=["vin", "claimNo", "debit_note_number"])
     combined = combined.join(vi, on=["vin", "claimNo", "debit_note_number"], how="left")
 
-    # ── 5. Dealer Address ──
-    dl = dealer.polars().select(
-        pl.col("Dealer_ID").cast(pl.Utf8).alias("dealId"),
-        pl.col("Region").alias("region"), pl.col("Country").alias("dealer_country"),
-        pl.col("City").alias("city"),
-    ).unique(subset=["dealId"])
-    combined = combined.join(dl, on="dealId", how="left").rename({"dealerCountry": "country"})
+    # ── 5. Dealer Address + Country Code (NEW) ──
+    # Dealer and country lookups are both reduced to one row per key before
+    # joining, preventing either lookup from multiplying claim rows.
+    country_lookup = prepare_country_lookup(country_code.polars())
+    dl = (
+        dealer.polars()
+        .select(
+            pl.col("Dealer_ID").cast(pl.Utf8).alias("dealId"),
+            pl.col("Region").alias("region"),
+            pl.col("Country_ISO_alpha2")
+            .cast(pl.Utf8)
+            .str.strip_chars()
+            .str.to_uppercase()
+            .alias("country_ISO_alpha2"),
+            pl.col("City").alias("city"),
+        )
+        .unique(subset=["dealId"], keep="first")
+        .join(country_lookup, on="country_ISO_alpha2", how="left")
+    )
+    combined = combined.join(dl, on="dealId", how="left")
 
     # ── 6. Job Parts ──
     doc = pl.concat([
@@ -403,7 +418,7 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer,
         "customerComplaintDate", "vehicleAcceptanceDate",
         "repairStartDate", "dateOfManufacture", "dateOfSale", "customerDeliveryDate",
         "currency", "exchange_rate_to_usd",
-        "dealId", "country", "region", "dealer_country", "city",
+        "dealId", "country_name", "country_ISO_alpha2", "region", "city",
         "mileage", "mileageType", "modelYear", "model",
         "barcode", "deliveryOrderNo", "part_removed", "part_installed",
         "removed_serial", "serial_number", "ecu", "dtc", "dtc_description", "voc",

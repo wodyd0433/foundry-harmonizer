@@ -46,6 +46,8 @@ def compute(
             pl.first("vehicle_assembly_date"),
             pl.first("warranty_start_date"),
             pl.first("market"),
+            pl.first("country_name"),
+            pl.first("country_ISO_alpha2"),
             pl.first("invoice_date"),
             pl.first("mileage"),
             pl.first("mileage_type"),
@@ -64,7 +66,6 @@ def compute(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
-            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(MasterTable.country),
             pl.when(pl.col("dtc").is_not_null())
             .then(pl.col("dtc").str.split(", "))
             .otherwise(pl.lit(None))
@@ -83,7 +84,8 @@ def compute(
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
             pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
-            pl.col(MasterTable.country),
+            pl.col("country_name").alias(MasterTable.country_name),
+            pl.col("country_ISO_alpha2").alias(MasterTable.country_ISO_alpha2),
             pl.col("market").alias(MasterTable.market),
             pl.col("inv_invoice_id").alias(MasterTable.invoice_id),               # v0.9: enriched에서 전달
             pl.col(MasterTable.invoice_date),
@@ -113,7 +115,6 @@ def compute(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
-            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(MasterTable.country),
             pl.when(pl.col("dtc").is_not_null())
             .then(pl.col("dtc").str.split(", "))
             .otherwise(pl.lit(None))
@@ -132,7 +133,8 @@ def compute(
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
             pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
-            pl.col(MasterTable.country),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.country_name),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.country_ISO_alpha2),
             pl.col("market").alias(MasterTable.market),
             pl.col("inv_invoice_id").alias(MasterTable.invoice_id),               # v0.9: enriched에서 전달
             pl.col(MasterTable.invoice_date),
@@ -187,11 +189,6 @@ def compute(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.repair_date),
             pl.col("occurrence_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.occurrence_date),
             pl.col("invoice_date").str.to_date("%Y-%m-%d", strict=False).alias(MasterTable.invoice_date),
-            # country: market "(CODE)" 추출 → 없으면 country 컬럼 직접 사용
-            pl.coalesce([
-                pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1),
-                pl.col("country"),
-            ]).alias(MasterTable.country),
         )
         .select(
             pl.col("Claim_ID").alias(MasterTable.claim_id),
@@ -206,7 +203,8 @@ def compute(
             pl.col(MasterTable.repair_date),
             pl.col(MasterTable.occurrence_date),
             pl.lit(None).cast(pl.Date).alias(MasterTable.received_date),
-            pl.col(MasterTable.country),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.country_name),
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.country_ISO_alpha2),
             pl.col("market").alias(MasterTable.market),
             pl.col("inv_invoice_id").alias(MasterTable.invoice_id),
             pl.col(MasterTable.invoice_date),

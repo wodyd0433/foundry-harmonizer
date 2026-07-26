@@ -97,6 +97,10 @@ def compute(
         pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null()
     )
     df = base.with_columns(
+        # Propagate the standardized country fields explicitly through this
+        # intermediate; downstream Warranty Claim aggregates both columns.
+        pl.col("country_ISO_alpha2").cast(pl.Utf8, strict=False).alias("country_ISO_alpha2"),
+        pl.col("country_name").cast(pl.Utf8, strict=False).alias("country_name"),
         # ---- 1. Phase 2: customer_id = "VW_{brand}" (VW_VW/VW_AUDI/VW_SKODA/VW_SEAT) ----
         C.customer_id_expr(base).alias("customer_id"),
         # ---- 2. TF=100 으로 역산한 cost 컬럼들 ----

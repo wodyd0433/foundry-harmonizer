@@ -2,6 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
+from ..shared import prepare_country_lookup
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +97,7 @@ def _assign_repair_event_pk(df: pl.DataFrame) -> pl.DataFrame:
     rsa_claim_labor_items=Input("ri.foundry.main.dataset.1675c5b0-b6d5-43b6-a740-52eba6651d84"),
     rsa_claim_part_items=Input("ri.foundry.main.dataset.dcf3e58e-a03d-4e19-a96e-fdef7d8636aa"),
     rsa_claim_extra_items=Input("ri.foundry.main.dataset.ceddf59a-ba03-425c-82d2-9a310ce00e8a"),
-    country_code_dataset=Input("ri.foundry.main.dataset.3e0db139-1e3c-4f18-83ce-aeb0fbfe4d46"),
+    country_code_dataset=Input("ri.foundry.main.dataset.d7b99c8b-1d48-4cf3-a49b-19d30d7a4bf0"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -109,8 +110,16 @@ def compute(
     # Read input data
     input_df = input_dataset.polars()
 
-    # Read country code mapping
-    country_code_df = country_code_dataset.polars().select(pl.col("iso_alpha2"), pl.col("continent_common_code"))
+    # Country Code (NEW): validate/dedupe ISO keys before joining to prevent fanout.
+    country_source = country_code_dataset.polars()
+    country_code_df = prepare_country_lookup(country_source).join(
+        country_source.select(
+            pl.col("iso_alpha2").cast(pl.Utf8).str.strip_chars().str.to_uppercase().alias("country_ISO_alpha2"),
+            pl.col("continent_common_code_api").alias("market"),
+        ).unique(subset=["country_ISO_alpha2"], keep="first"),
+        on="country_ISO_alpha2",
+        how="left",
+    )
 
     # -----------------------------------------------------------
     # 1. Create mileage lookup: get non-zero mileage per VIN + claim_id
@@ -216,15 +225,17 @@ def compute(
     # 3. Join with mileage lookup and country code mapping
     # -----------------------------------------------------------
     claims_base = (
-        claims_base.join(mileage_lookup, on=["vin", "claim_id"], how="left")
-        .join(country_code_df, left_on="country_raw", right_on="iso_alpha2", how="left")
+        claims_base.with_columns(
+            pl.col("country_raw").cast(pl.Utf8).str.strip_chars().str.to_uppercase().alias("country_raw")
+        )
+        .join(mileage_lookup, on=["vin", "claim_id"], how="left")
+        .join(country_code_df, left_on="country_raw", right_on="country_ISO_alpha2", how="left")
         .with_columns(
             pl.col("mileage_value").cast(pl.Int64).alias(WarrantyClaim.mileage),
             # "km"이 아니라 "kilometer" — BMW/HKMC/PSA/VOLVO/VW 등 다른 미터법
             # 고객사 표준(및 All Warranty Conditions 데이터셋)과 정렬 (2026-07-21)
             pl.lit("kilometer").alias(WarrantyClaim.mileage_type),
-            pl.col("country_raw").alias(WarrantyClaim.country),
-            pl.col("continent_common_code").alias(WarrantyClaim.market),
+            pl.col("country_raw").alias(WarrantyClaim.country_ISO_alpha2),
         )
     )
 
@@ -234,16 +245,17 @@ def compute(
     # Get valid country and market values per claim_id (non-null, non-empty, not "NaN")
     valid_country_market = (
         claims_base.filter(
-            pl.col(WarrantyClaim.country).is_not_null()
-            & (pl.col(WarrantyClaim.country) != "")
-            & (pl.col(WarrantyClaim.country).str.to_uppercase() != "NAN")
+            pl.col(WarrantyClaim.country_ISO_alpha2).is_not_null()
+            & (pl.col(WarrantyClaim.country_ISO_alpha2) != "")
+            & (pl.col(WarrantyClaim.country_ISO_alpha2).str.to_uppercase() != "NAN")
             & pl.col(WarrantyClaim.market).is_not_null()
             & (pl.col(WarrantyClaim.market) != "")
             & (pl.col(WarrantyClaim.market).str.to_uppercase() != "NAN")
         )
         .group_by(["vin", "claim_id"])
         .agg(
-            pl.col(WarrantyClaim.country).first().alias("valid_country"),
+            pl.col(WarrantyClaim.country_ISO_alpha2).first().alias("valid_country_ISO_alpha2"),
+            pl.col(WarrantyClaim.country_name).first().alias("valid_country_name"),
             pl.col(WarrantyClaim.market).first().alias("valid_market"),
         )
     )
@@ -253,13 +265,17 @@ def compute(
         claims_base.join(valid_country_market, on=["vin", "claim_id"], how="left")
         .with_columns(
             pl.when(
-                pl.col(WarrantyClaim.country).is_null()
-                | (pl.col(WarrantyClaim.country) == "")
-                | (pl.col(WarrantyClaim.country).str.to_uppercase() == "NAN")
+                pl.col(WarrantyClaim.country_ISO_alpha2).is_null()
+                | (pl.col(WarrantyClaim.country_ISO_alpha2) == "")
+                | (pl.col(WarrantyClaim.country_ISO_alpha2).str.to_uppercase() == "NAN")
             )
-            .then(pl.col("valid_country"))
-            .otherwise(pl.col(WarrantyClaim.country))
-            .alias(WarrantyClaim.country),
+            .then(pl.col("valid_country_ISO_alpha2"))
+            .otherwise(pl.col(WarrantyClaim.country_ISO_alpha2))
+            .alias(WarrantyClaim.country_ISO_alpha2),
+            pl.when(pl.col(WarrantyClaim.country_name).is_null() | (pl.col(WarrantyClaim.country_name) == ""))
+            .then(pl.col("valid_country_name"))
+            .otherwise(pl.col(WarrantyClaim.country_name))
+            .alias(WarrantyClaim.country_name),
             pl.when(
                 pl.col(WarrantyClaim.market).is_null()
                 | (pl.col(WarrantyClaim.market) == "")
@@ -269,7 +285,7 @@ def compute(
             .otherwise(pl.col(WarrantyClaim.market))
             .alias(WarrantyClaim.market),
         )
-        .drop(["valid_country", "valid_market"])
+        .drop(["valid_country_ISO_alpha2", "valid_country_name", "valid_market"])
     )
 
     # -----------------------------------------------------------

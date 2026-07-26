@@ -54,7 +54,8 @@ def compute(source, output):
         pl.col("mileage").cast(pl.Int64).alias(WarrantyClaim.mileage),
         pl.lit(C.DEFAULT_MILEAGE_TYPE).alias(WarrantyClaim.mileage_type),
         # 위치 정보
-        pl.col("country_name").alias(WarrantyClaim.country),
+        pl.col("country_name").alias(WarrantyClaim.country_name),
+        pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("market").alias(WarrantyClaim.market),
         # 프로젝트
         pl.col("project").alias(WarrantyClaim.project),

@@ -40,7 +40,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.first("repair_date"),
             pl.first("mileage"),
             pl.first("mileage_type"),
-            pl.first("country"),
+            pl.first("country_name"),
+            pl.first("country_ISO_alpha2"),
             pl.first("market"),
             pl.first("supplier_code"),
             pl.first("invoice_seg"),
@@ -98,7 +99,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("repair_date").alias(WarrantyClaim.repair_date),
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
-        pl.col("country").alias(WarrantyClaim.country),
+        pl.col("country_name").alias(WarrantyClaim.country_name),
+        pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("market").alias(WarrantyClaim.market),
         # document_number가 없는 경우: supplier_code-invoice_seg-period 규칙으로 invoice_id 생성
         pl.when(pl.col("document_number").is_not_null())

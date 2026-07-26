@@ -3,6 +3,36 @@
 import polars as pl
 
 
+def prepare_country_lookup(
+    df: pl.DataFrame,
+    iso_col: str = "iso_alpha2",
+    name_col: str = "country_name_en_QMS",
+) -> pl.DataFrame:
+    """Return a validated one-row-per-ISO-alpha2 country lookup.
+
+    ISO codes are normalized before validation. Conflicting QMS names for the
+    same code fail fast so a lookup join can never fan out source rows.
+    """
+    lookup = (
+        df.select(
+            pl.col(iso_col).cast(pl.Utf8).str.strip_chars().str.to_uppercase().alias("country_ISO_alpha2"),
+            pl.col(name_col).cast(pl.Utf8).str.strip_chars().alias("country_name"),
+        )
+        .filter(pl.col("country_ISO_alpha2").is_not_null() & (pl.col("country_ISO_alpha2") != ""))
+    )
+    conflicts = (
+        lookup.group_by("country_ISO_alpha2")
+        .agg(pl.col("country_name").drop_nulls().n_unique().alias("_name_count"))
+        .filter(pl.col("_name_count") > 1)
+    )
+    if conflicts.height:
+        raise ValueError(
+            "Country Code (NEW) contains conflicting country_name_en_QMS values for ISO keys: "
+            f"{conflicts['country_ISO_alpha2'].to_list()}"
+        )
+    return lookup.unique(subset=["country_ISO_alpha2"], keep="first")
+
+
 def sanitize_nan(df: pl.DataFrame) -> pl.DataFrame:
     """Replace NaN with null in all Float64 columns.
 

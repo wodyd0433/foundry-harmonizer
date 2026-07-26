@@ -41,25 +41,25 @@ def compute(
     vw_fg_dataset: LightweightInput,
     audi_fg_dataset: LightweightInput,
 ) -> None:
-    result = pl.concat(
-        [
-            fca_dataset.polars(),
-            ford_dataset.polars(),
-            jlr_dataset.polars(),
-            fca_gsw_dataset.polars(),
-            pag_dataset.polars(),
-            bmw_dataset.polars(),
-            gm_dataset.polars(),
-            hkmc_dataset.polars(),
-            psa_dataset.polars(),
-            volvo_dataset.polars(),
-            rsa_dataset.polars(),
-            vw_dataset.polars(),
-            vw_fg_dataset.polars(),
-            audi_fg_dataset.polars(),
-        ],
-        how="diagonal",
-    )
-    result = result.select(WarrantyClaim.SCHEMA.names()).cast(WarrantyClaim.SCHEMA)
+    frames = [
+        fca_dataset.polars(),
+        ford_dataset.polars(),
+        jlr_dataset.polars(),
+        fca_gsw_dataset.polars(),
+        pag_dataset.polars(),
+        bmw_dataset.polars(),
+        gm_dataset.polars(),
+        hkmc_dataset.polars(),
+        psa_dataset.polars(),
+        volvo_dataset.polars(),
+        rsa_dataset.polars(),
+        vw_dataset.polars(),
+        vw_fg_dataset.polars(),
+        audi_fg_dataset.polars(),
+    ]
+    # Project each customer first so a missing standardized country field
+    # fails locally before vertical concatenation.
+    standardized = [df.select(WarrantyClaim.SCHEMA.names()).cast(WarrantyClaim.SCHEMA) for df in frames]
+    result = pl.concat(standardized, how="vertical")
     result = sanitize_mileage_type(result)
     output_dataset.write_table(sanitize_nan(result))

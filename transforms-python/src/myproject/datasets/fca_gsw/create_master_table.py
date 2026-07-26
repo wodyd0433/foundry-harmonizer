@@ -145,10 +145,11 @@ def compute(
         # ── (12) received_date ───────────────────────────────────
         pl.col(MasterTable.received_date),
 
-        # ── (13) country ─────────────────────────────────────────
-        pl.col(MasterTable.country),
+        # ── (13-14) standardized country ─────────────────────────
+        pl.col(MasterTable.country_name),
+        pl.col(MasterTable.country_ISO_alpha2),
 
-        # ── (14) market ──────────────────────────────────────────
+        # ── (15) market ──────────────────────────────────────────
         pl.col(MasterTable.market),
 
         # ── (15) invoice_id ──────────────────────────────────────

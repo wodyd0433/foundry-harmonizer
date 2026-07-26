@@ -177,8 +177,9 @@ def _build_warranty_claim(
         pl.col("Repair_date").alias(WarrantyClaim.repair_date),
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
-        pl.col("Country").alias(WarrantyClaim.country),
-        pl.col("Country").alias(WarrantyClaim.market),
+        pl.col("country_name").alias(WarrantyClaim.country_name),
+        pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
+        pl.col("country_ISO_alpha2").alias(WarrantyClaim.market),
         pl.col("_source_filename").str.extract(r"YEI-LG_Energy_Solution-(\d{4})-MD_").alias(WarrantyClaim.invoice_id),
         pl.col("_source_filename")
         .str.extract(r"-MD_(\d{4}-\d{2}-\d{2})")

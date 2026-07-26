@@ -2,6 +2,8 @@ import polars as pl
 from transforms.api import Check
 from transforms import expectations as E
 
+from myproject.schemas.warranty_claim import VALID_ISO_ALPHA2
+
 
 class MasterTable:
     # Master table compatible with QMS system
@@ -19,7 +21,8 @@ class MasterTable:
             "repair_date": pl.Date,
             "occurrence_date": pl.Date,
             "received_date": pl.Date,
-            "country": pl.Utf8,
+            "country_name": pl.Utf8,
+            "country_ISO_alpha2": pl.Utf8,
             "market": pl.Utf8,
             "invoice_id": pl.Utf8,
             "invoice_date": pl.Date,
@@ -47,7 +50,8 @@ class MasterTable:
         repair_date,
         occurrence_date,
         received_date,
-        country,
+        country_name,
+        country_ISO_alpha2,
         market,
         invoice_id,
         invoice_date,
@@ -66,4 +70,9 @@ class MasterTable:
         label = f"{prefix} - " if prefix else ""
         return [
             Check(E.schema().equals(MasterTable.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(
+                E.col(MasterTable.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
+                f"{label}Country ISO alpha2 must be valid",
+                on_error="WARN",
+            ),
         ]

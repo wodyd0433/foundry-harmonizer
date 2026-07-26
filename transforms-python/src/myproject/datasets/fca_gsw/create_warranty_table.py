@@ -120,9 +120,10 @@ def compute(
         pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
         # (10) received_date: null 고정 — GSW 인보이스에 없음
         pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
-        # (11) country: Finland typo 수정 포함 — Stage 5 처리 완료
-        pl.col("harmonizer_market").alias(WarrantyClaim.country),
-        # (12) market: 숫자형 시장 코드
+        # (11-12) standardized country fields propagated by Stage 5
+        pl.col("country_name").alias(WarrantyClaim.country_name),
+        pl.col("Country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
+        # (13) market: 숫자형 시장 코드
         pl.col("market_code").alias(WarrantyClaim.market),
         # (13) invoice_id: parse from invoice_filename (path)
         #      e.g. "LG ES _Batteries HV_May 2026_SV.xlsx" → "May 2026"
@@ -272,7 +273,8 @@ def compute(
         pl.col(WarrantyClaim.repair_date),
         pl.col(WarrantyClaim.occurrence_date),
         pl.col(WarrantyClaim.received_date),
-        pl.col(WarrantyClaim.country),
+        pl.col(WarrantyClaim.country_name),
+        pl.col(WarrantyClaim.country_ISO_alpha2),
         pl.col(WarrantyClaim.market),
         pl.col(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),

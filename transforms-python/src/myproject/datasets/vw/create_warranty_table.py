@@ -96,6 +96,8 @@ def compute(
         pl.first("repair_event_pk").alias("repair_event_pk"),
         pl.first("mileage").alias("mileage"),
         pl.first("repair_date").alias("repair_date"),
+        pl.first("country_name").alias("country_name"),
+        pl.first("country_ISO_alpha2").alias("country_ISO_alpha2"),
         pl.first("country_code").alias("country_code"),
         pl.first("project").alias("project"),
         # 협의 TF율 조회 키 (brand) + 보증연차 산출용 warranty_start_date. claim 단위 대표값.
@@ -153,7 +155,8 @@ def compute(
         pl.col("repair_date").alias(WarrantyClaim.repair_date),
         pl.lit(None, dtype=pl.Date).alias(WarrantyClaim.occurrence_date),
         pl.lit(None, dtype=pl.Date).alias(WarrantyClaim.received_date),
-        pl.col("country_code").alias(WarrantyClaim.country),
+        pl.col("country_name").alias(WarrantyClaim.country_name),
+        pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("country_code").alias(WarrantyClaim.market),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_id),
         # VW 원천에 청구일이 없어 invoice_date 를 합성 고정값으로 사용한다.
