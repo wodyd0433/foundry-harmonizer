@@ -11,8 +11,8 @@ Source
 ------
   PSA_Invoice_Normalized  (RMA claims only, defect_mode IS NOT NULL)
 
-Mapping to DtcCode + PSA-extended schema
------------------------------------------
+Mapping to standard DtcCode schema
+----------------------------------
   defect_mode (normalized)  → code_short   PK: normalised canonical form
   defect_mode               → code_long    same as code_short (no long/short split in PSA)
   voc_nm (VOC category)     → description  English VOC classification name
@@ -283,18 +283,14 @@ def compute(output: LightweightOutput, psa_normalized: LightweightInput) -> None
         ]).alias("tech_comment"),
     )
 
-    # ── Step 6: 최종 컬럼 정렬 ────────────────────────────────────────────
-    # Standard DtcCode columns (code_short, code_long, description, ecu, failure_type)
-    # + PSA-specific tech_comment.
-    # merge_dtc_code.py uses .select(DtcCode.SCHEMA.names()) so tech_comment is
-    # preserved in this PSA-only dataset but excluded from the merged DTC Code output.
+    # ── Step 6: 최종 표준 스키마 정렬 ──────────────────────────────────────
+    # PSA 전용 계산 컬럼은 출력하지 않고 공통 DtcCode 스키마와 정확히 일치시킨다.
     result = result.select(
         pl.col("code_short").alias(DtcCode.code_short),
         pl.col("defect_mode").alias(DtcCode.code_long),
         pl.col(DtcCode.description),
         pl.col(DtcCode.ecu),
         pl.col(DtcCode.failure_type),
-        pl.col("tech_comment"),
     )
 
     output.write_table(result)
