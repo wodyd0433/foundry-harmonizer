@@ -16,8 +16,10 @@ def compute(
     vsr_data: LightweightInput,
     warranty_claims: LightweightInput,
 ) -> None:
-    # Filter out VSRs with null publication_date early
-    vsr_df = vsr_data.polars().filter(pl.col("publication_date").is_not_null())
+    # Filter out VSRs with null publication_date or invalid/null VIN early
+    vsr_df = vsr_data.polars().filter(
+        pl.col("publication_date").is_not_null() & pl.col("vin").is_not_null()
+    )
 
     claims_df = warranty_claims.polars()
 
