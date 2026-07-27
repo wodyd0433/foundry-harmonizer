@@ -71,14 +71,6 @@ def compute(
     # ── Union (diagonal handles missing columns) ──────────────────────────────
     combined = pl.concat([bolt, vitm], how="diagonal")
 
-    # ── Replace invoice_id 999999 → 299000 (placeholder statement invoice) ───
-    combined = combined.with_columns(
-        pl.when(pl.col("invoice_id") == "999999")
-        .then(pl.lit("299000"))
-        .otherwise(pl.col("invoice_id"))
-        .alias("invoice_id")
-    )
-
     # ── Filter: valid transaction_id only ─────────────────────────────────────
     combined = combined.filter(
         pl.col("transaction_id").is_not_null() & (pl.col("transaction_id") != "")

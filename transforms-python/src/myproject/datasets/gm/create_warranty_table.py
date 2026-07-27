@@ -143,14 +143,6 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     # 컬럼명 정규화 (소문자)
     df = _normalize_columns(df)
 
-    # invoice_id 999999 → 299000 변경 (placeholder statement invoice)
-    df = df.with_columns(
-        pl.when(pl.col("invoice_id") == "999999")
-        .then(pl.lit("299000"))
-        .otherwise(pl.col("invoice_id"))
-        .alias("invoice_id")
-    )
-
     # 비용 컬럼 Float64 캐스트
     cost_cols = [
         "labor_cost_usd", "part_cost_usd", "total_cost_usd", "owt_claim_total",
