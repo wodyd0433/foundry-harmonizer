@@ -55,6 +55,19 @@ def _optional_utf8(df: pl.DataFrame, col_name: str, alias: str | None = None) ->
     return pl.lit(None).cast(pl.Utf8).alias(output_name)
 
 
+def _optional_iso_alpha2(df: pl.DataFrame, col_name: str) -> pl.Expr:
+    """Normalize optional ISO alpha-2 values; invalid placeholders become null."""
+    if col_name not in df.columns:
+        return pl.lit(None).cast(pl.Utf8).alias("country_ISO_alpha2")
+    normalized = pl.col(col_name).cast(pl.Utf8, strict=False).str.strip_chars().str.to_uppercase()
+    return (
+        pl.when(normalized.str.len_chars() == 2)
+        .then(normalized)
+        .otherwise(None)
+        .alias("country_ISO_alpha2")
+    )
+
+
 # ---------------------------------------------------------------------------
 # 유틸리티
 # ---------------------------------------------------------------------------
@@ -235,7 +248,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("occurrence_date"),
         pl.col("received_date"),
         _optional_utf8(df, "country_name"),
-        _optional_utf8(df, "country_iso_alpha2", "country_ISO_alpha2"),
+        _optional_iso_alpha2(df, "country_iso_alpha2"),
         pl.col("repair_dealer_region").alias("market"),
         pl.col("invoice_id"),
         pl.col("invoice_date"),
@@ -329,7 +342,7 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("occurrence_date"),
         pl.col("received_date"),
         _optional_utf8(df, "country_name"),
-        _optional_utf8(df, "country_iso_alpha2", "country_ISO_alpha2"),
+        _optional_iso_alpha2(df, "country_iso_alpha2"),
         pl.col("business_unit_desc").alias("market"),
         pl.col("invoice_id"),
         pl.col("_quarter_end_date").alias("invoice_date"),
@@ -422,7 +435,7 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.lit(None).cast(pl.Date).alias("occurrence_date"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
         _optional_utf8(df, "country_name"),
-        _optional_utf8(df, "country_iso_alpha2", "country_ISO_alpha2"),
+        _optional_iso_alpha2(df, "country_iso_alpha2"),
         pl.lit(None).cast(pl.Utf8).alias("market"),
         pl.col("invoice_id"),
         pl.col("_quarter_end_date").alias("invoice_date"),
