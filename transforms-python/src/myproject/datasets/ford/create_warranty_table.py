@@ -26,6 +26,10 @@ from ..shared import MILEAGE_TYPE_MAP
     period_tf_master=Input(
         "ri.foundry.main.dataset.4ff076c0-d515-4240-9dae-16a49766790d"
     ),
+    # 단일 소스 Pre 임시 TF율 (compute_period_temp_tf) — enrich 와 동일 산정값 사용
+    period_temp_tf=Input(
+        "ri.foundry.main.dataset.294b2cb1-02b6-4f71-87ce-6aae8f238e92"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -33,11 +37,13 @@ def compute(
     cost_table: LightweightInput,
     enriched_claims: LightweightInput,
     period_tf_master: LightweightInput,
+    period_temp_tf: LightweightInput,
 ):
     basic_df = basic_info.polars()
     cost_df = cost_table.polars()
     tf_df = enriched_claims.polars()
     master_df = period_tf_master.polars()
+    temp_tf_df = period_temp_tf.polars()
 
     # ═══════════════════════════════════════════════════════════════════
     # 0. Period TF Rate: 마스터 테이블에서 확정/임시 TF율 읽기
@@ -256,25 +262,21 @@ def compute(
     # DTC 별 TF 는 enriched_claims(Individual_DTC_TF_LG)에 이미 계산되어 있으므로
     # 여기(harmonizer)에서 집계하면 빌드 순환 없이 임시율을 산정할 수 있다.
     # -----------------------------------------------------------
-    if "Individual_DTC_TF_LG" in tf_df.columns:
+    # Pre 임시 TF율은 단일 소스(compute_period_temp_tf)에서 가져온다.
+    #   이전에는 여기서 Individual_DTC_TF_LG 를 자체 재집계했는데, enrich 가 쓰는
+    #   compute_period_temp_tf 와 산정 경로(dedup/denominator)가 미세하게 달라
+    #   downstream 적용 임시율이 어긋났다(예: 2607 = 0.6268 vs enrich 0.6273).
+    #   → 동일 상류 산정값을 단일 소스로 사용해 enrich 와 완전히 일치시킨다.
+    #   compute_period_temp_tf 는 (period, project, category1) 단위 임시율이며,
+    #   48V 는 period 당 1 family 이므로 period(mail_received_date) 기준으로 매핑.
+    if temp_tf_df is not None and temp_tf_df.height > 0:
         dtc_tf_estimate = (
-            tf_df.select(
-                pl.col("VIN").alias("vin"),
-                pl.col("Claim_Key").alias("claim_id"),
-                pl.col("mail_received_date"),
-                pl.col("Individual_DTC_TF_LG").cast(pl.Float64, strict=False).alias("_indiv_tf"),
+            temp_tf_df.select(
+                pl.col("period").alias("mail_received_date"),
+                pl.col("temporary_tf_rate").cast(pl.Float64, strict=False).alias("tf_rate_dtc_estimate"),
             )
-            .unique(subset=["vin", "claim_id"])
-            .with_columns(
-                # NO_DTC / 미매칭 DTC (null/NaN) 은 귀책 0 으로 기여
-                pl.when(pl.col("_indiv_tf").is_null() | pl.col("_indiv_tf").is_nan())
-                .then(pl.lit(0.0))
-                .otherwise(pl.col("_indiv_tf"))
-                .alias("_indiv_tf")
-            )
-            .group_by("mail_received_date")
-            .agg((pl.col("_indiv_tf").sum() / pl.len()).alias("tf_rate_dtc_estimate"))
             .filter(pl.col("mail_received_date").is_not_null())
+            .unique(subset=["mail_received_date"], keep="first")
         )
         result = result.join(dtc_tf_estimate, on="mail_received_date", how="left")
     else:
