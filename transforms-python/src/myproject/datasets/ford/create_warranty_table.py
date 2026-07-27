@@ -293,15 +293,28 @@ def compute(
     #         confirmed_tf_rate (없으면 temporary_tf_rate)을 모든 claim에 일괄 적용.
     #         BECM / NO_DTC / PCM_ONLY 구분 없이 동일 rate.
     # -----------------------------------------------------------
-    # tf_rate_temporary: master 임시율이 없으면(Pre 인보이스) DTC 기반 추정치로 채움.
-    #   우선순위: master 임시율 > DTC 추정치
+    # _master_temporary: master(ford_48v_invoice_master)에 명시적으로 등록된 임시율.
+    #   • 값이 있으면 → 협의로 관리되는 historical invoice family (2503/2511/2603 등).
+    #   • null 이면  → Pre(사전) 인보이스 (예: 2607). master 에 임시/확정율이 없어
+    #                  Pre DTC estimate 로만 임시율을 산정.
     result = result.with_columns(
-        pl.coalesce(["tf_rate_temporary", "tf_rate_dtc_estimate"]).alias("tf_rate_temporary"),
+        pl.col("tf_rate_temporary").alias("_master_temporary"),
     )
-    # 최종 적용 TF율: 확정 > 임시(= master 임시 또는 DTC 추정)
+    # tf_rate_temporary(표시/보존용): master 임시율 우선, 없으면 Pre DTC 추정치.
     result = result.with_columns(
-        pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]).alias("tf_rate_applied"),
+        pl.coalesce(["_master_temporary", "tf_rate_dtc_estimate"]).alias("tf_rate_temporary"),
     )
+    # 최종 적용 TF율 (downstream 비용 계산에 실제 사용):
+    #   • master 에 임시율이 등록된 invoice family(historical): 확정 > 임시 (기존 동작 유지).
+    #   • master 임시율이 없는 Pre 인보이스(예: 2607): Final 확정 TF율이 도착해도
+    #     downstream 은 Pre 에서 산정한 임시(DTC estimate) TF율을 계속 사용한다.
+    #     → 확정 TF율(tf_rate_confirmed)은 audit 컬럼으로만 노출되고 비용에는 미반영.
+    result = result.with_columns(
+        pl.when(pl.col("_master_temporary").is_not_null())
+        .then(pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]))
+        .otherwise(pl.coalesce(["tf_rate_temporary", "tf_rate_confirmed"]))
+        .alias("tf_rate_applied"),
+    ).drop("_master_temporary")
     # Sanitize: NaN → null (Ontology rejects NaN as invalid Double)
     result = result.with_columns(
         pl.when(pl.col("tf_rate_applied").is_nan())
