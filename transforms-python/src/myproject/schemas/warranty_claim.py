@@ -140,8 +140,11 @@ class WarrantyClaim:
             Check(E.primary_key(WarrantyClaim.claim_pk), f"{label}Primary key", on_error="FAIL"),
             Check(E.schema().contains(WarrantyClaim.SCHEMA), f"{label}Schema", on_error="FAIL"),
             Check(
-                E.col(WarrantyClaim.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
-                f"{label}Country ISO alpha2 must be valid",
+                E.any(
+                    E.col(WarrantyClaim.country_ISO_alpha2).is_null(),
+                    E.col(WarrantyClaim.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
+                ),
+                f"{label}Country ISO alpha2 must be null or valid",
                 on_error="WARN",
             ),
         ]

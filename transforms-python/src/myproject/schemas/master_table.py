@@ -71,8 +71,11 @@ class MasterTable:
         return [
             Check(E.schema().equals(MasterTable.SCHEMA), f"{label}Schema", on_error="FAIL"),
             Check(
-                E.col(MasterTable.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
-                f"{label}Country ISO alpha2 must be valid",
+                E.any(
+                    E.col(MasterTable.country_ISO_alpha2).is_null(),
+                    E.col(MasterTable.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
+                ),
+                f"{label}Country ISO alpha2 must be null or valid",
                 on_error="WARN",
             ),
         ]
