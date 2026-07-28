@@ -1,7 +1,7 @@
 """Volvo Warranty Claim — from EV + PHEV Warranty Claim Integrated.
 
 Multiple rows per claim represent different modules replaced.
-Group by (vin, claim_number, period, project) to aggregate:
+Group by (vin, claim_number, period, project, source) to aggregate:
   - serial_number: flatten into single list
   - cost columns: sum
   - TF-applied costs: pre-computed at row level, then summed
@@ -16,6 +16,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
+from ._invoice_id import volvo_invoice_id_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -32,10 +33,11 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
-    # 1. Group by vin + claim_number + period + project (each row = 1 module)
+    # 1. Group by claim grain + source (each row = 1 module)
+    # Including source prevents EV and PHEV provenance from being silently mixed.
     df = (
         unified
-        .group_by("vin", "claim_number", "period", "project")
+        .group_by("vin", "claim_number", "period", "project", "source")
         .agg(
             pl.first("repair_date"),
             pl.first("mileage"),
@@ -102,15 +104,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("country_name").alias(WarrantyClaim.country_name),
         pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("market").alias(WarrantyClaim.market),
-        # document_number가 없는 경우: supplier_code-invoice_seg-period 규칙으로 invoice_id 생성
-        pl.when(pl.col("document_number").is_not_null())
-        .then(pl.col("document_number"))
-        .otherwise(pl.concat_str([
-            pl.col("supplier_code").replace({"30676": "WA", "27556": "OC"}), pl.lit("-"),
-            pl.col("invoice_seg"), pl.lit("-"),
-            pl.col("period"),
-        ]))
-        .alias(WarrantyClaim.invoice_id),
+        # document_number가 없는 경우: site-invoice_seg-period-source 규칙으로 invoice_id 생성
+        volvo_invoice_id_expr().alias(WarrantyClaim.invoice_id),
         # document_number가 없는 경우: period(YYMM) → +1 month, day=20으로 invoice_date 파생
         pl.when(pl.col("document_number").is_not_null())
         .then(pl.col("invoiceDate"))
