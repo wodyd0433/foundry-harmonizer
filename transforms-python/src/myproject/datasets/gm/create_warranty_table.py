@@ -426,8 +426,10 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_repair_date_parsed").alias("repair_date"),
         pl.lit(None).cast(pl.Date).alias("occurrence_date"),
         pl.lit(None).cast(pl.Date).alias("received_date"),
-        _optional_utf8(df, "country", alias="country_name"),
-        _optional_iso_alpha2(df, "country_sale_iso"),
+        # country_name/country_ISO_alpha2는 업스트림(normalize_exhibit_d)에서
+        # Country Code (NEW) 조인으로 생성됨. 다른 GM 소스와 동일하게 pass-through.
+        _optional_utf8(df, "country_name"),
+        _optional_iso_alpha2(df, "country_iso_alpha2"),
         pl.lit(None).cast(pl.Utf8).alias("market"),
         pl.col("invoice_id"),
         pl.col("_quarter_end_date").alias("invoice_date"),
