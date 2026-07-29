@@ -69,19 +69,28 @@ def compute(
     )
     output_invoice_project_link.write_table(inv_proj_link)
 
-    # ---------- Exclude refund + rebill pairs from cost aggregation ----------
-    # Within each (invoice_id, project, repair_event_pk) group, if ANY claim has
-    # negative total_cost_tf (= refund), mark the entire group so that both the
-    # refund claim and its paired rebill claim are excluded from cost sums.
-    # This yields "original first-charge only" totals (최초 청구 금액).
-    claims_with_pk = claims_with_pk.with_columns(
-        (pl.col("total_cost_tf") < 0)
+    # ---------- Exclude refund / rebill claims from cost aggregation ----------
+    # For "not_lges_product" projects: exclude only negative (refund) claims,
+    #   keeping WA rebill claims in cost sums (재청구 금액은 유지).
+    # For all other projects: if ANY claim in the (invoice_id, project,
+    #   repair_event_pk) group has negative total_cost_tf, exclude the entire
+    #   group (both refund and rebill) → "original first-charge only" totals.
+    _is_not_lges = pl.col("project").str.contains("not_lges_product")
+    _is_refund = pl.col("total_cost_tf") < 0
+    _has_refund_in_group = (
+        _is_refund
         .any()
         .over(["invoice_id", "project", "repair_event_pk"])
-        .alias("_has_refund_in_group"),
     )
 
-    _no_refund = ~pl.col("_has_refund_in_group")
+    claims_with_pk = claims_with_pk.with_columns(
+        pl.when(_is_not_lges)
+        .then(_is_refund)                # not_lges_product: 음수(환불)만 제외
+        .otherwise(_has_refund_in_group)  # 그 외: 그룹 전체 제외
+        .alias("_exclude_from_cost"),
+    )
+
+    _no_refund = ~pl.col("_exclude_from_cost")
 
     # Invoice aggregation — group by invoice_id + project
     invoices = claims_with_pk.group_by("invoice_id", "invoice_pk", "project").agg(
