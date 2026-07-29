@@ -69,20 +69,34 @@ def compute(
     )
     output_invoice_project_link.write_table(inv_proj_link)
 
+    # ---------- Exclude refund + rebill pairs from cost aggregation ----------
+    # Within each (invoice_id, project, repair_event_pk) group, if ANY claim has
+    # negative total_cost_tf (= refund), mark the entire group so that both the
+    # refund claim and its paired rebill claim are excluded from cost sums.
+    # This yields "original first-charge only" totals (최초 청구 금액).
+    claims_with_pk = claims_with_pk.with_columns(
+        (pl.col("total_cost_tf") < 0)
+        .any()
+        .over(["invoice_id", "project", "repair_event_pk"])
+        .alias("_has_refund_in_group"),
+    )
+
+    _no_refund = ~pl.col("_has_refund_in_group")
+
     # Invoice aggregation — group by invoice_id + project
     invoices = claims_with_pk.group_by("invoice_id", "invoice_pk", "project").agg(
         pl.col("invoice_date").first().alias("invoice_date"),
         pl.len().cast(pl.Int64).alias("claim_count"),
-        pl.col("labor_cost_tf").sum().alias("labor_cost"),
-        pl.col("part_cost_tf").sum().alias("part_cost"),
-        pl.col("extra_cost_tf").sum().alias("extra_cost"),
-        pl.col("total_cost_tf").sum().alias("total_cost"),
+        pl.col("labor_cost_tf").filter(_no_refund).sum().alias("labor_cost"),
+        pl.col("part_cost_tf").filter(_no_refund).sum().alias("part_cost"),
+        pl.col("extra_cost_tf").filter(_no_refund).sum().alias("extra_cost"),
+        pl.col("total_cost_tf").filter(_no_refund).sum().alias("total_cost"),
         pl.col("currency_code").drop_nulls().mode().first().alias("currency_code"),
         pl.col("exchange_rate_to_usd").mean().alias("exchange_rate_to_usd"),
-        pl.col("labor_cost_usd_tf").sum().alias("labor_cost_usd"),
-        pl.col("part_cost_usd_tf").sum().alias("part_cost_usd"),
-        pl.col("extra_cost_usd_tf").sum().alias("extra_cost_usd"),
-        pl.col("total_cost_usd_tf").sum().alias("total_cost_usd"),
+        pl.col("labor_cost_usd_tf").filter(_no_refund).sum().alias("labor_cost_usd"),
+        pl.col("part_cost_usd_tf").filter(_no_refund).sum().alias("part_cost_usd"),
+        pl.col("extra_cost_usd_tf").filter(_no_refund).sum().alias("extra_cost_usd"),
+        pl.col("total_cost_usd_tf").filter(_no_refund).sum().alias("total_cost_usd"),
         pl.col("claim_category").drop_nulls().unique().sort().alias("claim_categories"),
     )
 
