@@ -123,6 +123,9 @@ def _process_source(df: pl.DataFrame, project: str) -> pl.DataFrame:
         frames.append(cat)
 
     stacked = pl.concat(frames, how="vertical")
+    # Dedup: source may contain duplicate rows for the same transaction;
+    # after QDAP enrichment null-cost duplicates can pass the >0 filter.
+    stacked = stacked.unique(subset=["_claim_pk", "_extra_code"])
 
     result = stacked.select(
         pl.concat_str([pl.col("_claim_pk"), pl.col("_extra_code")], separator="-").alias(ClaimExtraItem.claim_extra_item_pk),
