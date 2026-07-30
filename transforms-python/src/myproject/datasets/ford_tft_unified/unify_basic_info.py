@@ -1,13 +1,14 @@
 """
-Unified TFT_1 Ford Basic Info
-Combines 48V and C727 TFT_1 Ford Basic Info datasets into a single dataset.
+TFT_1 Ford Basic Info (48V only).
 
-Type differences handled:
-  - C727 has Invoice_Date and Invoice_Id as INTEGER; 48V has them as STRING.
-  - Both are cast to STRING (Utf8) before concatenation.
+[2026-07 리팩토링] C727 제거.
+  - Ford Warranty Claim 파이프라인은 48V 전용으로 축소되었으므로 C727 basic info
+    union 을 제거한다. (C727 은 별도 C727/VIN_Claim_History 트랙에서 계속 사용됨)
+  - 출력 데이터셋 RID/경로는 그대로 유지하되 내용만 48V 로 한정한다.
+  - 하위 소비자(Ford Vehicle / Ford Claim Part Item / Ford Claim Labor Item /
+    Ford Warranty Claim)도 48V 전용으로 일관되게 정리된다.
 """
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
-import polars as pl
 
 
 @transform.using(
@@ -16,18 +17,10 @@ import polars as pl
         "/Datasets/Customers/Ford/Unified/TFT_1/TFT_1 Ford Basic Info",
     ),
     basic_info_48v=Input("ri.foundry.main.dataset.eace898a-5260-481c-ba9a-4a178b0b3265"),
-    basic_info_c727=Input("ri.foundry.main.dataset.be51093d-cbb6-4ed2-ae17-3fdc6be089c6"),
 )
 def compute(
     output_dataset: LightweightOutput,
     basic_info_48v: LightweightInput,
-    basic_info_c727: LightweightInput,
 ):
-    df_48v = basic_info_48v.polars()
-    df_c727 = basic_info_c727.polars().with_columns(
-        pl.col("Invoice_Date").cast(pl.Utf8),
-        pl.col("Invoice_Id").cast(pl.Utf8),
-    )
-
-    result = pl.concat([df_48v, df_c727], how="diagonal_relaxed")
-    output_dataset.write_table(result)
+    # 48V only — C727 union 제거 (2026-07)
+    output_dataset.write_table(basic_info_48v.polars())

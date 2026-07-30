@@ -1,3 +1,15 @@
+"""
+Ford Warranty Claim (48V) harmonizer.
+
+[2026-07 리팩토링] 입력 단순화 + TF 단일화.
+  - 입력 5 → 3: invoice_master(A) / period_temp_tf(B) 직접 참조 제거.
+    기간 TF율 해석(Field Action=0.75 / period<2607=confirmed / period>=2607=temporary)은
+    enrich(Claim CS Manager Output_48V)에서 단일 산정되어, 이 transform 은
+    enriched 의 tf_rate_confirmed/temporary/applied/is_tf_confirmed 를 그대로 읽는다.
+    → A/B 이중 참조(다이아몬드) 및 순환-근접 제거, TF 정합성 단일화.
+  - C727 제거: 상류(unify)에서 48V 전용화되어 이 transform 은 48V claim 만 처리한다.
+  - cost 우선순위: invoice(enriched) > GSAR(cost_table). GSAR fallback 유지.
+"""
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
 from ...schemas.customer import Customer
@@ -11,24 +23,20 @@ from ..shared import MILEAGE_TYPE_MAP
         "ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4",
         checks=WarrantyClaim.checks(),
     ),
-    # Unified TFT_1 inputs (48V + C727 already merged)
+    # TFT_1 Ford Basic Info (48V) — claim 기본 속성 spine
     basic_info=Input(
         "ri.foundry.main.dataset.2490a8ef-24df-41b7-b61e-15a370c0379a",
     ),
+    # TFT_1 Ford Cost Table (48V, EAV) — GSAR JSON 기반 cost fallback
     cost_table=Input(
         "ri.foundry.main.dataset.0afa5afd-8253-4eb3-8e1d-b06334358a17",
     ),
-    # Enriched claims: provides mail_received_date + dtc_category per claim
+    # Enriched claims (48V): country / invoice cost / dtc_category / source_filename +
+    #   기간 TF율 해석 결과(tf_rate_confirmed/temporary/applied/is_tf_confirmed + category1).
+    #   TF 해석이 enrich 로 단일화되어, 이 transform 은 더 이상 invoice_master /
+    #   period_temp_tf 를 직접 읽지 않는다 (다이아몬드/순환-근접 제거).
     enriched_claims=Input(
         "ri.foundry.main.dataset.61433e81-fab0-4b67-bb69-f58b8384ff11",
-    ),
-    # Period TF Rate 마스터 테이블 (CONFIRMED, 통합): OCR/Action/Specific 자동 등록 포함
-    period_tf_master=Input(
-        "ri.foundry.main.dataset.4ff076c0-d515-4240-9dae-16a49766790d"
-    ),
-    # 단일 소스 Pre 임시 TF율 (compute_period_temp_tf) — enrich 와 동일 산정값 사용
-    period_temp_tf=Input(
-        "ri.foundry.main.dataset.294b2cb1-02b6-4f71-87ce-6aae8f238e92"
     ),
 )
 def compute(
@@ -36,58 +44,14 @@ def compute(
     basic_info: LightweightInput,
     cost_table: LightweightInput,
     enriched_claims: LightweightInput,
-    period_tf_master: LightweightInput,
-    period_temp_tf: LightweightInput,
 ):
     basic_df = basic_info.polars()
     cost_df = cost_table.polars()
     tf_df = enriched_claims.polars()
-    master_df = period_tf_master.polars()
-    temp_tf_df = period_temp_tf.polars()
-
-    # ═══════════════════════════════════════════════════════════════════
-    # 0. Period TF Rate: 마스터 테이블에서 확정/임시 TF율 읽기
-    # ═══════════════════════════════════════════════════════════════════
-    # category1 (lowercase: general/action/specific) → titlecase (General/Action/Specific)
-    # Field 구분(General/Action/Specific)을 ClaimGuard 까지 전파하기 위함.
-    # 동일 period 에 여러 row 가 있을 수 있으나(merge_ford_invoices 가 정정 처리 후
-    # 동일 (period, project, category1) 조합당 1 row 만 유지), 안전을 위해 first 사용.
-    master_dedup = master_df.sort("period").unique(subset=["period"], keep="first")
-
-    # NaN → null 정규화 헬퍼.
-    # Spark/Polars 및 Ontology 는 NaN 을 "유효한 Double" 로 취급하므로, master 의
-    # temporary/confirmed_tf_rate 에 NaN 이 섞이면 (예: Pre 인보이스로 확정/임시
-    # 모두 미기록) coalesce 가 NaN 을 non-null 로 보고 잘못 선택하거나 downstream
-    # (*_cost_tf → contestable) 으로 NaN 이 전파된다. → 반드시 null 로 정규화.
-    def _nan_to_null(col: str) -> pl.Expr:
-        return (
-            pl.when(pl.col(col).is_nan())
-            .then(pl.lit(None).cast(pl.Float64))
-            .otherwise(pl.col(col))
-            .alias(col)
-        )
-
-    period_tf_lookup = master_dedup.select(
-        pl.col("period").alias("mail_received_date"),
-        pl.col("temporary_tf_rate").alias("tf_rate_temporary"),
-        # 확정된 경우만 confirmed rate 사용, 미확정이면 null
-        pl.when(pl.col("is_confirmed") == True)  # noqa: E712
-        .then(pl.col("confirmed_tf_rate"))
-        .otherwise(pl.lit(None).cast(pl.Float64))
-        .alias("tf_rate_confirmed"),
-        pl.col("is_confirmed").alias("is_tf_confirmed"),
-        # category1 을 TitleCase 로 변환하여 claim_category 로 사용 (Field General / Action / Specific)
-        pl.col("category1").str.to_titlecase().alias("claim_category_from_email"),
-    ).with_columns(
-        _nan_to_null("tf_rate_temporary"),
-        _nan_to_null("tf_rate_confirmed"),
-    )
-    # NOTE: tf_rate_applied 는 아래(5a-bis / 5b)에서 DTC 기반 임시율 fallback 까지
-    #       반영하여 최종 계산한다. (여기서 미리 coalesce 하지 않음)
 
     # -----------------------------------------------------------
     # 1. Preserve Market verbatim. Standardized country fields come from
-    #    Claim CS Manager Output_48V below; do not parse country from Market.
+    #    enriched claims below; do not parse country from Market.
     # -----------------------------------------------------------
     claims = basic_df.with_columns(
         pl.col("Market").str.strip_chars().alias(WarrantyClaim.market),
@@ -110,8 +74,7 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 3. Select and rename basic info columns (including new fields)
-    #    Convert serial_number to List(String)
+    # 3. Select and rename basic info columns; serial_number → List(String)
     # -----------------------------------------------------------
     claims = claims.select(
         pl.col("VIN").alias("vin"),
@@ -125,7 +88,6 @@ def compute(
         pl.col("Invoice_Id").alias(WarrantyClaim.invoice_id),
         pl.col(WarrantyClaim.invoice_date),
         pl.col("Project_Name").alias(WarrantyClaim.project),
-        # Convert serial_number to List(String)
         pl.when(pl.col("S/N").is_not_null() & (pl.col("S/N").str.strip_chars() != ""))
         .then(pl.col("S/N").str.strip_chars().str.split(",").list.eval(pl.element().str.strip_chars()))
         .otherwise(pl.lit(None))
@@ -135,16 +97,19 @@ def compute(
     ).unique(subset=["vin", "claim_id"])
 
     # -----------------------------------------------------------
-    # 4. Pivot cost table: extract claim-level totals
-    #    - Total Labor Cost (1 per claim)
-    #    - Total Cost Gross (1 per claim)
-    #    - Part Cost (line-level → aggregate per claim)
+    # 4. Pivot cost table (GSAR): claim-level totals + part cost
     # -----------------------------------------------------------
-    # 4a. Claim-level totals from EAV
     claim_totals = (
         cost_df.filter(pl.col("Data").is_in(["Total Labor Cost", "Total Cost Gross", "Misc Expense", "VAT"]))
         .with_columns(pl.col("Value").cast(pl.Float64, strict=False))
         .pivot(on="Data", index=["VIN", "Claim_ID"], values="Value", aggregate_function="first")
+    )
+    # pivot 결과에 특정 Data 종류가 없을 수 있으므로 누락 컬럼 보강 (48V-only 대비)
+    for _c in ["Total Labor Cost", "Total Cost Gross", "Misc Expense", "VAT"]:
+        if _c not in claim_totals.columns:
+            claim_totals = claim_totals.with_columns(pl.lit(None).cast(pl.Float64).alias(_c))
+    claim_totals = (
+        claim_totals
         .rename(
             {
                 "VIN": "vin",
@@ -159,7 +124,6 @@ def compute(
         .drop(["Misc Expense", "VAT"])
     )
 
-    # 4b. Part Cost: aggregate per claim (sum of line-level values)
     part_costs = (
         cost_df.filter(pl.col("Data") == "Part Cost")
         .with_columns(pl.col("Value").cast(pl.Float64, strict=False))
@@ -169,23 +133,21 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 4c. Period lookup: VIN + Claim_Key → mail_received_date + dtc_category
+    # 4c. Enriched lookup: VIN + Claim_Key →
+    #       mail_received_date / dtc_category / category1 / source_filename / country
+    #       + invoice cost (GSAR fallback 용)
+    #       + 기간 TF율 해석 결과 (tf_rate_confirmed/temporary/applied/is_tf_confirmed)
     #
-    # 또한 invoice 기반 cost (Total_Cost_Gross / Labor_Cost / Material_Cost /
-    # Misc_Amt_total / VAT_Amount) 도 함께 가져와 cost_table (GSAR JSON 기반)
-    # 값이 0/null 인 경우의 fallback 으로 사용한다.
-    #
-    # 배경: cost_table 은 Ford GSAR claim_info JSON 의 tot_cost_gross 등을
-    # 그대로 사용하는데, 일부 VIN(예: WF0YXXTTGYPD84345, WF0AXXTTRANM76931 등)
-    # 은 GSAR 시스템에 비용이 .00 으로 등록되어 있는 반면, 실제 청구 invoice
-    # excel 에서는 정상 금액(2,165.78 등)이 기재되어 있다. 이런 경우
-    # cost_table 만 사용하면 ClaimGuard 의 Total Cost 가 0 으로 표시된다.
+    #   invoice 기반 cost 는 GSAR(cost_table) 값이 0/null 인 경우의 fallback 으로 사용.
+    #   TF율은 enrich 에서 이미 산정(Action=0.75 / period<2607=confirmed /
+    #   period>=2607=temporary) → 여기서는 재계산하지 않고 그대로 읽는다.
     # -----------------------------------------------------------
     invoice_cost_lookup = tf_df.select(
         pl.col("VIN").alias("vin"),
         pl.col("Claim_Key").alias("claim_id"),
         pl.col("mail_received_date"),
         pl.col("dtc_category"),
+        pl.col("category1"),
         pl.col("source_filename"),
         pl.col("country_name"),
         pl.col("country_ISO_alpha2"),
@@ -194,22 +156,24 @@ def compute(
         pl.col("Material_Cost").cast(pl.Float64, strict=False).alias("_inv_part_cost"),
         pl.col("Misc_Amt_total").cast(pl.Float64, strict=False).alias("_inv_misc"),
         pl.col("VAT_Amount").cast(pl.Float64, strict=False).alias("_inv_vat"),
+        pl.col("tf_rate_confirmed").cast(pl.Float64, strict=False).alias("tf_rate_confirmed"),
+        pl.col("tf_rate_temporary").cast(pl.Float64, strict=False).alias("tf_rate_temporary"),
+        pl.col("tf_rate_applied").cast(pl.Float64, strict=False).alias("tf_rate_applied"),
+        pl.col("is_tf_confirmed").cast(pl.Boolean, strict=False).alias("is_tf_confirmed"),
     ).unique(subset=["vin", "claim_id"])
     invoice_cost_lookup = invoice_cost_lookup.with_columns(
         (pl.col("_inv_misc").fill_null(0.0) - pl.col("_inv_vat").fill_null(0.0)).alias("_inv_extra_cost"),
     )
     period_lookup = invoice_cost_lookup.select(
-        "vin", "claim_id", "mail_received_date", "dtc_category", "source_filename",
+        "vin", "claim_id", "mail_received_date", "dtc_category", "category1", "source_filename",
         "country_name", "country_ISO_alpha2",
         "_inv_total_cost", "_inv_labor_cost", "_inv_part_cost", "_inv_extra_cost",
+        "tf_rate_confirmed", "tf_rate_temporary", "tf_rate_applied", "is_tf_confirmed",
     )
 
     # -----------------------------------------------------------
-    # 5. Join claims with cost data and period lookup
-    #
-    # cost 우선순위: invoice (enriched_claims) > GSAR JSON (cost_table)
-    #   - invoice 값이 존재하고 0 이 아니면 invoice 값 사용
-    #   - 그 외 (C727 등 invoice 데이터 없는 경우)에는 cost_table 값 사용
+    # 5. Join claims with cost data + enriched lookup.
+    #    cost 우선순위: invoice(enriched) > GSAR(cost_table).
     # -----------------------------------------------------------
     result = (
         claims.join(claim_totals, on=["vin", "claim_id"], how="left")
@@ -217,7 +181,6 @@ def compute(
         .join(period_lookup, on=["vin", "claim_id"], how="left")
     )
 
-    # invoice 값이 의미 있는 경우(non-null & non-zero) 우선 사용
     def _prefer_invoice(invoice_col: str, fallback_col: str) -> pl.Expr:
         return (
             pl.when(pl.col(invoice_col).is_not_null() & (pl.col(invoice_col) != 0.0))
@@ -240,120 +203,32 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 5a. Join period TF rate lookup (확정/임시 TF율)
+    # 5b. Claim-level 적용 TF (_tf):
+    #     TF율 해석(Field Action=0.75 / period<2607=confirmed / period>=2607=temporary)은
+    #     enrich 에서 이미 tf_rate_applied 로 산정됨. 여기서는 dtc_category 게이트만 적용.
+    #       - dtc_category ∈ {BECM, NO_DTC, PCM_ONLY} → tf_rate_applied
+    #       - 그 외 / 미매칭(null)               → null (TF 비용 미산정)
     # -----------------------------------------------------------
-    result = result.join(
-        period_tf_lookup,
-        on="mail_received_date",
-        how="left",
-    )
-
-    # -----------------------------------------------------------
-    # 5a-bis. DTC 기반 임시 TF율 추정 (Pre 인보이스 fallback)
-    #
-    # master 에 확정/임시 TF율이 아직 없는 Pre(사전) 인보이스의 경우, 해당 invoice
-    # 의 claim 별 개별 DTC TF(Individual_DTC_TF_LG)를 집계해 임시 TF율을 산정한다.
-    #     temporary_tf_rate = sum(개별 DTC TF, NO_DTC/null/NaN → 0) / total_claim_count
-    # invoice(=mail_received_date) 단위로 1개 값을 산정하여 모든 claim 에 균일 적용.
-    # (직전 기간 값 fallback 이 아니라, 이 invoice 자체의 DTC 로부터 추정.)
-    #
-    # 배경: master(ford_48v_invoice_master) 는 invoice-level 상류에서 빌드되어
-    # claim/DTC 데이터가 없으므로 Pre 임시율을 채우지 못하고 NaN 으로 남는다.
-    # DTC 별 TF 는 enriched_claims(Individual_DTC_TF_LG)에 이미 계산되어 있으므로
-    # 여기(harmonizer)에서 집계하면 빌드 순환 없이 임시율을 산정할 수 있다.
-    # -----------------------------------------------------------
-    # Pre 임시 TF율은 단일 소스(compute_period_temp_tf)에서 가져온다.
-    #   이전에는 여기서 Individual_DTC_TF_LG 를 자체 재집계했는데, enrich 가 쓰는
-    #   compute_period_temp_tf 와 산정 경로(dedup/denominator)가 미세하게 달라
-    #   downstream 적용 임시율이 어긋났다(예: 2607 = 0.6268 vs enrich 0.6273).
-    #   → 동일 상류 산정값을 단일 소스로 사용해 enrich 와 완전히 일치시킨다.
-    #   compute_period_temp_tf 는 (period, project, category1) 단위 임시율이며,
-    #   48V 는 period 당 1 family 이므로 period(mail_received_date) 기준으로 매핑.
-    if temp_tf_df is not None and temp_tf_df.height > 0:
-        dtc_tf_estimate = (
-            temp_tf_df.select(
-                pl.col("period").alias("mail_received_date"),
-                pl.col("temporary_tf_rate").cast(pl.Float64, strict=False).alias("tf_rate_dtc_estimate"),
-            )
-            .filter(pl.col("mail_received_date").is_not_null())
-            .unique(subset=["mail_received_date"], keep="first")
-        )
-        result = result.join(dtc_tf_estimate, on="mail_received_date", how="left")
-    else:
-        result = result.with_columns(pl.lit(None).cast(pl.Float64).alias("tf_rate_dtc_estimate"))
-
-    # -----------------------------------------------------------
-    # 5b. Apply TF rates by project + period + dtc_category
-    #     C727        → TF = 1.0 (100%, 전액 귀책)
-    #     48V (모든 dtc_category) → period rate (확정 or 임시)
-    #
-    #  비즈니스 로직: 동일 invoice 내 모든 claim은 동일 TF율을 가져간다.
-    #     - 임시 TF율 산정 단계 (master 등록 시 사전 계산):
-    #         BECM non-OoW: 개별 DTC TF / OoW·NO_DTC·PCM_ONLY: 0
-    #         → temporary_tf_rate = sum(개별 TFs) / total_claim_count
-    #     - 적용 단계 (이 transform):
-    #         confirmed_tf_rate (없으면 temporary_tf_rate)을 모든 claim에 일괄 적용.
-    #         BECM / NO_DTC / PCM_ONLY 구분 없이 동일 rate.
-    # -----------------------------------------------------------
-    # _master_temporary: master(ford_48v_invoice_master)에 명시적으로 등록된 임시율.
-    #   • 값이 있으면 → 협의로 관리되는 historical invoice family (2503/2511/2603 등).
-    #   • null 이면  → Pre(사전) 인보이스 (예: 2607). master 에 임시/확정율이 없어
-    #                  Pre DTC estimate 로만 임시율을 산정.
     result = result.with_columns(
-        pl.col("tf_rate_temporary").alias("_master_temporary"),
-    )
-    # tf_rate_temporary(표시/보존용): master 임시율 우선, 없으면 Pre DTC 추정치.
-    result = result.with_columns(
-        pl.coalesce(["_master_temporary", "tf_rate_dtc_estimate"]).alias("tf_rate_temporary"),
-    )
-    # 최종 적용 TF율 (downstream 비용 계산에 실제 사용):
-    #   • master 에 임시율이 등록된 invoice family(historical): 확정 > 임시 (기존 동작 유지).
-    #   • master 임시율이 없는 Pre 인보이스(예: 2607): Final 확정 TF율이 도착해도
-    #     downstream 은 Pre 에서 산정한 임시(DTC estimate) TF율을 계속 사용한다.
-    #     → 확정 TF율(tf_rate_confirmed)은 audit 컬럼으로만 노출되고 비용에는 미반영.
-    result = result.with_columns(
-        pl.when(pl.col("_master_temporary").is_not_null())
-        .then(pl.coalesce(["tf_rate_confirmed", "tf_rate_temporary"]))
-        .otherwise(pl.coalesce(["tf_rate_temporary", "tf_rate_confirmed"]))
-        .alias("tf_rate_applied"),
-    ).drop("_master_temporary")
-    # Sanitize: NaN → null (Ontology rejects NaN as invalid Double)
-    result = result.with_columns(
-        pl.when(pl.col("tf_rate_applied").is_nan())
-        .then(pl.lit(None).cast(pl.Float64))
-        .otherwise(pl.col("tf_rate_applied"))
-        .alias("tf_rate_applied"),
-        pl.when(pl.col("tf_rate_temporary").is_nan())
-        .then(pl.lit(None).cast(pl.Float64))
-        .otherwise(pl.col("tf_rate_temporary"))
-        .alias("tf_rate_temporary"),
-    )
-
-    result = result.with_columns(
-        pl.when(pl.col(WarrantyClaim.project) == "C727")
-        .then(pl.lit(1.0))
-        .when(pl.col("dtc_category").is_in(["BECM", "NO_DTC", "PCM_ONLY"]))
+        pl.when(pl.col("dtc_category").is_in(["BECM", "NO_DTC", "PCM_ONLY"]))
         .then(pl.col("tf_rate_applied"))
         .otherwise(pl.lit(None).cast(pl.Float64))
         .alias("_tf"),
     )
 
     # -----------------------------------------------------------
-    # 6. Assign customer_id and repair_event_pk
+    # 6. customer_id + claim_category (enrich 의 category1 → TitleCase, 없으면 General)
+    #    claim_category 는 repair_event_pk 에 박히므로 enrich 의 category1 을 사용해
+    #    기존 값(General/Action/Specific)을 그대로 보존한다.
     # -----------------------------------------------------------
     result = result.with_columns(
         pl.lit(Customer.FORD).alias(WarrantyClaim.customer_id),
-        # claim_category 확정 (category1 이메일 분류 → 없으면 "General").
-        pl.coalesce([pl.col("claim_category_from_email"), pl.lit("General")]).alias(
+        pl.coalesce([pl.col("category1").str.to_titlecase(), pl.lit("General")]).alias(
             WarrantyClaim.claim_category
         ),
     )
 
-    # repair_event_pk (Ford 독자 로직 — FCA 공용 assign_repair_event_groups 미사용):
-    #   FORD-{VIN}-{General/Action/Specific}-{repair_date}
-    # 날짜/주행거리 tolerance 및 세션 그룹핑 없이 claim 의 repair_date 를 그대로 사용한다.
-    # → 수리일 또는 category 가 다르면 항상 별개의 repair event 로 취급한다
-    #   (BMW/GM/JLR 등 다른 계열사와 동일한 행 단위 직접 결합 방식).
+    # repair_event_pk (Ford 독자 로직): FORD-{VIN}-{General/Action/Specific}-{repair_date}
     result = result.with_columns(
         (
             pl.lit(Customer.FORD)
@@ -378,7 +253,6 @@ def compute(
         pl.col("claim_id").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.col(WarrantyClaim.customer_id),
-        # claim_category 는 위(§6)에서 이미 확정됨 — repair_event_pk 에 박힌 category 와 동일 값 보장.
         pl.col(WarrantyClaim.claim_category),
         pl.col(WarrantyClaim.repair_event_pk),
         pl.col(WarrantyClaim.mileage),
@@ -416,19 +290,18 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("source_filename").alias(WarrantyClaim.invoice_filename),
-        # ─── TF Rate 추적 컬럼 ───────────────────────────────────
+        # ─── TF Rate 추적 컬럼 (enrich 에서 산정) ─────────────────
         pl.col("tf_rate_confirmed"),       # Ford 협의 확정 TF율 (미확정 시 null)
-        pl.col("tf_rate_temporary"),       # 임시 TF율 (마스터 테이블에서 관리)
-        pl.col("tf_rate_applied"),         # 실제 적용된 기간 TF율 (확정 ?? 임시)
-        pl.col("is_tf_confirmed"),         # Ford 협의 완료 여부 (true/false)
-        pl.col("_tf").alias("tf_rate_claim"),  # Claim-level 최종 적용 TF (C727=1.0, PCM=0.0 등 포함)
+        pl.col("tf_rate_temporary"),       # 임시 TF율 (자동 산정)
+        pl.col("tf_rate_applied"),         # 적용 기간 TF율 (Action=0.75 / <2607 confirmed / >=2607 temporary)
+        pl.col("is_tf_confirmed"),         # Ford 협의 완료 여부
+        pl.col("_tf").alias("tf_rate_claim"),  # Claim-level 최종 적용 TF (dtc_category 게이트 반영)
     )
 
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
 
-    # ─── Final NaN sanitization: replace NaN with null in all Float64 columns ───
+    # ─── Final NaN sanitization: replace NaN with null in all TF cost columns ───
     # The Ontology datasource sync rejects NaN as invalid Double values.
-    # This catches any NaN introduced by upstream data or arithmetic (e.g. 0 * NaN).
     _TF_COST_COLS = [
         WarrantyClaim.labor_cost_tf,
         WarrantyClaim.part_cost_tf,
@@ -438,6 +311,10 @@ def compute(
         WarrantyClaim.part_cost_usd_tf,
         WarrantyClaim.extra_cost_usd_tf,
         WarrantyClaim.total_cost_usd_tf,
+        "tf_rate_confirmed",
+        "tf_rate_temporary",
+        "tf_rate_applied",
+        "tf_rate_claim",
     ]
     result = result.with_columns(
         [
