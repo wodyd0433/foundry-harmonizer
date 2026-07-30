@@ -104,7 +104,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("country_name").alias(WarrantyClaim.country_name),
         pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("market").alias(WarrantyClaim.market),
-        # document_number가 없는 경우: site-invoice_seg-period-source 규칙으로 invoice_id 생성
+        # document_number가 없는 경우: site-period-source 규칙으로 invoice_id 생성
         volvo_invoice_id_expr().alias(WarrantyClaim.invoice_id),
         # document_number가 없는 경우: period(YYMM) → +1 month, day=20으로 invoice_date 파생
         pl.when(pl.col("document_number").is_not_null())

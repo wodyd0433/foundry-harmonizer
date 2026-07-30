@@ -8,7 +8,7 @@ Also produces:
 PDF Invoice 데이터셋과 조인하여 spec_site_join을 site 코드로 매핑 후
 invoice_pk를 VOLVO-{site}-{invoice_seg}-{document_number}-{invoice_date} 형식으로 생성.
 PDF 매칭 안 됨: VOLVO-{invoice_id}
-(invoice_id = WA/OC-seg-period-{PHEV|EV}, warranty table에서 매핑 적용).
+(invoice_id = WA/OC-period-{PHEV|EV}, warranty table에서 매핑 적용).
 """
 
 import polars as pl
@@ -75,7 +75,7 @@ def compute(
     # invoice_pk:
     #   PDF 매칭 됨 (site 존재): VOLVO-{site}-{invoice_seg}-{document_number}-{invoice_date}
     #   PDF 매칭 안 됨 (site=null): VOLVO-{invoice_id}
-    #     (invoice_id = WA/OC-seg-period-{PHEV|EV})
+    #     (invoice_id = WA/OC-period-{PHEV|EV})
     claims_with_pk = claims_df.with_columns(
         pl.when(pl.col("site").is_not_null())
         .then(
