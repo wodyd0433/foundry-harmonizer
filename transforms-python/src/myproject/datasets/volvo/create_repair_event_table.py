@@ -14,6 +14,16 @@ from ..shared import MILEAGE_TYPE_MAP
 from ._union_ev_phev import union_ev_phev
 
 
+def repair_event_claim_category_expr() -> pl.Expr:
+    """Return Specific when any claim in the repair event is Specific."""
+    return (
+        pl.when((pl.col("claim_category") == "Specific").any())
+        .then(pl.lit("Specific"))
+        .otherwise(pl.lit("General"))
+        .alias("claim_category")
+    )
+
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.051a36d2-cfb4-4a3e-bc12-91a109054973",
@@ -44,6 +54,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     repair_events = (
         df.group_by("vin", "repair_date", maintain_order=True)
         .agg(
+            repair_event_claim_category_expr(),
             pl.first("project"),
             pl.first("mileage"),
             pl.first("mileage_type"),
@@ -77,7 +88,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         ]).alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.lit(Customer.VOLVO).alias(RepairEvent.customer_id),
-        pl.lit("General").alias(RepairEvent.claim_category),
+        pl.col("claim_category").alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
         (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
         pl.lit(None).cast(pl.Date).alias(RepairEvent.received_date),
