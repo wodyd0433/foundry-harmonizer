@@ -8,8 +8,8 @@ from ...schemas.dtc_code import DtcCode
     output_dataset=Output("ri.foundry.main.dataset.43529774-3fc8-41ff-9718-11c7cbe403c8", checks=DtcCode.checks()),
     bolt_dtc_master=Input("ri.foundry.main.dataset.1fac5e98-aeec-4538-bfa0-1c61f8a37bd5"),
     vitm_dtc_master=Input("ri.foundry.main.dataset.b7886ed1-8bfb-45fb-a15f-d6ec551b6879"),
-    bolt_claims=Input("ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"),
-    vitm_claims=Input("ri.foundry.main.dataset.2dd49e84-f5b1-40ae-ae10-c1ad231c51c8"),
+    bolt_claims=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),  # Bolt Invoice-QDAP Join
+    vitm_claims=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),  # VITM Invoice-QDAP Join
 )
 def compute(output_dataset, bolt_dtc_master, vitm_dtc_master, bolt_claims, vitm_claims):
     # ----------------------------------------------------------
