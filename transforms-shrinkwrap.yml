@@ -114,6 +114,62 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.0aa52539-4363-435b-b4bd-3caa8a04cc86"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Claim Extra Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.e5984412-96c3-4646-ae40-d7af894e3d1d"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Claim Labor Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.b6fb7603-6b49-463d-b153-6627a803b934"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Claim Part Item"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.3f4e2d15-d1dd-4c0b-85ff-6a3d42a7f0bb"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Invoice"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Invoice Claim Link"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Invoice Project Link"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Repair Event"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f7ba296c-e4f8-4ba5-91da-1743badf4857"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW FA Warranty Claim"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f5428f01-b19c-4b62-931a-453f75cb4658"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/03.\
+    \ Field Action/Harmonized/VW_FA_Harmonized"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Claim\
     \ Contestable with Invoice"
   modes:
@@ -579,6 +635,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.3f1d225d-2c42-498a-8a03-a7ef9e5d9e40"
+- alias: "ri.foundry.main.dataset.3f4e2d15-d1dd-4c0b-85ff-6a3d42a7f0bb"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.3f4e2d15-d1dd-4c0b-85ff-6a3d42a7f0bb"
 - alias: "ri.foundry.main.dataset.3f7a40fd-b718-429d-8317-5f50de7520b2"
   modes:
   - "READ"
@@ -901,6 +962,11 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.744520da-8de4-46e6-8760-926dc650af04"
+- alias: "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"
 - alias: "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"
   modes:
   - "BUILD"
@@ -1022,6 +1088,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"
+- alias: "ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88"
 - alias: "ri.foundry.main.dataset.89acfc70-e010-4e8b-b513-af8b2667e5a9"
   modes:
   - "READ"
@@ -1265,6 +1336,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"
+- alias: "ri.foundry.main.dataset.b6fb7603-6b49-463d-b153-6627a803b934"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.b6fb7603-6b49-463d-b153-6627a803b934"
 - alias: "ri.foundry.main.dataset.b7268c89-9711-4eb7-bd16-7a90cdb48ac7"
   modes:
   - "BUILD"
@@ -1305,6 +1381,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"
+- alias: "ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6"
 - alias: "ri.foundry.main.dataset.bfbc6d6e-401c-42ef-94d1-4f4453e6b150"
   modes:
   - "BUILD"
@@ -1389,6 +1470,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.caa36dcb-5905-4cfd-90a8-12d73c92ad3c"
+- alias: "ri.foundry.main.dataset.caa967f9-2a9a-4f5d-b5fe-32378461009c"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.caa967f9-2a9a-4f5d-b5fe-32378461009c"
 - alias: "ri.foundry.main.dataset.cbd6123e-fd40-4e82-bdf0-dc76af8419e9"
   modes:
   - "READ"
@@ -1527,6 +1613,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.e58e0718-20cf-4b86-b239-20f156864958"
+- alias: "ri.foundry.main.dataset.e5984412-96c3-4646-ae40-d7af894e3d1d"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.e5984412-96c3-4646-ae40-d7af894e3d1d"
 - alias: "ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb"
   modes:
   - "BUILD"
@@ -1588,6 +1679,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726"
+- alias: "ri.foundry.main.dataset.f5428f01-b19c-4b62-931a-453f75cb4658"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f5428f01-b19c-4b62-931a-453f75cb4658"
 - alias: "ri.foundry.main.dataset.f6343fe3-21bd-4cd6-adc2-5542fbd40176"
   modes:
   - "READ"
@@ -1609,6 +1705,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.f76c24f2-a5a6-469f-aa05-3a6937fa54a3"
+- alias: "ri.foundry.main.dataset.f7ba296c-e4f8-4ba5-91da-1743badf4857"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f7ba296c-e4f8-4ba5-91da-1743badf4857"
 - alias: "ri.foundry.main.dataset.f8e3d108-d407-4ca3-8fc5-74807d552c04"
   modes:
   - "BUILD"

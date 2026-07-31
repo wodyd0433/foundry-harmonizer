@@ -25,6 +25,7 @@ from transforms.api import Input, LightweightInput, LightweightOutput, Output, t
 from ...schemas.vehicle import Vehicle
 from . import _constants as C
 from .vw_fg import _constants as FG_C
+from .field_action import _constants as FA_C
 
 # VIN 10번째 문자 → Model Year 매핑 (ISO 3779 표준)
 VIN_YEAR_MAP = {
@@ -55,6 +56,9 @@ _AUDI_FG_VEHICLE_RID = "ri.foundry.main.dataset.eb4ddd57-6692-4cfb-9ae4-3ade58c6
     vw_claims_initial=Input(FG_C.VW_CLAIMS_INITIAL_RID),
     # AUDI FG Vehicle (AUDI Field General)
     audi_fg_vehicle=Input(_AUDI_FG_VEHICLE_RID),
+    # VW FA Harmonized (Field Action) — VW 그룹 VIN 통합에 추가 (Vehicle PK=VIN, 카테고리 무관;
+    # merge_vehicle 은 dedup 안 하므로 중복 VIN 방지를 위해 여기서 keep-first 통합)
+    vw_fa_harmonized=Input(FA_C.OUTPUT_HARMONIZED),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -62,6 +66,7 @@ def compute(
     module_pn_master: LightweightInput,
     vw_claims_initial: LightweightInput,
     audi_fg_vehicle: LightweightInput,
+    vw_fa_harmonized: LightweightInput,
 ) -> None:
     # ── 1. VW Harmonized (FA) → Vehicle [우선순위 0] ──────────────────────────
     # VW Harmonized 는 Phase 2 에서 customer_id(VW_{brand}) 컬럼을 갖는다.
@@ -139,9 +144,43 @@ def compute(
         .collect()
     )
 
-    # ── 4. 일반 컬럼: VIN 기준 keep-first (우선순위 FA > VW FG > AUDI FG) ──────
+    # ── 3b. VW FA Harmonized (Field Action) → Vehicle [최후 우선순위: 신규 VIN 보강] ──
+    # Vehicle PK=VIN 은 카테고리 무관(FA/FS/FG 공유)이므로, 기존 VW 그룹 통합에 FA 를
+    # 최후 우선순위로 추가해 keep-first dedup(기존 VIN 은 그대로, FA-only 신규 VIN 만 보강).
+    fa_vehicles = (
+        FA_C.apply_project_mapping(
+            vw_fa_harmonized.polars(lazy=True),
+            module_pn_master.polars(lazy=True),
+        )
+        .filter(pl.col("vin").is_not_null())
+        .group_by("vin")
+        .agg(
+            pl.col("customer_id").drop_nulls().first(),
+            pl.col("model").drop_nulls().first(),
+            pl.col("production_date").drop_nulls().first(),
+            pl.col("warranty_start_date").drop_nulls().first(),
+            pl.col("project").drop_nulls().first(),
+        )
+        .with_columns(
+            pl.col("production_date").dt.year().cast(pl.Utf8).alias("_model_year"),
+        )
+        .select(
+            pl.col("vin").alias(Vehicle.vin),
+            pl.col("_model_year").alias(Vehicle.model_year),
+            pl.col("model").alias(Vehicle.model),
+            pl.col("production_date").alias(Vehicle.assembly_date),
+            pl.col("warranty_start_date").alias(Vehicle.warranty_start_date),
+            pl.lit(None, dtype=pl.Date).alias(Vehicle.sold_date),
+            pl.lit(None, dtype=pl.Date).alias(Vehicle.customer_delivery_date),
+            pl.col("customer_id").alias(Vehicle.customer_id),
+            pl.col("project").alias(Vehicle.project),
+        )
+        .collect()
+    )
+
+    # ── 4. 일반 컬럼: VIN 기준 keep-first (우선순위 VW FS > VW FG > AUDI FG > VW FA) ──────
     base = pl.concat(
-        [vw_vehicles, fg_vehicles, audi_fg_vehicles], how="diagonal"
+        [vw_vehicles, fg_vehicles, audi_fg_vehicles, fa_vehicles], how="diagonal"
     ).unique(subset=[Vehicle.vin], keep="first", maintain_order=True)
 
     # ── 5. Model / Model_Year 는 AUDI FG 소스 최우선 (요청사항) ───────────────
