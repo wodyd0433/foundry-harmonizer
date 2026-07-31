@@ -22,11 +22,13 @@ from ..fca.utils import generate_claim_pk
     ),
     hkmc_intermediate=Input("ri.foundry.main.dataset.6ff0db87-4e20-445c-86f8-0673c5e9e04a"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
+    tb_labor_code_wa=Input("ri.foundry.main.dataset.dae8d710-b4bd-4417-9dde-97394168080c"),
 )
 def compute(
     output_dataset: LightweightOutput,
     hkmc_intermediate: LightweightInput,
     exchange_rate: LightweightInput,
+    tb_labor_code_wa: LightweightInput,
 ):
     df = hkmc_intermediate.polars()
     fx = exchange_rate.polars()
@@ -54,6 +56,17 @@ def compute(
 
     # Deduplicate exact duplicate rows (source data quality)
     wa = wa.unique()
+
+    # Join WA with TB_Labor_Code(WA) to get labor_description
+    labor_code_map = (
+        tb_labor_code_wa.polars()
+        .select("labor_code", pl.col("labor_description").alias("_wa_labor_description"))
+        .unique(subset=["labor_code"])
+    )
+    wa = wa.join(labor_code_map, on="labor_code", how="left")
+
+    # ===== Add placeholder labor_description to HQ =====
+    hq = hq.with_columns(pl.lit(None).cast(pl.Utf8).alias("_wa_labor_description"))
 
     # ===== Union HQ + WA =====
     labor = pl.concat([hq, wa])
@@ -122,7 +135,7 @@ def compute(
         pl.col("vin").alias(ClaimLaborItem.vin),
         pl.col("customer_id").alias(ClaimLaborItem.customer_id),
         pl.col("labor_code").alias(ClaimLaborItem.labor_code),
-        pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.labor_description),
+        pl.col("_wa_labor_description").alias(ClaimLaborItem.labor_description),
         pl.col("labor_time").cast(pl.Float64).alias(ClaimLaborItem.labor_hours),
         pl.col("labor_cost").alias(ClaimLaborItem.labor_cost),
         pl.col("labor_rate").cast(pl.Float64).alias(ClaimLaborItem.cost_per_hour),
