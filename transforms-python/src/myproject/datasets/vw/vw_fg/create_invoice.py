@@ -56,6 +56,7 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
         pl.col("invoice_id").first().alias(Invoice.invoice_id),
         pl.col("customer_id").first().alias(Invoice.customer_id),
         pl.col("project").drop_nulls().unique().sort().alias(Invoice.project),
+        pl.col("project_pk").drop_nulls().unique().sort().alias(Invoice.project_pk),
         pl.col("invoice_date").first().alias(Invoice.invoice_date),
         pl.len().cast(pl.Int64).alias(Invoice.claim_count),
         # 비용 합산

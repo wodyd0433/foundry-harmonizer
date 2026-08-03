@@ -89,6 +89,10 @@ def compute(
         .then(pl.concat_list(pl.col("project")))
         .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
         .alias(Invoice.project),
+        pl.when(pl.col("project").is_not_null())
+        .then(pl.concat_list(pl.lit(Customer.FORD) + pl.lit("-") + pl.col("project")))
+        .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
+        .alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),

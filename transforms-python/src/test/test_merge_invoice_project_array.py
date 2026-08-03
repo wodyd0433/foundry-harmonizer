@@ -17,6 +17,7 @@ def _invoice_row(index: int) -> pl.DataFrame:
             "invoice_id": [f"SOURCE-{index}"],
             "customer_id": ["SYNTH"],
             "project": [["A", "B"] if index == 0 else ["A"]],
+            "project_pk": [["SYNTH-A", "SYNTH-B"] if index == 0 else ["SYNTH-A"]],
             "invoice_date": [date(2026, 1, 1)],
             "claim_count": [1],
             "labor_cost": [1.0],
@@ -34,12 +35,13 @@ def _invoice_row(index: int) -> pl.DataFrame:
         },
         schema_overrides={
             "project": pl.List(pl.Utf8),
+            "project_pk": pl.List(pl.Utf8),
             "claim_categories": pl.List(pl.Utf8),
         },
     )
 
 
-def test_merge_invoice_accepts_project_arrays_without_project_pk():
+def test_merge_invoice_accepts_project_and_project_pk_arrays():
     output = MagicMock()
     inputs = []
     for index in range(14):
@@ -54,8 +56,10 @@ def test_merge_invoice_accepts_project_arrays_without_project_pk():
     assert actual.height == 14
     assert actual["invoice_pk"].n_unique() == 14
     assert actual["project"].dtype == pl.List(pl.Utf8)
-    assert "project_pk" not in actual.columns
-    assert actual.filter(pl.col("invoice_pk") == "INV-0")["project"].to_list() == [["A", "B"]]
+    assert actual["project_pk"].dtype == pl.List(pl.Utf8)
+    first = actual.filter(pl.col("invoice_pk") == "INV-0")
+    assert first["project"].to_list() == [["A", "B"]]
+    assert first["project_pk"].to_list() == [["SYNTH-A", "SYNTH-B"]]
 
 
 def test_terminal_merge_functions_exclude_vw_fa_inputs():

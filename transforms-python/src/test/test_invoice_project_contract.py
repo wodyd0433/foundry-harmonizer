@@ -29,10 +29,9 @@ CREATE_INVOICE_FILES = [
 ]
 
 
-def test_invoice_schema_uses_project_array_and_has_no_project_pk():
+def test_invoice_schema_uses_project_and_project_pk_arrays():
     assert Invoice.SCHEMA[Invoice.project] == pl.List(pl.Utf8)
-    assert "project_pk" not in Invoice.SCHEMA.names()
-    assert not hasattr(Invoice, "project_pk")
+    assert Invoice.SCHEMA[Invoice.project_pk] == pl.List(pl.Utf8)
 
 
 def test_invoice_project_link_contract_is_unchanged():
@@ -41,14 +40,14 @@ def test_invoice_project_link_contract_is_unchanged():
     )
 
 
-def test_every_create_invoice_removes_invoice_project_pk_reference():
+def test_every_create_invoice_emits_invoice_project_pk_array():
     datasets_root = Path(__file__).parents[1] / "myproject" / "datasets"
-    offenders = []
+    missing = []
     for relative_path in CREATE_INVOICE_FILES:
         source = (datasets_root / relative_path).read_text()
-        if "Invoice.project_pk" in source:
-            offenders.append(relative_path)
-    assert offenders == []
+        if "Invoice.project_pk" not in source:
+            missing.append(relative_path)
+    assert missing == []
 
 
 def test_unique_sorted_project_array_semantics():
@@ -91,7 +90,7 @@ def test_singleton_invoice_keeps_project_link_and_emits_project_array():
     invoice, claim_link, project_link = _build_invoice(claims)
 
     assert invoice["project"].to_list() == [["A"]]
-    assert "project_pk" not in invoice.columns
+    assert invoice["project_pk"].to_list() == [["BMW-A"]]
     assert claim_link.select("invoice_pk", "claim_pk", "repair_event_pk").height == 1
     assert project_link.select("invoice_pk", "project_pk").to_dicts() == [
         {"invoice_pk": "BMW-A-2026-01-01-SYNTH-INV", "project_pk": "BMW-A"}
@@ -135,7 +134,7 @@ def test_multi_project_invoice_collects_unique_sorted_projects_and_keeps_links()
     project_link = project_link_output.write_table.call_args.args[0].sort("project_pk")
     claim_link = claim_link_output.write_table.call_args.args[0]
     assert invoice["project"].to_list() == [["A", "B"]]
-    assert "project_pk" not in invoice.columns
+    assert invoice["project_pk"].to_list() == [["VW_VW-A", "VW_VW-B"]]
     assert project_link["project_pk"].to_list() == ["VW_VW-A", "VW_VW-B"]
     assert claim_link.height == 3
 
@@ -172,4 +171,5 @@ def test_vw_singleton_invoice_title_uses_scalar_project_value():
 
     invoice = invoice_output.write_table.call_args.args[0]
     assert invoice["project"].to_list() == [["A"]]
+    assert invoice["project_pk"].to_list() == [["VW_VW-A"]]
     assert invoice["title"].to_list() == ["VW Invoice A 2026-01-01"]

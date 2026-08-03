@@ -54,7 +54,7 @@ EXPECTED_SCHEMA_DIGESTS = {
     "VehicleRepairHistory": "39677e9757f1dc7333c73f6f0479ab42dfa26fa9bd5b0aa6077907c94a823ad6",
     "ClaimLaborItem": "7a38d33f6829027ef7c8acc8145ff9c780827b7ec1f89d82cf84e99eef9eefc4",
     "Vehicle": "3ae58cb43392fd716453143c54dcf91de0871c58e41121af5a942831e44152dc",
-    "Invoice": "312d33b92e15311d181a5a0c6fba9dc9bd44f38da8ea18536c35e05ac2e03e69",
+    "Invoice": "535b7e4d854b9cb9252f4eab8de0b7a1ec490d830daaf11af5ed8a7251dc2193",
     "InvoiceProjectLink": "4edcfe5768759acf67e92920b9036fa7c69ed7e11c843d5496a93ecf04a7cf9b",
     "InvoiceClaimLink": "19ff69f6bc53cdec2f57a0e5d4357799cffc2d788dc1df005a7019fdbddb8f52",
     "MasterTable": "8e63d6243ce87a0c685f1f1f735e90c8a3d5cce864f03df448d37a15715d807f",

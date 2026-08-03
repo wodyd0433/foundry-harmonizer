@@ -91,6 +91,8 @@ def compute(
         pl.col("invoice_id").first().alias(Invoice.invoice_id),
         pl.col("invoice_date").first().alias(Invoice.invoice_date),
         pl.col("project").drop_nulls().unique().sort().alias(Invoice.project),
+        pl.concat_str([pl.lit(Customer.AUDI), pl.col("project")], separator="-")
+        .drop_nulls().unique().sort().alias(Invoice.project_pk),
         pl.len().cast(pl.Int64).alias(Invoice.claim_count),
         # Costs (post-TF)
         pl.col("labor_cost_tf").sum().alias(Invoice.labor_cost),
