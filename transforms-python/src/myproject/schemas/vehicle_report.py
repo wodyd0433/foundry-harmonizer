@@ -1,6 +1,10 @@
+"""Vehicle Report 데이터셋의 스키마와 검증 계약."""
+
 import polars as pl
-from transforms.api import Check
 from transforms import expectations as E
+from transforms.api import Check
+
+from myproject.schemas._checks import check_label
 
 
 class VehicleReport:
@@ -26,6 +30,8 @@ class VehicleReport:
         {k: v for k, v in SCHEMA.items() if k != "media_item_rid"}
     )
 
+    PRIMARY_KEY = "vehicle_report_pk"
+
     (
         vehicle_report_pk,
         media_item_rid,
@@ -41,11 +47,15 @@ class VehicleReport:
         related_repair_event_pk,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.primary_key(VehicleReport.vehicle_report_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.col(VehicleReport.vin).non_null(), f"{label}VIN not null", on_error="FAIL"),
-            Check(E.col(VehicleReport.publication_date).non_null(), f"{label}Publication date not null", on_error="WARN"),
+            Check(E.primary_key(cls.PRIMARY_KEY), f"{label}Primary key", on_error="FAIL"),
+            Check(E.col(cls.vin).non_null(), f"{label}VIN not null", on_error="FAIL"),
+            Check(
+                E.col(cls.publication_date).non_null(),
+                f"{label}Publication date not null",
+                on_error="WARN",
+            ),
         ]

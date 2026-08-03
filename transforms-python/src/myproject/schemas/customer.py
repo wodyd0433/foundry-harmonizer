@@ -1,3 +1,5 @@
+"""Customer 데이터셋의 스키마 계약."""
+
 import polars as pl
 
 

@@ -7,7 +7,7 @@ from ...schemas.customer import Customer
 
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d", checks=WarrantyClaim.checks(output=True),
+        "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d", checks=WarrantyClaim.checks(enforce_canonical_values=True),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e", checks=WarrantyClaim.checks(prefix=Customer.FCA)),
     ford_dataset=Input("ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4", checks=WarrantyClaim.checks(prefix=Customer.FORD)),

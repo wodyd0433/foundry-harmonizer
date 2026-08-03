@@ -2,6 +2,8 @@
 
 import polars as pl
 
+from myproject.schemas.enums import DEFAULT_MILEAGE_TYPE, MILEAGE_TYPE_SET
+
 
 def prepare_country_lookup(
     df: pl.DataFrame,
@@ -62,13 +64,6 @@ MILEAGE_TYPE_MAP: dict[str, str] = {
     "miles": "mile",  # Handle plural form
 }
 
-# Default mileage type when the source value is null or empty.
-DEFAULT_MILEAGE_TYPE: str = "kilometer"
-
-# The only values the Ontology property constraint allows.
-VALID_MILEAGE_TYPES: set[str] = {"kilometer", "mile"}
-
-
 def sanitize_mileage_type(df: pl.DataFrame, col: str = "mileage_type") -> pl.DataFrame:
     """Normalize mileage_type values from upstream customer repos.
 
@@ -93,7 +88,7 @@ def sanitize_mileage_type(df: pl.DataFrame, col: str = "mileage_type") -> pl.Dat
     df = df.with_columns(expr.alias(col))
 
     # Validate: reject any value not in the allowed set
-    remaining = df.filter(~pl.col(col).is_in(VALID_MILEAGE_TYPES))
+    remaining = df.filter(~pl.col(col).is_in(MILEAGE_TYPE_SET))
     if remaining.height > 0:
         bad_vals = remaining[col].unique().to_list()
         raise ValueError(

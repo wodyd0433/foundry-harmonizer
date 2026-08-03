@@ -1,8 +1,11 @@
-import polars as pl
-from transforms.api import Check
-from transforms import expectations as E
+"""Master Table 데이터셋의 스키마와 검증 계약."""
 
-from myproject.schemas.warranty_claim import VALID_ISO_ALPHA2
+import polars as pl
+from transforms import expectations as E
+from transforms.api import Check
+
+from myproject.schemas._checks import check_label, nullable_is_in
+from myproject.schemas.enums import ISO_ALPHA2_CODES
 
 
 class MasterTable:
@@ -65,16 +68,13 @@ class MasterTable:
         state,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.schema().equals(MasterTable.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.schema().equals(cls.SCHEMA), f"{label}Schema", on_error="FAIL"),
             Check(
-                E.any(
-                    E.col(MasterTable.country_ISO_alpha2).is_null(),
-                    E.col(MasterTable.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
-                ),
+                nullable_is_in(cls.country_ISO_alpha2, ISO_ALPHA2_CODES),
                 f"{label}Country ISO alpha2 must be null or valid",
                 on_error="WARN",
             ),

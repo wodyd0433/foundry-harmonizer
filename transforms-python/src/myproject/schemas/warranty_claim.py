@@ -1,38 +1,11 @@
+"""Warranty Claim 데이터셋의 스키마와 검증 계약."""
+
 import polars as pl
-from transforms.api import Check
 from transforms import expectations as E
+from transforms.api import Check
 
-
-# Sourced from the iso_alpha2 column of Country Code (NEW):
-# ri.foundry.main.dataset.d7b99c8b-1d48-4cf3-a49b-19d30d7a4bf0
-VALID_ISO_ALPHA2 = (
-    "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AN", "AO", "AQ",
-    "AR", "AS", "AT", "AU", "AW", "AX", "AZ", "BA", "BB", "BD",
-    "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN", "BO",
-    "BQ", "BR", "BS", "BT", "BV", "BW", "BY", "BZ", "CA", "CC",
-    "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN", "CO",
-    "CR", "CS", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ",
-    "DK", "DM", "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES",
-    "ET", "EU", "FI", "FJ", "FK", "FM", "FO", "FR", "GA", "GB",
-    "GD", "GE", "GF", "GG", "GH", "GI", "GL", "GM", "GN", "GP",
-    "GQ", "GR", "GS", "GT", "GU", "GW", "GY", "HK", "HM", "HN",
-    "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ",
-    "IR", "IS", "IT", "JE", "JM", "JO", "JP", "KE", "KG", "KH",
-    "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA", "LB",
-    "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY", "MA",
-    "MC", "MD", "ME", "MF", "MG", "MH", "MK", "ML", "MM", "MN",
-    "MO", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX",
-    "MY", "MZ", "NA", "NC", "NE", "NF", "NG", "NI", "NL", "NO",
-    "NP", "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH",
-    "PK", "PL", "PM", "PN", "PR", "PS", "PT", "PW", "PY", "QA",
-    "RE", "RO", "RS", "RU", "RW", "SA", "SB", "SC", "SD", "SE",
-    "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR",
-    "SS", "ST", "SV", "SX", "SY", "SZ", "TC", "TD", "TF", "TG",
-    "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV",
-    "TW", "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC",
-    "VE", "VG", "VI", "VN", "VU", "WF", "WS", "XK", "YE", "YT",
-    "ZA", "ZM", "ZW",
-)
+from myproject.schemas._checks import check_label, nullable_is_in, required_is_in
+from myproject.schemas.enums import ISO_ALPHA2_CODES, MILEAGE_TYPES
 
 
 class WarrantyClaim:
@@ -82,6 +55,8 @@ class WarrantyClaim:
         }
     )
 
+    PRIMARY_KEY = "claim_pk"
+
     (
         claim_pk,
         claim_id,
@@ -126,37 +101,35 @@ class WarrantyClaim:
         invoice_filename,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "", output: bool = False) -> list[Check]:
-        """Return data quality checks for Warranty Claim datasets.
+    @classmethod
+    def checks(
+        cls,
+        prefix: str = "",
+        *,
+        enforce_canonical_values: bool = False,
+    ) -> list[Check]:
+        """Warranty Claim 데이터셋의 데이터 품질 검증을 반환한다.
 
         Args:
-            prefix: Label prefix for check names (e.g. customer ID).
-            output: If True, include strict value-level checks that should
-                    only be enforced after sanitization (i.e. on the merge output).
+            prefix: 검증 이름에 추가할 접두사.
+            enforce_canonical_values: 정규화 이후에만 적용할 strict 값 검증을 추가할지 여부.
         """
-        label = f"{prefix} - " if prefix else ""
-        base = [
-            Check(E.primary_key(WarrantyClaim.claim_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(WarrantyClaim.SCHEMA), f"{label}Schema", on_error="FAIL"),
+        label = check_label(prefix)
+        checks = [
+            Check(E.primary_key(cls.PRIMARY_KEY), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().contains(cls.SCHEMA), f"{label}Schema", on_error="FAIL"),
             Check(
-                E.any(
-                    E.col(WarrantyClaim.country_ISO_alpha2).is_null(),
-                    E.col(WarrantyClaim.country_ISO_alpha2).is_in(*VALID_ISO_ALPHA2),
-                ),
+                nullable_is_in(cls.country_ISO_alpha2, ISO_ALPHA2_CODES),
                 f"{label}Country ISO alpha2 must be null or valid",
                 on_error="WARN",
             ),
         ]
-        if output:
-            base.append(
+        if enforce_canonical_values:
+            checks.append(
                 Check(
-                    E.all(
-                        E.col(WarrantyClaim.mileage_type).non_null(),
-                        E.col(WarrantyClaim.mileage_type).is_in("kilometer", "mile"),
-                    ),
+                    required_is_in(cls.mileage_type, MILEAGE_TYPES),
                     f"{label}Mileage type must be 'kilometer' or 'mile'",
                     on_error="FAIL",
                 )
             )
-        return base
+        return checks

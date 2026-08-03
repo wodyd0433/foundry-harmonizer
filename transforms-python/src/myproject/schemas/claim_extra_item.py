@@ -1,6 +1,10 @@
+"""Claim Extra Item 데이터셋의 스키마와 검증 계약."""
+
 import polars as pl
-from transforms.api import Check
 from transforms import expectations as E
+from transforms.api import Check
+
+from myproject.schemas._checks import check_label
 
 
 class ClaimExtraItem:
@@ -31,6 +35,8 @@ class ClaimExtraItem:
         {k: v for k, v in SCHEMA.items() if k not in ("source_invoice_id", "source_file_name")}
     )
 
+    PRIMARY_KEY = "claim_extra_item_pk"
+
     (
         claim_extra_item_pk,
         claim_pk,
@@ -52,11 +58,11 @@ class ClaimExtraItem:
         source_file_name,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.primary_key(ClaimExtraItem.claim_extra_item_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(ClaimExtraItem.REQUIRED_SCHEMA), f"{label}Schema", on_error="FAIL"),
-            Check(E.col(ClaimExtraItem.extra_code).non_null(), f"{label}extra_code not null", on_error="FAIL"),
+            Check(E.primary_key(cls.PRIMARY_KEY), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().contains(cls.REQUIRED_SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.col(cls.extra_code).non_null(), f"{label}extra_code not null", on_error="FAIL"),
         ]

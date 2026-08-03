@@ -1,6 +1,10 @@
+"""Claim Part Item 데이터셋의 스키마와 검증 계약."""
+
 import polars as pl
-from transforms.api import Check
 from transforms import expectations as E
+from transforms.api import Check
+
+from myproject.schemas._checks import check_label
 
 
 class ClaimPartItem:
@@ -28,10 +32,11 @@ class ClaimPartItem:
         }
     )
 
-    # Required columns only (for input checks — other customers may not have optional cols)
     REQUIRED_SCHEMA = pl.Schema(
         {k: v for k, v in SCHEMA.items() if k not in ("source_invoice_id", "source_file_name")}
     )
+
+    PRIMARY_KEY = "claim_part_item_pk"
 
     (
         claim_part_item_pk,
@@ -55,10 +60,10 @@ class ClaimPartItem:
         source_file_name,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.primary_key(ClaimPartItem.claim_part_item_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(ClaimPartItem.REQUIRED_SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.primary_key(cls.PRIMARY_KEY), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().contains(cls.REQUIRED_SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]

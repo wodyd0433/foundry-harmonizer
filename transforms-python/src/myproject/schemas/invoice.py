@@ -1,6 +1,10 @@
+"""Invoice 및 Invoice link 데이터셋의 스키마와 검증 계약."""
+
 import polars as pl
-from transforms.api import Check
 from transforms import expectations as E
+from transforms.api import Check
+
+from myproject.schemas._checks import check_label
 
 
 class Invoice:
@@ -27,6 +31,8 @@ class Invoice:
         }
     )
 
+    PRIMARY_KEY = "invoice_pk"
+
     (
         invoice_pk,
         invoice_id,
@@ -48,12 +54,12 @@ class Invoice:
         title,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.primary_key(Invoice.invoice_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().equals(Invoice.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.primary_key(cls.PRIMARY_KEY), f"{label}Primary key", on_error="FAIL"),
+            Check(E.schema().equals(cls.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]
 
 
@@ -105,12 +111,14 @@ class InvoiceValidationAggregate:
         "claim_contestable_ratio_total",
     ]
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    PRIMARY_KEY = "invoice_pk"
+
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
             Check(
-                E.primary_key(InvoiceValidationAggregate.COLUMNS[0]),
+                E.primary_key(cls.PRIMARY_KEY),
                 "Primary key on invoice_pk",
                 on_error="FAIL",
             ),
@@ -171,11 +179,15 @@ class InvoiceProjectLink:
         project_pk,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.schema().equals(InvoiceProjectLink.SCHEMA), f"{label}InvoiceProjectLink Schema", on_error="FAIL"),
+            Check(
+                E.schema().equals(cls.SCHEMA),
+                f"{label}InvoiceProjectLink Schema",
+                on_error="FAIL",
+            ),
         ]
 
 
@@ -190,15 +202,21 @@ class InvoiceClaimLink:
         }
     )
 
+    PRIMARY_KEY = "claim_pk"
+
     (
         invoice_pk,
         claim_pk,
         repair_event_pk,
     ) = SCHEMA.names()
 
-    @staticmethod
-    def checks(prefix: str = "") -> list[Check]:
-        label = f"{prefix} - " if prefix else ""
+    @classmethod
+    def checks(cls, prefix: str = "") -> list[Check]:
+        label = check_label(prefix)
         return [
-            Check(E.primary_key("claim_pk"), f"{label}Primary key on claim_pk", on_error="FAIL"),
+            Check(
+                E.primary_key(cls.PRIMARY_KEY),
+                f"{label}Primary key on claim_pk",
+                on_error="FAIL",
+            ),
         ]
