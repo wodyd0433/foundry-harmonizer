@@ -29,6 +29,7 @@ requirements:
     - foundry-transforms-lib-python
     - transforms-media
     - palantir_models
+    - pytest-transforms
 
 build:
   script: python setup.py install --single-version-externally-managed --record=record.txt

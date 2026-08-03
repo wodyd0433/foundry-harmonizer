@@ -120,7 +120,7 @@ def compute(
     # Invoice (aggregated by invoice_date)
     invoices = claims_with_pk.group_by("invoice_date", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),
-        pl.col("project").first().alias("project"),
+        pl.col("project").drop_nulls().unique().sort().alias("project"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
         pl.col("part_cost_tf").sum().alias("part_cost"),
@@ -140,7 +140,6 @@ def compute(
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.VOLVO).alias(Invoice.customer_id),
         pl.col("project").alias(Invoice.project),
-        (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),
@@ -158,4 +157,6 @@ def compute(
     )
 
     result = result.with_columns(pl.col("^.*cost.*$").round(2))
-    output_dataset.write_table(result)
+    output_dataset.write_table(
+        result.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
+    )

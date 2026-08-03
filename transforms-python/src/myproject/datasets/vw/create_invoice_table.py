@@ -99,7 +99,7 @@ def compute(
     # ─── Invoice (project + invoice_date + invoice_id 단위 집계, 1 invoice = N repair event/claim) ───
     invoices = claims_with_pk.group_by("invoice_pk").agg(
         pl.col("customer_id").first().alias("customer_id"),
-        pl.col("project").first().alias("project"),
+        pl.col("project").drop_nulls().unique().sort().alias("project"),
         pl.col("invoice_date").first().alias("invoice_date"),
         pl.col("invoice_id").first().alias("invoice_id"),
         pl.len().cast(pl.Int64).alias("claim_count"),
@@ -121,7 +121,6 @@ def compute(
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.col("customer_id").alias(Invoice.customer_id),
         pl.col("project").alias(Invoice.project),
-        (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),
@@ -137,10 +136,12 @@ def compute(
         pl.col("claim_categories").alias(Invoice.claim_categories),
         (
             pl.lit("VW Invoice ")
-            + pl.col("project")
+            + pl.col("project").list.first()
             + pl.lit(" ")
             + pl.col("invoice_date").cast(pl.Utf8)
         ).alias(Invoice.title),
     )
 
-    output_dataset.write_table(result)
+    output_dataset.write_table(
+        result.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
+    )

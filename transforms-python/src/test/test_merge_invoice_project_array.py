@@ -1,0 +1,55 @@
+from datetime import date
+from unittest.mock import MagicMock
+
+import polars as pl
+
+from myproject.datasets.merge.merge_invoice import compute
+from myproject.schemas.invoice import Invoice
+
+
+def _invoice_row(index: int) -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "invoice_pk": [f"INV-{index}"],
+            "invoice_id": [f"SOURCE-{index}"],
+            "customer_id": ["SYNTH"],
+            "project": [["A", "B"] if index == 0 else ["A"]],
+            "invoice_date": [date(2026, 1, 1)],
+            "claim_count": [1],
+            "labor_cost": [1.0],
+            "part_cost": [2.0],
+            "extra_cost": [3.0],
+            "total_cost": [6.0],
+            "currency_code": ["USD"],
+            "exchange_rate_to_usd": [1.0],
+            "labor_cost_usd": [1.0],
+            "part_cost_usd": [2.0],
+            "extra_cost_usd": [3.0],
+            "total_cost_usd": [6.0],
+            "claim_categories": [["Specific"]],
+            "title": [f"Invoice {index}"],
+        },
+        schema_overrides={
+            "project": pl.List(pl.Utf8),
+            "claim_categories": pl.List(pl.Utf8),
+        },
+    )
+
+
+def test_merge_invoice_accepts_project_arrays_without_project_pk():
+    output = MagicMock()
+    inputs = []
+    for index in range(15):
+        input_mock = MagicMock()
+        input_mock.polars.return_value = _invoice_row(index)
+        inputs.append(input_mock)
+
+    compute._compute_func(output, *inputs)
+
+    actual = output.write_table.call_args.args[0]
+    assert actual.schema == Invoice.SCHEMA
+    assert actual.height == 15
+    assert actual["invoice_pk"].n_unique() == 15
+    assert actual["project"].dtype == pl.List(pl.Utf8)
+    assert "project_pk" not in actual.columns
+    assert actual.filter(pl.col("invoice_pk") == "INV-0")["project"].to_list() == [["A", "B"]]

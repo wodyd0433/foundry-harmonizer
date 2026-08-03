@@ -90,7 +90,7 @@ def compute(
     invoices = df.group_by("invoice_pk").agg(
         pl.col("invoice_id").first().alias(Invoice.invoice_id),
         pl.col("invoice_date").first().alias(Invoice.invoice_date),
-        pl.col("project").first().alias(Invoice.project),
+        pl.col("project").drop_nulls().unique().sort().alias(Invoice.project),
         pl.len().cast(pl.Int64).alias(Invoice.claim_count),
         # Costs (post-TF)
         pl.col("labor_cost_tf").sum().alias(Invoice.labor_cost),
@@ -110,7 +110,6 @@ def compute(
 
     result = invoices.with_columns(
         pl.lit(Customer.AUDI).alias(Invoice.customer_id),
-        (pl.lit(Customer.AUDI) + pl.lit("-") + pl.col(Invoice.project).fill_null("")).alias(Invoice.project_pk),
         (
             pl.lit("AUDI FG Invoice ")
             + pl.col(Invoice.invoice_id).fill_null("")
@@ -119,5 +118,5 @@ def compute(
         ).alias(Invoice.title),
     )
 
-    result = result.select(Invoice.SCHEMA.names())
+    result = result.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
     output_invoice.write_table(result)

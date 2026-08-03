@@ -9,8 +9,7 @@ class Invoice:
             "invoice_pk": pl.Utf8,
             "invoice_id": pl.Utf8,
             "customer_id": pl.Utf8,
-            "project": pl.Utf8,
-            "project_pk": pl.Utf8,
+            "project": pl.List(pl.Utf8),
             "invoice_date": pl.Date,
             "claim_count": pl.Int64,
             "labor_cost": pl.Float64,
@@ -33,7 +32,6 @@ class Invoice:
         invoice_id,
         customer_id,
         project,
-        project_pk,
         invoice_date,
         claim_count,
         labor_cost,
@@ -55,7 +53,7 @@ class Invoice:
         label = f"{prefix} - " if prefix else ""
         return [
             Check(E.primary_key(Invoice.invoice_pk), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(Invoice.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.schema().equals(Invoice.SCHEMA), f"{label}Schema", on_error="FAIL"),
         ]
 
 

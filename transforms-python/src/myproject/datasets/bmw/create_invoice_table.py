@@ -69,8 +69,10 @@ def _build_invoice(claims_df: pl.DataFrame):
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.BMW).alias(Invoice.customer_id),
-        pl.col("project").alias(Invoice.project),
-        (pl.lit(Customer.BMW) + pl.lit("-") + pl.col("project")).alias(Invoice.project_pk),
+        pl.when(pl.col("project").is_not_null())
+        .then(pl.concat_list(pl.col("project")))
+        .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
+        .alias(Invoice.project),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),
@@ -93,6 +95,7 @@ def _build_invoice(claims_df: pl.DataFrame):
         ).alias(Invoice.title),
     )
 
+    invoice_df = invoice_df.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
     return invoice_df, link_df, inv_proj_link
 
 

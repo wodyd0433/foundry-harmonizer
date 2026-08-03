@@ -55,8 +55,7 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
     invoice = df.group_by(Invoice.invoice_pk).agg(
         pl.col("invoice_id").first().alias(Invoice.invoice_id),
         pl.col("customer_id").first().alias(Invoice.customer_id),
-        pl.col("project").first().alias(Invoice.project),
-        pl.col("project_pk").first().alias(Invoice.project_pk),
+        pl.col("project").drop_nulls().unique().sort().alias(Invoice.project),
         pl.col("invoice_date").first().alias(Invoice.invoice_date),
         pl.len().cast(pl.Int64).alias(Invoice.claim_count),
         # 비용 합산
@@ -77,7 +76,9 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
         pl.lit(None, dtype=pl.Utf8).first().alias(Invoice.title),
     )
 
-    invoice_out.write_table(invoice)
+    invoice_out.write_table(
+        invoice.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
+    )
 
     # ── InvoiceClaimLink: (invoice_pk, claim_pk, repair_event_pk) ────────────
     invoice_claim_link = df.select(
