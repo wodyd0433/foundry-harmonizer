@@ -1,9 +1,12 @@
 from datetime import date
+from inspect import signature
 from unittest.mock import MagicMock
 
 import polars as pl
 
 from myproject.datasets.merge.merge_invoice import compute
+from myproject.datasets.merge.merge_invoice_claim_link import compute as merge_claim_links
+from myproject.datasets.merge.merge_invoice_project_link import compute as merge_project_links
 from myproject.schemas.invoice import Invoice
 
 
@@ -39,7 +42,7 @@ def _invoice_row(index: int) -> pl.DataFrame:
 def test_merge_invoice_accepts_project_arrays_without_project_pk():
     output = MagicMock()
     inputs = []
-    for index in range(15):
+    for index in range(14):
         input_mock = MagicMock()
         input_mock.polars.return_value = _invoice_row(index)
         inputs.append(input_mock)
@@ -48,8 +51,14 @@ def test_merge_invoice_accepts_project_arrays_without_project_pk():
 
     actual = output.write_table.call_args.args[0]
     assert actual.schema == Invoice.SCHEMA
-    assert actual.height == 15
-    assert actual["invoice_pk"].n_unique() == 15
+    assert actual.height == 14
+    assert actual["invoice_pk"].n_unique() == 14
     assert actual["project"].dtype == pl.List(pl.Utf8)
     assert "project_pk" not in actual.columns
     assert actual.filter(pl.col("invoice_pk") == "INV-0")["project"].to_list() == [["A", "B"]]
+
+
+def test_terminal_merge_functions_exclude_vw_fa_inputs():
+    assert "vw_fa_dataset" not in signature(compute._compute_func).parameters
+    assert "vw_fa_link" not in signature(merge_claim_links._compute_func).parameters
+    assert "vw_fa_link" not in signature(merge_project_links._compute_func).parameters

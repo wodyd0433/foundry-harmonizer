@@ -26,7 +26,6 @@ from ...schemas.customer import Customer
     ),
     vw_fg_link=Input("ri.foundry.main.dataset.307e8533-ffd0-4406-b380-e78b948d188b", checks=InvoiceClaimLink.checks(prefix=Customer.VW + " FG")),
     audi_fg_link=Input("ri.foundry.main.dataset.b62b56e2-39fc-43dd-a548-7ce9341332ee", checks=InvoiceClaimLink.checks(prefix=Customer.AUDI + " FG")),
-    vw_fa_link=Input("ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88", checks=InvoiceClaimLink.checks(prefix=Customer.VW + " FA")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -44,7 +43,6 @@ def compute(
     vw_link: LightweightInput,
     vw_fg_link: LightweightInput,
     audi_fg_link: LightweightInput,
-    vw_fa_link: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -62,7 +60,6 @@ def compute(
             vw_link.polars(),
             vw_fg_link.polars(),
             audi_fg_link.polars(),
-            vw_fa_link.polars(),
         ],
         how="diagonal",
     )

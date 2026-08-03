@@ -103,12 +103,6 @@ mappings:
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
-    \ Field Action_Specific/Harmonized/VW Invoice"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.3bb78af6-eca1-41c8-b6f4-eac9b3dff0f7"
-- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/02.\
     \ Field Action_Specific/Harmonized/VW Invoice Claim Link"
   modes:
   - "READ"
@@ -594,6 +588,7 @@ mappings:
 - alias: "ri.foundry.main.dataset.3bb78af6-eca1-41c8-b6f4-eac9b3dff0f7"
   modes:
   - "BUILD"
+  - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.3bb78af6-eca1-41c8-b6f4-eac9b3dff0f7"
 - alias: "ri.foundry.main.dataset.3d22479b-36e0-4cab-b6de-07dc9cc53c51"
@@ -962,11 +957,6 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.744520da-8de4-46e6-8760-926dc650af04"
-- alias: "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"
 - alias: "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"
   modes:
   - "BUILD"
@@ -1088,11 +1078,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"
-- alias: "ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88"
 - alias: "ri.foundry.main.dataset.89acfc70-e010-4e8b-b513-af8b2667e5a9"
   modes:
   - "READ"
@@ -1381,11 +1366,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.bed09724-1a75-4bbe-b8a4-74428d1d3cd4"
-- alias: "ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6"
 - alias: "ri.foundry.main.dataset.bfbc6d6e-401c-42ef-94d1-4f4453e6b150"
   modes:
   - "BUILD"
