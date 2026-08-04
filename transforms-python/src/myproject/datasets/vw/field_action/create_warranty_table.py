@@ -136,8 +136,11 @@ def compute(
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_filename),
-        # VW 전용 추가 컬럼 (detect_vw_warranty_out OOW 판정용; merge 는 표준 컬럼만 select)
-        pl.col("warranty_duration_days").cast(pl.Int64).alias("warranty_duration_days"),
+        # NOTE: 원천 warranty_duration_days(LAUFZEIT) 는 표준 WarrantyClaim 스키마 외
+        # 컬럼이므로 FA WC 출력에서는 제외한다. (위 협의 TF 버킷 계산은 aggregated 의
+        # warranty_duration_days 집계를 그대로 사용하므로 집계 자체는 유지된다.)
+        # FA warranty_out 은 FS WC 의 authoritative 값을 조회하며, FA 는 날짜 fallback 이
+        # authoritative 와 동일(실측 확인)하므로 FA WC 에 이 컬럼이 없어도 OOW 판정 불변.
     ).collect()
 
     output_dataset.write_table(result)

@@ -44,23 +44,21 @@ NEGOTIATED_TF_MASTER_PATH = FS.NEGOTIATED_TF_MASTER_PATH
 # VW_FA_Combined (Downloader 출력)
 VW_FA_COMBINED_RID = "ri.foundry.main.dataset.caa967f9-2a9a-4f5d-b5fe-32378461009c"
 
-# ── 출력 경로 (/03. Field Action) — 첫 빌드 시 경로로 데이터셋 생성 ──────────
-_BASE = (
-    "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
-    "Datasets/Customers/VW/03. Field Action"
-)
-OUTPUT_HARMONIZED = f"{_BASE}/Harmonized/VW_FA_Harmonized"
-OUTPUT_WARRANTY_CLAIM = f"{_BASE}/Harmonized/VW FA Warranty Claim"
-OUTPUT_REPAIR_EVENT = f"{_BASE}/Harmonized/VW FA Repair Event"
-OUTPUT_CLAIM_PART_ITEM = f"{_BASE}/Harmonized/VW FA Claim Part Item"
-OUTPUT_CLAIM_LABOR_ITEM = f"{_BASE}/Harmonized/VW FA Claim Labor Item"
-OUTPUT_CLAIM_EXTRA_ITEM = f"{_BASE}/Harmonized/VW FA Claim Extra Item"
+# ── 출력 데이터셋 RID (/03. Field Action) ────────────────────────────────────
+# 경로 대신 RID 로 참조한다(레포 전반 컨벤션 — 마스터 RID 와 동일). 데이터셋 rename/
+# 이동 시에도 안정적으로 참조된다. 데이터셋은 이미 생성되어 있어 RID 로 직접 지정.
+OUTPUT_HARMONIZED = "ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"  # VW_FA_Harmonized
+OUTPUT_WARRANTY_CLAIM = "ri.foundry.main.dataset.f5428f01-b19c-4b62-931a-453f75cb4658"  # VW FA Warranty Claim
+OUTPUT_REPAIR_EVENT = "ri.foundry.main.dataset.f7ba296c-e4f8-4ba5-91da-1743badf4857"  # VW FA Repair Event
+OUTPUT_CLAIM_PART_ITEM = "ri.foundry.main.dataset.3f4e2d15-d1dd-4c0b-85ff-6a3d42a7f0bb"  # VW FA Claim Part Item
+OUTPUT_CLAIM_LABOR_ITEM = "ri.foundry.main.dataset.b6fb7603-6b49-463d-b153-6627a803b934"  # VW FA Claim Labor Item
+OUTPUT_CLAIM_EXTRA_ITEM = "ri.foundry.main.dataset.e5984412-96c3-4646-ae40-d7af894e3d1d"  # VW FA Claim Extra Item
 # Vehicle 은 별도 FA 데이터셋을 만들지 않고 vw/create_vehicle_table 의 VW 그룹 VIN
-# 통합(keep-first dedup)에 FA Harmonized 를 소스로 추가한다(Vehicle PK=VIN, 카테고리 무관;
-# merge_vehicle 은 dedup 하지 않으므로 중복 VIN 방지를 위해 상류에서 통합).
-OUTPUT_INVOICE = f"{_BASE}/Harmonized/VW FA Invoice"
-OUTPUT_INVOICE_CLAIM_LINK = f"{_BASE}/Harmonized/VW FA Invoice Claim Link"
-OUTPUT_INVOICE_PROJECT_LINK = f"{_BASE}/Harmonized/VW FA Invoice Project Link"
+# 통합(keep-first dedup)에 FA Harmonized(OUTPUT_HARMONIZED)를 소스로 추가한다(Vehicle
+# PK=VIN, 카테고리 무관; merge_vehicle 은 dedup 하지 않으므로 상류에서 통합).
+OUTPUT_INVOICE = "ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6"  # VW FA Invoice
+OUTPUT_INVOICE_CLAIM_LINK = "ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88"  # VW FA Invoice Claim Link
+OUTPUT_INVOICE_PROJECT_LINK = "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"  # VW FA Invoice Project Link
 
 # ── category-agnostic 헬퍼는 FS 그대로 재사용 ────────────────────────────────
 customer_id_expr = FS.customer_id_expr
