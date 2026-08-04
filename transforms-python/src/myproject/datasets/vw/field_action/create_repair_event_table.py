@@ -112,8 +112,8 @@ def compute(
         (pl.col("_part_cost_tf_eff") * fx).alias(RepairEvent.part_cost_usd_tf),
         (pl.col("_extra_cost_tf_eff") * fx).alias(RepairEvent.extra_cost_usd_tf),
         (pl.col("_total_cost_tf_eff") * fx).alias(RepairEvent.total_cost_usd_tf),
-        # latest_invoice_date 는 외부 CS 값(후행) → null(pending).
-        pl.lit(None, dtype=pl.Date).alias(RepairEvent.latest_invoice_date),
+        # latest_invoice_date: 외부 CS 값(후행) 미연동 → upstream 단일 상수(C.INVOICE_DATE)로 임시 고정.
+        pl.lit(C.INVOICE_DATE, dtype=pl.Date).alias(RepairEvent.latest_invoice_date),
         (
             pl.col("vin")
             + pl.lit(" (")

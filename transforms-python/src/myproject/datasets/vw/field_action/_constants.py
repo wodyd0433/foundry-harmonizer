@@ -10,12 +10,23 @@
 - 헤더 집계 키 = ``claim_key``(Antragsnummer) — FS 대리점 분기 그대로 (KTSL = dealership).
 """
 
+from datetime import date
+
 import polars as pl
 
 from myproject.datasets.vw import _constants as FS
 
 # ── 분류 ──────────────────────────────────────────────────────────────────────
 CLAIM_CATEGORY = "Action"
+
+# ── invoice_date (placeholder, 단일 정의) ─────────────────────────────────────
+# FA invoice_date 는 본래 외부 CS(이메일 발송 시각) 값이라 후행·가변이다. 아직 외부
+# Send Log 연동 전이라, downstream(병합 Warranty Claim → 검증 vw_history_duplicate 등)
+# 이 invoice_date 를 정상적으로 쓸 수 있도록 여기 상수 한 곳에서 임시 고정한다.
+# 이 값은 create_warranty_table(WC.invoice_date) 와 create_repair_event_table
+# (latest_invoice_date) 가 참조하고, create_invoice_table 은 WC.invoice_date 를
+# 승계하므로 자동 전파된다. 외부 Send Log 연동 시 이 상수 대신 실제 값으로 교체.
+INVOICE_DATE = date(2026, 8, 4)
 
 # ── FS 와 동일한 상수 재노출 ──────────────────────────────────────────────────
 DEFAULT_CURRENCY = FS.DEFAULT_CURRENCY

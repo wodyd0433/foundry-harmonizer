@@ -59,7 +59,7 @@ def compute(
         pl.col("project").drop_nulls().unique().sort().alias("project"),
         pl.concat_str([pl.col("customer_id"), pl.col("project")], separator="-")
         .drop_nulls().unique().sort().alias("project_pk"),
-        pl.col("invoice_date").first().alias("invoice_date"),  # 외부 CS 값(현재 null)
+        pl.col("invoice_date").first().alias("invoice_date"),  # WC.invoice_date 승계(현재 C.INVOICE_DATE)
         pl.col("invoice_id").first().alias("invoice_id"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
