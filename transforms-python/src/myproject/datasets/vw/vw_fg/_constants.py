@@ -19,14 +19,16 @@ FG 는 brand 컬럼 대신 oem 컬럼을 사용한다.
   - SKODA       → VW_SKODA
   - SEAT        → VW_SEAT
 
-[PK 설계 — Phase 2: customer_id 포함 + category suffix]
+[PK 설계 — Phase 3: invoice_pk 에서 project 제거 (AUDI FG 방식)]
 모든 PK 에 customer_id 를 포함하여 OEM 별 구분을 보장한다.
-VW FA 의 PK 설계(customer_id + category suffix)와 **완전히 동일한 규칙** 적용:
   - claim_pk: "{customer_id}-{vin}-{note_number}-{running_number}-General"
   - repair_event_pk: "{customer_id}-{vin}-{repair_date}-General"
   - line_item_pk: claim_pk + "-PART"/"-LABOR"/"-EXTRA"
-  - invoice_pk: "{customer_id}-{project}-{invoice_date}-{note_number}-General"
+  - invoice_pk: "{customer_id}-{note_number}-{invoice_date}-General"
+    → AUDI FG 와 동일하게 project 를 PK 에서 제외. 동일 인보이스의 모든 프로젝트 통합.
   - project_pk: "{customer_id}-{project}" (category 무관, Specific/General 공유)
+  - freight_claim_pk: "{customer_id}-NoVIN-{note_number}-FREIGHT-General"
+  - freight_repair_event_pk: freight_claim_pk + "-RE"
 
 과거 PK_PREFIX("VW-FG-") 접두사 방식에서, VW FA 와 동일한 접미사("-General")
 방식으로 전환. project_pk 는 접미사 없이 Project 객체 PK 와 직접 매칭.
@@ -168,21 +170,57 @@ def line_item_pk_expr(suffix: str) -> pl.Expr:
 
 
 def invoice_pk_expr() -> pl.Expr:
-    """VW FG invoice_pk: "{customer_id}-{project}-{invoice_date}-{note_number}-General"
+    """VW FG invoice_pk: "{customer_id}-{note_number}-{invoice_date}-General"
 
-    VW FA 와 동일한 접미사 패턴. note_number 가 인보이스 식별자 역할.
+    AUDI FG 와 동일하게 project 를 PK 에서 제외하여 동일 인보이스의 모든 프로젝트를 통합.
+    note_number 가 인보이스 식별자 역할.
     선결: customer_id 컬럼 존재.
     """
     return pl.concat_str(
         [
             pl.col("customer_id"),
             pl.lit("-"),
-            pl.col("project"),
+            pl.col("note_number"),
             pl.lit("-"),
             pl.col("invoice_date").cast(pl.Utf8),
-            pl.lit("-"),
-            pl.col("note_number"),
             pl.lit(f"-{PK_CATEGORY_SUFFIX}"),
+        ]
+    )
+
+
+# ── Common_Freightcost (AUDI FG 방식과 동일) ─────────────────────────────────
+# 운송비를 별도 합성 클레임으로 생성하여 Invoice project 배열에 포함.
+# SKODA 는 freight_cost_invoice 가 전부 NULL → 합성 클레임 미생성 (정상).
+FREIGHT_PROJECT = "Common_Freightcost"
+FREIGHT_VIN_PLACEHOLDER = "NoVIN"  # claim_pk 에만 사용; WarrantyClaim.vin = null
+
+
+def freight_claim_pk_expr() -> pl.Expr:
+    """Common_Freightcost 합성 클레임 PK: "{customer_id}-NoVIN-{note_number}-FREIGHT-General"
+
+    AUDI FG 의 freight claim_pk 패턴 참조.
+    선결: customer_id 컬럼 존재.
+    """
+    return pl.concat_str(
+        [
+            pl.col("customer_id"),
+            pl.lit(f"-{FREIGHT_VIN_PLACEHOLDER}-"),
+            pl.col("note_number"),
+            pl.lit(f"-FREIGHT-{PK_CATEGORY_SUFFIX}"),
+        ]
+    )
+
+
+def freight_repair_event_pk_expr() -> pl.Expr:
+    """Common_Freightcost 합성 수리이벤트 PK: freight_claim_pk + "-RE"
+
+    AUDI FG 와 동일하게 freight 클레임마다 고유 repair_event_pk 부여.
+    선결: customer_id 컬럼 존재.
+    """
+    return pl.concat_str(
+        [
+            freight_claim_pk_expr(),
+            pl.lit("-RE"),
         ]
     )
 
