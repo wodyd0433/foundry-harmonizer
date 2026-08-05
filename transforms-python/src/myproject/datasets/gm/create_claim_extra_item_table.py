@@ -375,6 +375,16 @@ def _process_e101a_extra(df: pl.DataFrame, project: str) -> pl.DataFrame:
     for cost_col, code, description in _E101A_EXTRA_CATEGORIES:
         if cost_col not in df.columns:
             continue
+        # PACK: brand_new_pack 여부를 description에 반영
+        if code == "PACK" and "brand_new_pack" in df.columns:
+            desc_expr = (
+                pl.when(pl.col("brand_new_pack") == "YES")
+                .then(pl.lit("Pack Cost Once per VIN (Brand New)"))
+                .otherwise(pl.lit(description))
+            )
+        else:
+            desc_expr = pl.lit(description)
+
         cat = (
             df.with_columns(_safe_float(cost_col).alias("_extra_cost"))
             .filter(pl.col("_extra_cost").is_not_null() & (pl.col("_extra_cost") > 0))
@@ -382,7 +392,7 @@ def _process_e101a_extra(df: pl.DataFrame, project: str) -> pl.DataFrame:
                 pl.col("_claim_pk"),
                 pl.col("vin"),
                 pl.lit(code).alias("_extra_code"),
-                pl.lit(description).alias("_extra_description"),
+                desc_expr.alias("_extra_description"),
                 pl.col("_extra_cost"),
             )
         )
