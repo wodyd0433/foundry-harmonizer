@@ -260,16 +260,100 @@ def _process_action_dealer_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
     return result
 
 
+def _process_e101a_part(df: pl.DataFrame, project: str) -> pl.DataFrame:
+    """Process E101A Invoice-QDAP Join into ClaimPartItem schema.
+
+    E101A has: causal_part_number/name/qty, non_causal_part_number/desc/qty from QDAP.
+    part_cost from QDAP partcost. No labor_vpps for component mapping. TF not yet available.
+    """
+    df = _normalize_columns(df)
+
+    df = df.with_columns(
+        (
+            pl.lit("GM-") + pl.col("invoice_id").fill_null(pl.lit("E101A")) + pl.lit("-")
+            + pl.col("transaction_number").cast(pl.Utf8)
+            + pl.when(pl.col("transaction_seq").cast(pl.Int64, strict=False) > 1)
+              .then(pl.lit("-") + pl.col("transaction_seq").cast(pl.Utf8))
+              .otherwise(pl.lit(""))
+            + pl.lit("-General")
+        ).alias("_claim_pk"),
+        _safe_float("part_cost").alias("_part_cost"),
+    )
+
+    # Causal Part rows
+    causal = (
+        df.filter(
+            pl.col("causal_part_number").is_not_null()
+            & (pl.col("causal_part_number") != "")
+            & (pl.col("causal_part_number") != "None")
+        )
+        .select(
+            pl.col("_claim_pk"), pl.col("vin"),
+            pl.col("causal_part_number").alias("_part_number"),
+            pl.col("causal_part_name").alias("_part_description"),
+            _safe_float("causal_part_qty").round(0).cast(pl.Int64, strict=False).alias("_quantity"),
+            pl.col("_part_cost"),
+            pl.lit("CAUSAL").alias("_line_type"),
+        )
+    )
+
+    # Non-Causal Part rows
+    non_causal = (
+        df.filter(
+            pl.col("non_causal_part_number").is_not_null()
+            & (pl.col("non_causal_part_number") != "")
+            & (pl.col("non_causal_part_number") != "None")
+        )
+        .select(
+            pl.col("_claim_pk"), pl.col("vin"),
+            pl.col("non_causal_part_number").alias("_part_number"),
+            pl.col("non_causal_part_desc").alias("_part_description"),
+            _safe_float("non_causal_part_qty").round(0).cast(pl.Int64, strict=False).alias("_quantity"),
+            pl.lit(None).cast(pl.Float64).alias("_part_cost"),
+            pl.lit("NON_CAUSAL").alias("_line_type"),
+        )
+    )
+
+    stacked = pl.concat([causal, non_causal], how="vertical")
+    if stacked.height == 0:
+        return pl.DataFrame(schema={col: dtype for col, dtype in ClaimPartItem.SCHEMA.items()})
+
+    result = stacked.select(
+        pl.concat_str([pl.col("_claim_pk"), pl.col("_part_number"), pl.col("_line_type")], separator="-")
+        .alias(ClaimPartItem.claim_part_item_pk),
+        pl.col("_claim_pk").alias(ClaimPartItem.claim_pk),
+        pl.col("vin").alias(ClaimPartItem.vin),
+        pl.lit(Customer.GM).alias(ClaimPartItem.customer_id),
+        pl.col("_part_number").alias(ClaimPartItem.part_number),
+        pl.col("_part_description").alias(ClaimPartItem.part_description),
+        pl.col("_quantity").alias(ClaimPartItem.quantity),
+        pl.col("_part_cost").alias(ClaimPartItem.part_cost),
+        pl.lit("USD").alias(ClaimPartItem.currency_code),
+        pl.lit(1.0).alias(ClaimPartItem.exchange_rate_to_usd),
+        pl.col("_part_cost").alias(ClaimPartItem.part_cost_usd),
+        pl.lit(None).cast(pl.Date).alias(ClaimPartItem.paid_date),
+        pl.lit(None).cast(pl.Float64).alias(ClaimPartItem.technical_factor),
+        pl.col("_part_cost").alias(ClaimPartItem.part_cost_tf),
+        pl.col("_part_cost").alias(ClaimPartItem.part_cost_usd_tf),
+        pl.lit(project).alias(ClaimPartItem.project),
+        pl.lit(None).cast(pl.Utf8).alias(ClaimPartItem.component),
+    )
+
+    return result
+
+
 @transform.using(
     output_dataset=Output("ri.foundry.main.dataset.7085b332-7a83-4aa2-b262-3998e075d3df", checks=ClaimPartItem.checks()),
     bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),  # Bolt Invoice-QDAP Join
     vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),  # VITM Invoice-QDAP Join
     bolt_dealer=Input("ri.foundry.main.dataset.21a6149e-291a-453d-bd5b-f03360d6d38f"),
+    e101a_source=Input("ri.foundry.main.dataset.28fcc50d-a31d-4c4a-9fa2-446c7e62ab57"),
 )
-def compute(output_dataset, bolt_source, vitm_source, bolt_dealer):
+def compute(output_dataset, bolt_source, vitm_source, bolt_dealer, e101a_source):
     bolt_df = _process_source(bolt_source.polars(), project="BOLT")
     vitm_df = _process_source(vitm_source.polars(), project="VITM")
     dealer_df = _process_action_dealer_part(bolt_dealer.polars(), project="BOLT")
+    e101a_df = _process_e101a_part(e101a_source.polars(), project="E101A")
 
-    result = pl.concat([bolt_df, vitm_df, dealer_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, dealer_df, e101a_df], how="diagonal")
     output_dataset.write_table(result)

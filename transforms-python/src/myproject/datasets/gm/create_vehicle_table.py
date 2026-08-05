@@ -13,8 +13,9 @@ from ...schemas.customer import Customer
     output_dataset=Output("ri.foundry.main.dataset.97c3882e-59b4-43ef-b126-f242a87a458e", checks=Vehicle.checks()),
     bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),  # Bolt Invoice-QDAP Join
     vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),  # VITM Invoice-QDAP Join
+    e101a_source=Input("ri.foundry.main.dataset.28fcc50d-a31d-4c4a-9fa2-446c7e62ab57"),  # E101A Invoice-QDAP Join
 )
-def compute(output_dataset, bolt_source, vitm_source):
+def compute(output_dataset, bolt_source, vitm_source, e101a_source):
     # Both BOLT and VITM sources use lowercase column names; model_year is Long.
     bolt_df = bolt_source.polars().select(
         "vin", "model_year", "model", "build_date", "warranty_end_date", "warranty_duration_days",
@@ -23,7 +24,19 @@ def compute(output_dataset, bolt_source, vitm_source):
         "vin", "model_year", "model", "build_date", "warranty_end_date", "warranty_duration_days",
     )
 
-    combined = pl.concat([bolt_df, vitm_df])
+    # E101A: different column names, no warranty_end_date/warranty_duration_days
+    e101a_raw = e101a_source.polars()
+    build_date_col = "qdap_build_date" if "qdap_build_date" in e101a_raw.columns else "veh_build_date"
+    e101a_df = e101a_raw.select(
+        pl.col("vin"),
+        pl.col("model_year"),
+        pl.col("model"),
+        pl.col(build_date_col).cast(pl.Utf8).str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False).alias("build_date"),
+        pl.lit(None).cast(pl.Date).alias("warranty_end_date"),
+        pl.lit(None).cast(pl.Int64).alias("warranty_duration_days"),
+    )
+
+    combined = pl.concat([bolt_df, vitm_df, e101a_df])
     combined = combined.filter(pl.col("vin").is_not_null())
 
     # Derive warranty_start_date = warranty_end_date - warranty_duration_days.

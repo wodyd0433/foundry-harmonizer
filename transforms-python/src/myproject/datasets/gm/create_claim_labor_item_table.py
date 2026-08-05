@@ -412,19 +412,101 @@ def _process_action_battery(df: pl.DataFrame) -> pl.DataFrame:
     return result
 
 
+def _process_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
+    """Process E101A Invoice-QDAP Join into ClaimLaborItem schema.
+
+    E101A has: labor_operation_code (QDAP lbrop), global_labor_code,
+    base/other/supplemental_labor_cost, base/other/supplemental/diagnostic_labor_hours.
+    No labor_vpps. TF not yet available.
+    """
+    df = _normalize_columns(df)
+
+    df = df.with_columns(
+        (
+            pl.lit("GM-") + pl.col("invoice_id").fill_null(pl.lit("E101A")) + pl.lit("-")
+            + pl.col("transaction_number").cast(pl.Utf8)
+            + pl.when(pl.col("transaction_seq").cast(pl.Int64, strict=False) > 1)
+              .then(pl.lit("-") + pl.col("transaction_seq").cast(pl.Utf8))
+              .otherwise(pl.lit(""))
+            + pl.lit("-General")
+        ).alias("_claim_pk"),
+        pl.col("vin").alias("_vin"),
+        pl.col("labor_operation_code").fill_null(pl.lit("")).alias("_lbrop"),
+        pl.col("labor_operation_desc").fill_null(pl.lit("")).alias("_lbrop_desc"),
+        pl.col("global_labor_code").fill_null(pl.lit("")).alias("_glc"),
+        pl.col("global_labor_code_desc").fill_null(pl.lit("")).alias("_glc_desc"),
+        # Hours
+        _safe_float("base_labor_hours").alias("_base_h"),
+        _safe_float("supplemental_labor_hours").alias("_suppl_h"),
+        _safe_float("other_labor_hours").alias("_other_h"),
+        _safe_float("diagnostic_labor_hours").alias("_diag_h"),
+        # Costs
+        _safe_float("base_labor_cost").alias("_base_c"),
+        _safe_float("supplemental_labor_cost").alias("_suppl_c"),
+        _safe_float("other_labor_cost").alias("_other_c"),
+    )
+
+    # Total hours and cost (excl diagnostic for cost)
+    df = df.with_columns(
+        (pl.col("_base_h").fill_null(0) + pl.col("_suppl_h").fill_null(0) + pl.col("_other_h").fill_null(0)).alias("_labor_hours"),
+        (pl.col("_base_c").fill_null(0) + pl.col("_suppl_c").fill_null(0) + pl.col("_other_c").fill_null(0)).alias("_labor_cost"),
+    )
+    df = df.with_columns(
+        pl.when(pl.col("_labor_hours") > 0).then(pl.col("_labor_hours")).otherwise(None).alias("_labor_hours"),
+        pl.when(pl.col("_labor_cost") > 0).then(pl.col("_labor_cost")).otherwise(None).alias("_labor_cost"),
+    )
+    df = df.with_columns(
+        pl.when(pl.col("_labor_hours").is_not_null() & (pl.col("_labor_hours") > 0))
+        .then(pl.col("_labor_cost") / pl.col("_labor_hours"))
+        .otherwise(None)
+        .alias("_cost_per_hour"),
+    )
+
+    # labor_code: glc / lbrop
+    df = df.with_columns(
+        (pl.col("_glc") + pl.lit(" / ") + pl.col("_lbrop")).alias("_labor_code"),
+        (pl.col("_glc_desc") + pl.lit(" / ") + pl.col("_lbrop_desc")).alias("_labor_description"),
+    )
+
+    result = df.select(
+        (pl.col("_claim_pk") + pl.lit("-") + pl.col("_lbrop")).alias(ClaimLaborItem.claim_labor_item_pk),
+        pl.col("_claim_pk").alias(ClaimLaborItem.claim_pk),
+        pl.col("_vin").alias(ClaimLaborItem.vin),
+        pl.lit(Customer.GM).alias(ClaimLaborItem.customer_id),
+        pl.col("_labor_code").alias(ClaimLaborItem.labor_code),
+        pl.col("_labor_description").alias(ClaimLaborItem.labor_description),
+        pl.col("_labor_hours").alias(ClaimLaborItem.labor_hours),
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost),
+        pl.col("_cost_per_hour").alias(ClaimLaborItem.cost_per_hour),
+        pl.lit("USD").alias(ClaimLaborItem.currency_code),
+        pl.lit(1.0).alias(ClaimLaborItem.exchange_rate_to_usd),
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost_usd),
+        pl.lit(None).cast(pl.Date).alias(ClaimLaborItem.paid_date),
+        pl.lit(None).cast(pl.Float64).alias(ClaimLaborItem.technical_factor),  # TF 미정
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost_tf),  # TF=100%
+        pl.col("_labor_cost").alias(ClaimLaborItem.labor_cost_usd_tf),
+        pl.lit(project).alias(ClaimLaborItem.project),
+        pl.lit(None).cast(pl.Utf8).alias(ClaimLaborItem.component),  # Component 미정
+    )
+
+    return result
+
+
 @transform.using(
     output_dataset=Output("ri.foundry.main.dataset.1ed42ee2-8e5a-44b9-b14c-7c60f831f981", checks=ClaimLaborItem.checks()),
     bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),  # Bolt Invoice-QDAP Join
     vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),  # VITM Invoice-QDAP Join
     bolt_dealer=Input("ri.foundry.main.dataset.21a6149e-291a-453d-bd5b-f03360d6d38f"),
     bolt_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),
+    e101a_source=Input("ri.foundry.main.dataset.28fcc50d-a31d-4c4a-9fa2-446c7e62ab57"),
 )
-def compute(output_dataset, bolt_source, vitm_source, bolt_dealer, bolt_battery):
+def compute(output_dataset, bolt_source, vitm_source, bolt_dealer, bolt_battery, e101a_source):
     bolt_df = _process_source(bolt_source.polars(), project="BOLT")
     vitm_df = _process_source(vitm_source.polars(), project="VITM")
     dealer_df = _process_action_dealer(bolt_dealer.polars(), project="BOLT")
     battery_df = _process_action_battery(bolt_battery.polars())
+    e101a_df = _process_e101a(e101a_source.polars(), project="E101A")
 
-    result = pl.concat([bolt_df, vitm_df, dealer_df, battery_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, dealer_df, battery_df, e101a_df], how="diagonal")
     result = result.unique(subset=[ClaimLaborItem.claim_labor_item_pk], keep="first")
     output_dataset.write_table(result)

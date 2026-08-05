@@ -464,6 +464,155 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
 
 
 # ---------------------------------------------------------------------------
+# E101A General Claims
+# ---------------------------------------------------------------------------
+def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
+    """Harmonize E101A Invoice-QDAP Join into standard WarrantyClaim schema.
+
+    E101A differences from BOLT/VITM:
+    - Cost columns don't have _usd suffix (already in original currency)
+    - occurrence_date / received_date / invoice_date already pre-computed
+    - No technical_factor_pct yet (TF=100% placeholder)
+    - serial_number from battery_bin (single value)
+    - No dtc_codes column yet
+    """
+    df = _normalize_columns(df)
+
+    # 비용 컬럼 Float64 캐스팅
+    cost_cols = [
+        "labor_cost", "part_cost", "qdap_totalcost", "claim_total_global_amt",
+        "misc_cost", "deductible_cost", "towing_cost",
+        "alt_transportation_cost", "admin_cost", "buyback_admin_cost", "tax_cost",
+    ]
+    df = df.with_columns([_safe_float(c) for c in cost_cols if c in df.columns])
+
+    # Mileage
+    mileage_col = "vehicle_odometer_mileage" if "vehicle_odometer_mileage" in df.columns else "qdap_mileage"
+    if mileage_col in df.columns:
+        df = df.with_columns(
+            pl.col(mileage_col).cast(pl.Float64, strict=False)
+            .round(0).cast(pl.Int64, strict=False)
+            .alias("_mileage"),
+        )
+    else:
+        df = df.with_columns(pl.lit(None).cast(pl.Int64).alias("_mileage"))
+
+    # Extra cost 합산 (QDAP 내 비용: misc + deductible + towing + alt_transport + admin + buyback_admin + tax)
+    extra_parts = [
+        "misc_cost", "deductible_cost", "towing_cost",
+        "alt_transportation_cost", "admin_cost", "buyback_admin_cost", "tax_cost",
+    ]
+    extra_expr = pl.lit(0.0)
+    for ep in extra_parts:
+        if ep in df.columns:
+            extra_expr = extra_expr + pl.col(ep).fill_null(0.0)
+    df = df.with_columns(extra_expr.alias("_extra_cost"))
+
+    # TF: 아직 없음 → 100% (원본과 동일)
+    df = df.with_columns(
+        pl.col("labor_cost").fill_null(0.0).alias("_labor_cost_tf"),
+        pl.col("part_cost").fill_null(0.0).alias("_part_cost_tf"),
+        pl.col("_extra_cost").alias("_extra_cost_tf"),
+        pl.col("claim_total_global_amt").fill_null(0.0).alias("_total_cost_tf"),
+    )
+
+    # Verbatim → voc
+    _verbatim_parts = [
+        ("customer_verbatim", "Customer"),
+        ("causal_verbatim", "Causal"),
+        ("correction_verbatim", "Correction"),
+    ]
+    _voc_sections = [
+        pl.when(pl.col(col).is_not_null() & (pl.col(col) != ""))
+        .then(pl.lit(f"[{label}] ") + pl.col(col))
+        .otherwise(None)
+        for col, label in _verbatim_parts
+        if col in df.columns
+    ]
+    if _voc_sections:
+        df = df.with_columns(
+            pl.concat_str(_voc_sections, separator="\n", ignore_nulls=True).alias("_voc"),
+        )
+    else:
+        df = df.with_columns(pl.lit(None).cast(pl.Utf8).alias("_voc"))
+
+    # 날짜 파싱 — E101A Join은 이미 Date 타입이므로 safe_date로 한 번 더 보정
+    for date_col in ["occurrence_date", "received_date", "repair_date", "invoice_date"]:
+        if date_col in df.columns:
+            df = df.with_columns(
+                pl.col(date_col).cast(pl.Utf8).str.slice(0, 10)
+                .str.to_date("%Y-%m-%d", strict=False).alias(date_col)
+            )
+
+    # serial_number: battery_bin → Array[Utf8]
+    if "battery_bin" in df.columns:
+        serial_expr = (
+            pl.when(pl.col("battery_bin").is_not_null() & (pl.col("battery_bin") != ""))
+            .then(pl.concat_list(pl.col("battery_bin")))
+            .otherwise(pl.lit(None).cast(pl.List(pl.Utf8)))
+            .alias("serial_number")
+        )
+    else:
+        serial_expr = pl.lit(None).cast(pl.List(pl.Utf8)).alias("serial_number")
+
+    # occurrence_date를 문자열로 (PK 생성용)
+    ocd_str = pl.col("occurrence_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10)
+
+    result = df.select(
+        (
+            pl.lit("GM-") + pl.col("invoice_id").fill_null(pl.lit("E101A")) + pl.lit("-")
+            + pl.col("transaction_number").cast(pl.Utf8)
+            + pl.when(pl.col("transaction_seq").cast(pl.Int64, strict=False) > 1)
+              .then(pl.lit("-") + pl.col("transaction_seq").cast(pl.Utf8))
+              .otherwise(pl.lit(""))
+            + pl.lit("-General")
+        ).alias("claim_pk"),
+        pl.col("transaction_number").cast(pl.Utf8).alias("claim_id"),
+        pl.col("vin"),
+        pl.lit(Customer.GM).alias("customer_id"),
+        pl.lit("General").alias("claim_category"),
+        (pl.lit("GM-") + pl.col("vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-") + ocd_str + pl.lit("-General")).alias("repair_event_pk"),
+        pl.col("_mileage").alias("mileage"),
+        pl.lit("mile").alias("mileage_type"),
+        pl.col("repair_date"),
+        pl.col("occurrence_date"),
+        pl.col("received_date"),
+        _optional_utf8(df, "country_name"),
+        _optional_iso_alpha2(df, "country_iso_alpha2"),
+        pl.lit(None).cast(pl.Utf8).alias("market"),
+        pl.col("invoice_id") if "invoice_id" in df.columns else pl.lit(None).cast(pl.Utf8).alias("invoice_id"),
+        pl.col("invoice_date"),
+        pl.lit(project).alias("project"),
+        pl.col("labor_cost").fill_null(0.0).alias("labor_cost"),
+        pl.col("part_cost").fill_null(0.0).alias("part_cost"),
+        pl.col("_extra_cost").alias("extra_cost"),
+        pl.col("claim_total_global_amt").fill_null(0.0).alias("total_cost"),
+        pl.col("currency_code") if "currency_code" in df.columns else pl.lit("USD").alias("currency_code"),
+        pl.lit(1.0).alias("exchange_rate_to_usd"),
+        pl.col("labor_cost").fill_null(0.0).alias("labor_cost_usd"),
+        pl.col("part_cost").fill_null(0.0).alias("part_cost_usd"),
+        pl.col("_extra_cost").alias("extra_cost_usd"),
+        pl.col("claim_total_global_amt").fill_null(0.0).alias("total_cost_usd"),
+        pl.col("_labor_cost_tf").alias("labor_cost_tf"),
+        pl.col("_part_cost_tf").alias("part_cost_tf"),
+        pl.col("_extra_cost_tf").alias("extra_cost_tf"),
+        pl.col("_total_cost_tf").alias("total_cost_tf"),
+        pl.col("_labor_cost_tf").alias("labor_cost_usd_tf"),
+        pl.col("_part_cost_tf").alias("part_cost_usd_tf"),
+        pl.col("_extra_cost_tf").alias("extra_cost_usd_tf"),
+        pl.col("_total_cost_tf").alias("total_cost_usd_tf"),
+        serial_expr,
+        pl.lit(None).cast(pl.List(pl.Utf8)).alias("dtc"),
+        pl.col("_voc").alias("voc"),
+        _optional_utf8(df, "city"),
+        _optional_utf8(df, "state"),
+        pl.col("source_file").alias(WarrantyClaim.invoice_filename),
+    )
+
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Main Transform
 # ---------------------------------------------------------------------------
 @transform.using(
@@ -472,14 +621,16 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
     vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),
     bolt_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),
     bolt_dealer=Input("ri.foundry.main.dataset.21a6149e-291a-453d-bd5b-f03360d6d38f"),
+    e101a_source=Input("ri.foundry.main.dataset.28fcc50d-a31d-4c4a-9fa2-446c7e62ab57"),
 )
-def compute(output_dataset, bolt_source, vitm_source, bolt_battery, bolt_dealer):
+def compute(output_dataset, bolt_source, vitm_source, bolt_battery, bolt_dealer, e101a_source):
     bolt_df = _harmonize(bolt_source.polars(), project="BOLT")
     vitm_df = _harmonize(vitm_source.polars(), project="VITM")
     battery_df = _harmonize_action_battery(bolt_battery.polars(), project="BOLT")
     dealer_df = _harmonize_action_dealer(bolt_dealer.polars(), project="BOLT")
+    e101a_df = _harmonize_e101a(e101a_source.polars(), project="E101A")
 
-    result = pl.concat([bolt_df, vitm_df, battery_df, dealer_df], how="diagonal")
+    result = pl.concat([bolt_df, vitm_df, battery_df, dealer_df, e101a_df], how="diagonal")
     # Dedup on claim_pk: defensive against any remaining duplicates
     result = result.unique(subset=["claim_pk"], keep="first")
     output_dataset.write_table(result)
