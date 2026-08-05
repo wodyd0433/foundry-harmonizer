@@ -336,6 +336,8 @@ def _process_action_dealer_extra(df: pl.DataFrame, project: str) -> pl.DataFrame
 
 
 # E101A extra cost categories (QDAP 비용 분리 — _usd suffix 없음)
+# TAX 제외: QDAP totalcost에 포함되지 않음
+# LOGISTIC/CRATE/PACK 추가: E101A 고유 비용
 _E101A_EXTRA_CATEGORIES = [
     ("misc_cost", "MISC", "Miscellaneous Cost"),
     ("deductible_cost", "DEDUCTIBLE", "Deductible Cost"),
@@ -343,7 +345,9 @@ _E101A_EXTRA_CATEGORIES = [
     ("alt_transportation_cost", "ALT_TRANSPORT", "Alternate Transportation Cost"),
     ("admin_cost", "ADMIN", "Administrative Cost"),
     ("buyback_admin_cost", "BUYBACK_ADMIN", "Buyback Administrative Cost"),
-    ("tax_cost", "TAX", "Tax Cost"),
+    ("logistics_inbound", "LOGISTIC", "Logistics Inbound Cost"),
+    ("crate_costs", "CRATE", "Crate Cost"),
+    ("pack_cost_once_per_vin", "PACK", "Pack Cost Once per VIN"),
 ]
 
 
@@ -383,6 +387,26 @@ def _process_e101a_extra(df: pl.DataFrame, project: str) -> pl.DataFrame:
             )
         )
         frames.append(cat)
+
+    # QDAP 미매칭 행: claim_total_global_amt를 UNCLASSIFIED로 (비용 정합성 유지)
+    if "labor_cost" in df.columns and "claim_total_global_amt" in df.columns:
+        unmatched = (
+            df.filter(
+                pl.col("labor_cost").is_null()
+                & pl.col("claim_total_global_amt").is_not_null()
+                & (pl.col("claim_total_global_amt") != 0.0)
+            )
+            .with_columns(_safe_float("claim_total_global_amt").alias("_extra_cost"))
+            .select(
+                pl.col("_claim_pk"),
+                pl.col("vin"),
+                pl.lit("UNCLASSIFIED").alias("_extra_code"),
+                pl.lit("Unclassified Cost (QDAP unmatched)").alias("_extra_description"),
+                pl.col("_extra_cost"),
+            )
+        )
+        if unmatched.height > 0:
+            frames.append(unmatched)
 
     if not frames:
         return pl.DataFrame(schema={col: dtype for col, dtype in ClaimExtraItem.SCHEMA.items()})

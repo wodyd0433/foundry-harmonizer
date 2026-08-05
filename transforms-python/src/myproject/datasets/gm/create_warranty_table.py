@@ -497,23 +497,39 @@ def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
     else:
         df = df.with_columns(pl.lit(None).cast(pl.Int64).alias("_mileage"))
 
-    # Extra cost 합산 (QDAP 내 비용: misc + deductible + towing + alt_transport + admin + buyback_admin + tax)
+    # Extra cost 합산 (TAX 제외, LOGISTIC/CRATE/PACK 포함)
+    # QDAP 미매칭 행: claim_total_global_amt를 UNCLASSIFIED로 추가 (비용 정합성)
     extra_parts = [
         "misc_cost", "deductible_cost", "towing_cost",
-        "alt_transportation_cost", "admin_cost", "buyback_admin_cost", "tax_cost",
+        "alt_transportation_cost", "admin_cost", "buyback_admin_cost",
+        "logistics_inbound", "crate_costs", "pack_cost_once_per_vin",
     ]
     extra_expr = pl.lit(0.0)
     for ep in extra_parts:
         if ep in df.columns:
-            extra_expr = extra_expr + pl.col(ep).fill_null(0.0)
-    df = df.with_columns(extra_expr.alias("_extra_cost"))
+            extra_expr = extra_expr + pl.col(ep).cast(pl.Float64, strict=False).fill_null(0.0)
+    # QDAP 미매칭 시 claim_total_global_amt를 UNCLASSIFIED로 extra에 포함
+    unclassified_expr = pl.when(pl.col("labor_cost").is_null()).then(
+        pl.col("claim_total_global_amt").cast(pl.Float64, strict=False).fill_null(0.0)
+    ).otherwise(pl.lit(0.0))
+    df = df.with_columns((extra_expr + unclassified_expr).alias("_extra_cost"))
+
+    # Total cost = claim_total_global_amt + logistics + crate + pack
+    e101a_addon_cols = ["logistics_inbound", "crate_costs", "pack_cost_once_per_vin"]
+    addon_expr = pl.lit(0.0)
+    for ac in e101a_addon_cols:
+        if ac in df.columns:
+            addon_expr = addon_expr + pl.col(ac).cast(pl.Float64, strict=False).fill_null(0.0)
+    df = df.with_columns(
+        (pl.col("claim_total_global_amt").fill_null(0.0) + addon_expr).alias("_total_cost"),
+    )
 
     # TF: 아직 없음 → 100% (원본과 동일)
     df = df.with_columns(
         pl.col("labor_cost").fill_null(0.0).alias("_labor_cost_tf"),
         pl.col("part_cost").fill_null(0.0).alias("_part_cost_tf"),
         pl.col("_extra_cost").alias("_extra_cost_tf"),
-        pl.col("claim_total_global_amt").fill_null(0.0).alias("_total_cost_tf"),
+        pl.col("_total_cost").alias("_total_cost_tf"),
     )
 
     # Verbatim → voc
@@ -586,13 +602,13 @@ def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("labor_cost").fill_null(0.0).alias("labor_cost"),
         pl.col("part_cost").fill_null(0.0).alias("part_cost"),
         pl.col("_extra_cost").alias("extra_cost"),
-        pl.col("claim_total_global_amt").fill_null(0.0).alias("total_cost"),
+        pl.col("_total_cost").alias("total_cost"),
         pl.col("currency_code") if "currency_code" in df.columns else pl.lit("USD").alias("currency_code"),
         pl.lit(1.0).alias("exchange_rate_to_usd"),
         pl.col("labor_cost").fill_null(0.0).alias("labor_cost_usd"),
         pl.col("part_cost").fill_null(0.0).alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
-        pl.col("claim_total_global_amt").fill_null(0.0).alias("total_cost_usd"),
+        pl.col("_total_cost").alias("total_cost_usd"),
         pl.col("_labor_cost_tf").alias("labor_cost_tf"),
         pl.col("_part_cost_tf").alias("part_cost_tf"),
         pl.col("_extra_cost_tf").alias("extra_cost_tf"),
