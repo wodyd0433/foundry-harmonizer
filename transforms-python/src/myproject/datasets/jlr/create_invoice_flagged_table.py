@@ -61,6 +61,11 @@ _INVOICE_ID_RE = re.compile(r"^MRMAQTR(\d{2})")
 _DATE_RE = re.compile(r"-\d{4}-\d{2}-\d{2}$")
 _EXTRA_RE = re.compile(r"^(.*?)-extra-")
 _PART_RE = re.compile(r"^(.*)-[^-]+-part$")
+# labor_time_mismatch_jlr / labor_cost_oldcap_jlr item-level entity_pk 대응 (rank-walk
+# 부분 개선, 2026-07-29): entity_pk가 claim_pk 직접이 아니라 claim_labor_item_pk
+# ({claim_pk}-labor_module / -labor_part / -labor_pack, create_claim_labor_item_table.py
+# 참고)로 바뀌었으므로, claim_pk를 복원하려면 이 suffix를 먼저 제거해야 함.
+_LABOR_ITEM_RE = re.compile(r"^(.*)-labor_(?:module|part|pack)$")
 
 
 def _is_2026_plus(invoice_id: str | None) -> bool:
@@ -78,6 +83,9 @@ def _resolve_claim_pk(entity_pk: str) -> str | None:
         base = m.group(1) if m else None
     elif entity_pk.endswith("-part"):
         m = _PART_RE.match(entity_pk)
+        base = m.group(1) if m else None
+    elif _LABOR_ITEM_RE.search(entity_pk):
+        m = _LABOR_ITEM_RE.match(entity_pk)
         base = m.group(1) if m else None
     elif _DATE_RE.search(entity_pk):
         return None
