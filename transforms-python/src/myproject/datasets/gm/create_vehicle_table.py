@@ -1,6 +1,6 @@
-"""GM Vehicle — Unified vehicle table from BOLT + VITM invoices.
+"""GM Vehicle — Unified vehicle table from BOLT + VITM invoices + Recall datasets.
 
-Combines all VINs from both invoice sources and deduplicates by VIN (PK).
+Combines all VINs from invoice and recall sources and deduplicates by VIN (PK).
 No project-specific exclusions needed — all GM vehicles are included.
 """
 import polars as pl
@@ -14,8 +14,10 @@ from ...schemas.customer import Customer
     bolt_source=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),  # Bolt Invoice-QDAP Join
     vitm_source=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),  # VITM Invoice-QDAP Join
     e101a_source=Input("ri.foundry.main.dataset.28fcc50d-a31d-4c4a-9fa2-446c7e62ab57"),  # E101A Invoice-QDAP Join
+    recall_battery=Input("ri.foundry.main.dataset.86e92046-9448-4a98-a4dd-9b0fd892b3c7"),  # Bolt Recall Battery Part Replacement Normalized
+    recall_dealer=Input("ri.foundry.main.dataset.21a6149e-291a-453d-bd5b-f03360d6d38f"),  # Bolt Recall Dealership Costs Normalized
 )
-def compute(output_dataset, bolt_source, vitm_source, e101a_source):
+def compute(output_dataset, bolt_source, vitm_source, e101a_source, recall_battery, recall_dealer):
     # Both BOLT and VITM sources use lowercase column names; model_year is Long.
     bolt_df = bolt_source.polars().select(
         "vin", "model_year", "model", "build_date", "warranty_end_date", "warranty_duration_days",
@@ -36,7 +38,26 @@ def compute(output_dataset, bolt_source, vitm_source, e101a_source):
         pl.lit(None).cast(pl.Int64).alias("warranty_duration_days"),
     )
 
-    combined = pl.concat([bolt_df, vitm_df, e101a_df])
+    # Recall datasets: only have vin, model_year, model — no build_date/warranty fields.
+    # These capture VINs that exist in recall/field-action data but not in the invoice sources.
+    recall_battery_df = recall_battery.polars().select(
+        pl.col("vin"),
+        pl.col("model_year"),
+        pl.col("model"),
+        pl.lit(None).cast(pl.Date).alias("build_date"),
+        pl.lit(None).cast(pl.Date).alias("warranty_end_date"),
+        pl.lit(None).cast(pl.Int64).alias("warranty_duration_days"),
+    )
+    recall_dealer_df = recall_dealer.polars().select(
+        pl.col("vin"),
+        pl.col("model_year"),
+        pl.col("model"),
+        pl.lit(None).cast(pl.Date).alias("build_date"),
+        pl.lit(None).cast(pl.Date).alias("warranty_end_date"),
+        pl.lit(None).cast(pl.Int64).alias("warranty_duration_days"),
+    )
+
+    combined = pl.concat([bolt_df, vitm_df, e101a_df, recall_battery_df, recall_dealer_df])
     combined = combined.filter(pl.col("vin").is_not_null())
 
     # Derive warranty_start_date = warranty_end_date - warranty_duration_days.
