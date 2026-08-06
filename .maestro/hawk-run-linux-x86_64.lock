@@ -4,157 +4,163 @@
 
 [conda]
 _openmp_mutex=5.1=1_gnu @ 6c0115f0
-_python_abi3_support=1.0=hd8ed1ab_2 @ 2cda1526
-aiobotocore=3.7.0=pyhcf101f3_0 @ 2cda1526
+_python_abi3_support=1.0=hd8ed1ab_3 @ 77dc15eb
+aiobotocore=3.8.0=pyhcf101f3_0 @ 77dc15eb
 aiohappyeyeballs=2.7.1=pyhd8ed1ab_0 @ 2cda1526
-aiohttp=3.14.1=py312h5d8c7f2_0 @ 426e1572
+aiohttp=3.14.3=py312h5d8c7f2_0 @ 8ea01637
 aioitertools=0.13.0=pyhd8ed1ab_0 @ 2cda1526
 aiosignal=1.4.0=pyhd8ed1ab_0 @ 2cda1526
 attrs=26.1.0=pyhcf101f3_0 @ 2cda1526
 backports.zstd=1.6.0=py312h90b7ffd_0 @ 426e1572
 blinker=1.9.0=pyhff2d567_0 @ 77dc15eb
-botocore=1.43.0=pyhd8ed1ab_0 @ 2cda1526
+botocore=1.43.46=pyhd8ed1ab_0 @ 77dc15eb
 brotli-python=1.2.0=py312hdb49522_1 @ 426e1572
-bzip2=1.0.8=hda65f42_9 @ 426e1572
-ca-certificates=2026.6.17=hbd8a1cb_0 @ 2cda1526
-certifi=2026.6.17=pyhd8ed1ab_0 @ 2cda1526
-charset-normalizer=3.4.9=pyhd8ed1ab_0 @ 931c1ab2
+bzip2=1.0.8=hda65f42_10 @ ad241afe
+ca-certificates=2026.7.22=hbd8a1cb_0 @ ef0213ca
+certifi=2026.7.22=pyhd8ed1ab_0 @ ef0213ca
+charset-normalizer=3.4.9=pyhd8ed1ab_0 @ 77dc15eb
 click=8.4.2=pyhc90fa1f_0 @ 2cda1526
+colorama=0.4.6=pyhd8ed1ab_1 @ 2cda1526
 conjure-python-client=2.12.0=pyhd8ed1ab_1 @ 2cda1526
 cpython=3.12.13=py312hd8ed1ab_0 @ 2cda1526
-data-health-api=1.1586.0=py_0 @ aeac16fb
+data-health-api=1.1618.0=py_0 @ 5a011d5e
 dill=0.4.1=pyhcf101f3_0 @ 2cda1526
 docutils=0.23=pyhcf101f3_0 @ 931c1ab2
+exceptiongroup=1.3.1=pyhd8ed1ab_0 @ 2cda1526
 flask=3.1.3=pyhcf101f3_1 @ 931c1ab2
-foundry-container-sidecar-api=0.2423.0=py_0 @ aeac16fb
-foundry-data-sidecar-api=0.966.0=py_0 @ 586315a4
+foundry-container-sidecar-api=0.2493.0=py_0 @ 5a011d5e
+foundry-data-sidecar-api=0.1215.0=py_0 @ aeac16fb
 foundry-logging-lib-python=0.167.0=py_0 @ aeac16fb
-foundry-ml-api=3.1113.0=py_0 @ aeac16fb
-foundry-telemetry-service-api=0.1973.0=py_0 @ aeac16fb
-foundry-transforms-lib-python=0.1188.0=py_0 @ 5a011d5e
-foundry_ml_live_inference=1.1318.0=py_0 @ aeac16fb
+foundry-ml-api=3.1137.0=py_0 @ aeac16fb
+foundry-telemetry-service-api=0.2041.0=py_0 @ aeac16fb
+foundry-transforms-lib-python=0.1215.0=py_0 @ 5a011d5e
+foundry_ml_live_inference=1.1355.0=py_0 @ aeac16fb
 frozenlist=1.8.0=py312h447239a_0 @ 426e1572
-fsspec=2026.6.0=pyhd8ed1ab_0 @ 2cda1526
+fsspec=2026.7.0=pyhd8ed1ab_0 @ 77dc15eb
 gmp=6.3.0=hac33072_2 @ 8ea01637
-h2=4.3.0=pyhcf101f3_0 @ 2cda1526
+h2=4.4.1=pyhcf101f3_0 @ 931c1ab2
 hpack=4.2.0=pyhd8ed1ab_0 @ 2cda1526
 hyperframe=6.1.0=pyhd8ed1ab_0 @ 2cda1526
-icu=78.3=h33c6efd_0 @ 426e1572
+icu=78.3=h54a6638_2 @ 8ea01637
 idna=3.18=pyhcf101f3_0 @ 2cda1526
-importlib-metadata=9.0.0=pyhcf101f3_0 @ 2cda1526
+iniconfig=2.3.0=pyhd8ed1ab_0 @ 2cda1526
 itsdangerous=2.2.0=pyhd8ed1ab_1 @ 77dc15eb
 jansson=2.15.1=h280c20c_0 @ ad241afe
 jinja2=3.1.6=pyhcf101f3_1 @ 77dc15eb
 jmespath=1.1.0=pyhcf101f3_1 @ 2cda1526
-language-model-service-api=0.3943.0=py_0 @ aeac16fb
-ld_impl_linux-64=2.45.1=default_hbd61a6d_102 @ 426e1572
+language-model-service-api=0.4123.0=py_0 @ aeac16fb
+ld_impl_linux-64=2.46.1=default_hbd61a6d_102 @ 03c11416
 libabseil=20260526.0=cxx17_h7b12aa8_1 @ 426e1572
-libarrow-acero=24.0.0=h635bf11_10_cpu @ 426e1572
-libarrow-dataset=24.0.0=h635bf11_10_cpu @ 426e1572
-libarrow-substrait=24.0.0=h66fbfdd_10_cpu @ 426e1572
+libarrow-acero=25.0.0=h635bf11_3_cpu @ 8ea01637
+libarrow-dataset=25.0.0=h635bf11_3_cpu @ 8ea01637
+libarrow-substrait=25.0.0=h66fbfdd_3_cpu @ 8ea01637
 libblas=3.11.0=8_h4a7cf45_openblas @ 426e1572
 libcblas=3.11.0=8_h0358290_openblas @ 426e1572
 libevent=2.1.12=hdbd6064_1 @ 426e1572
 libexpat=2.8.1=hecca717_1 @ 426e1572
 libffi=3.5.2=h3435931_0 @ 426e1572
-libgcc=15.2.0=he0feb66_19 @ 426e1572
-libgcc-ng=15.2.0=h69a702a_19 @ 426e1572
-libgfortran=15.2.0=h69a702a_19 @ 426e1572
-libgfortran5=15.2.0=h68bc16d_19 @ 426e1572
-libgomp=15.2.0=he0feb66_19 @ 426e1572
+libgcc=16.1.0=ha9f2e26_1 @ 03c11416
+libgcc-ng=16.1.0=h69a702a_1 @ 03c11416
+libgfortran=16.1.0=h69a702a_1 @ 8ea01637
+libgfortran5=16.1.0=h79bb938_1 @ 8ea01637
+libgomp=16.1.0=he0feb66_1 @ 03c11416
 libiconv=1.18=h3b78370_2 @ 426e1572
 liblapack=3.11.0=8_h47877c9_openblas @ 426e1572
 liblzma=5.8.3=hb03c661_0 @ 426e1572
 libnsl=2.0.1=hb9d3cd8_1 @ 426e1572
 libopenblas=0.3.33=pthreads_h94d23a6_0 @ 426e1572
-libparquet=24.0.0=h7376487_10_cpu @ 426e1572
+libparquet=25.0.0=h7376487_3_cpu @ 8ea01637
 libprotobuf=7.35.1=h2840a7c_2 @ 426e1572
-libsqlite=3.53.3=h0c1763c_0 @ 426e1572
-libstdcxx=15.2.0=h934c35e_19 @ 426e1572
-libstdcxx-ng=15.2.0=hdf11a46_19 @ 426e1572
+libsqlite=3.53.4=h0c1763c_0 @ 03c11416
+libstdcxx=16.1.0=h934c35e_1 @ 03c11416
+libstdcxx-ng=16.1.0=hdf11a46_1 @ 8ea01637
 libthrift=0.22.0=h7d032f7_2 @ 426e1572
 libuuid=2.42.2=h5347b49_0 @ 426e1572
-libxcrypt=4.4.36=hd590300_1 @ 426e1572
+libxcrypt=4.4.38=h280c20c_0 @ ad241afe
 libxml2=2.15.3=h49c6c72_0 @ 426e1572
 libxml2-16=2.15.3=hca6bf5a_0 @ 426e1572
-libzlib=1.3.2=h25fd6f3_2 @ 426e1572
+libzlib=1.3.2=h25fd6f3_3 @ 03c11416
 markupsafe=3.0.3=py312h8a5da7c_1 @ 8ea01637
-media-reference-api=0.2638.0=py_0 @ aeac16fb
-mio-api=0.2638.0=py_0 @ aeac16fb
+media-reference-api=0.2702.0=py_0 @ aeac16fb
+mio-api=0.2702.0=py_0 @ aeac16fb
 mio-obol=0.24.0=py_0 @ a0b41669
 models-api=0.2363.0=py_0 @ aeac16fb
 multidict=6.7.1=py312h8a5da7c_0 @ 426e1572
 ncurses=6.6=hdb14827_0 @ 426e1572
 numpy=1.26.4=py312heda63a1_0 @ 426e1572
-openssl=3.6.3=h35e630c_0 @ 426e1572
-packaging=26.2=pyhc364b38_0 @ 2cda1526
+openssl=3.6.3=h35e630c_1 @ ad241afe
+packaging=26.3=pyhc364b38_0 @ 931c1ab2
 palantir-layer-pack=0.28.0=py312 @ c37a1747
 palantir-spark-time=3.24.0=py_0 @ 586315a4
-palantir_models=0.2405.0=py_0 @ aeac16fb
-pandas=2.3.3=py312hf79963d_1 @ 426e1572
+palantir_models=0.2469.1=py_0 @ aeac16fb
+pandas=2.2.3=py312hf9745cd_1 @ 8ea01637
 parsimonious=0.10.0=pyhd8ed1ab_1 @ 2cda1526
 pcre2=10.47=haa7fec5_0 @ 8ea01637
-pip=26.1.2=pyh8b19718_0 @ 2cda1526
-polars=1.42.1=pyh58ad624_0 @ 2cda1526
-polars-runtime-32=1.42.1=py310h49dadd8_0 @ 426e1572
+pip=26.2.1=pyh8b19718_0 @ 931c1ab2
+pluggy=1.6.0=pyhf9edf01_1 @ 2cda1526
+polars=1.43.2=pyh8da0edf_0 @ 77dc15eb
+polars-runtime-32=1.43.2=py310h9585f58_0 @ 8ea01637
 propcache=0.5.2=py312h8a5da7c_0 @ 426e1572
 psutil=7.2.2=py312h5253ce2_0 @ 426e1572
 py-rattler=0.16.0=py310h045cca9_1 @ ad241afe
 py4j=0.10.9.9=pyhd8ed1ab_0 @ 2cda1526
-pyarrow=24.0.0=py312h7900ff3_0 @ 426e1572
+pyarrow=25.0.0=py312h7900ff3_0 @ 8ea01637
 pycryptodome=3.23.0=py312hf189cdb_2 @ 8ea01637
+pygments=2.20.0=pyhd8ed1ab_0 @ ef0213ca
 pysocks=1.7.1=pyha55dd90_7 @ 2cda1526
 pyspark=3.5.5.28=py_0 @ 586315a4
 pyspark-src=3.5.5.28=py_0 @ 586315a4
+pytest=9.1.1=pyhc364b38_2 @ ef0213ca
+pytest-transforms=3.247.1=py_0 @ 586315a4
 python=3.12.13=hd63d673_0_cpython @ 426e1572
 python-dateutil=2.9.0.post0=pyhe01879c_2 @ 2cda1526
 python-decouple=3.8=pyhff2d567_1 @ 931c1ab2
 python-gil=3.12.13=hd8ed1ab_0 @ 2cda1526
-python-tzdata=2026.2=pyhd8ed1ab_0 @ 2cda1526
+python-tzdata=2026.3=pyhd8ed1ab_0 @ 77dc15eb
 python_abi=3.12=8_cp312 @ 2cda1526
-pytz=2026.2=pyhcf101f3_0 @ 2cda1526
+pytz=2024.1=pyhd8ed1ab_0 @ 2cda1526
 pyyaml=6.0.3=py312h8a5da7c_1 @ 426e1572
 readline=8.3=h853b02a_0 @ 426e1572
-regex=2026.6.28=py312h4c3975b_0 @ 426e1572
+regex=2026.7.19=py312h4c3975b_0 @ 8ea01637
 requests=2.34.2=pyhcf101f3_0 @ 2cda1526
-s3fs=2026.6.0=pyhd8ed1ab_0 @ 2cda1526
+s3fs=0.6.0=pyhd8ed1ab_0 @ a0b41669
 setuptools=78.1.1=pyhff2d567_0 @ 2cda1526
 six=1.17.0=pyhe01879c_1 @ 2cda1526
 sls-logging=0.39.0=py_0 @ 17251448
 tables-api=0.1066.0=py_0 @ 586315a4
 tenacity=9.1.4=pyhcf101f3_0 @ 77dc15eb
 tk=8.6.13=noxft_h366c992_103 @ 426e1572
-tqdm=4.68.4=pyh8f84b5b_0 @ 931c1ab2
+tomli=2.4.1=pyhcf101f3_0 @ 2cda1526
+tqdm=4.70.0=pyh8f84b5b_0 @ 931c1ab2
 transforms=3.208.3=py_0 @ 586315a4
-transforms-container-ops-python=0.317.0=py312 @ 738f1daa
-transforms-expectations=0.1296.0=py_0 @ 586315a4
-transforms-media=0.1296.0=py_0 @ a0b41669
-transforms-preview=0.1296.0=py_0 @ 586315a4
-transforms-verbs=0.1296.0=py_0 @ 586315a4
-typeguard=4.5.2=pyhcf101f3_0 @ 2cda1526
+transforms-container-ops-python=0.332.0=py312 @ c37a1747
+transforms-expectations=0.1321.0=py_0 @ a0b41669
+transforms-media=0.1321.0=py_0 @ a0b41669
+transforms-preview=0.1322.0=py_0 @ aeac16fb
+transforms-verbs=0.1321.0=py_0 @ a0b41669
+typeguard=4.6.0=pyhcf101f3_0 @ ef0213ca
 typing-extensions=4.16.0=h69aa097_0 @ 2cda1526
 typing_extensions=4.16.0=pyhcf101f3_0 @ 2cda1526
-tzdata=2025c=hc9c84f9_1 @ 2cda1526
+tzdata=2026c=h151e31d_0 @ ef0213ca
 urllib3=2.7.0=pyhd8ed1ab_0 @ 2cda1526
 uwsgi=2.0.31=py312h7335589_2 @ ad241afe
 werkzeug=3.1.8=pyhcf101f3_0 @ 77dc15eb
 wheel=0.47.0=pyhd8ed1ab_0 @ 2cda1526
-wrapt=2.2.2=py312h4c3975b_0 @ 426e1572
+wrapt=2.3.0=py312h4c3975b_0 @ 8ea01637
 yaml=0.2.5=h280c20c_3 @ 426e1572
-yarl=1.24.2=py312h8a5da7c_0 @ 426e1572
-zipp=4.1.0=pyhcf101f3_0 @ 2cda1526
+yarl=1.24.5=py312h8a5da7c_0 @ 8ea01637
 zstd=1.5.7=hb78ec9c_6 @ 426e1572
 
 [pip]
 
 [conda-metadata]
+03c11416 - linux-64 @ conda @ ri.transforms.python.artifacts.runtime
 17251448 - noarch @ tar.bz2 @ ri.transforms.python.artifacts.runtime
 2cda1526 - noarch @ conda @ ri.transforms.python.artifacts.repository
 426e1572 - linux-64 @ conda @ ri.transforms.python.artifacts.repository
 586315a4 - noarch @ tar.bz2 @ ri.transforms.python.artifacts.repository
 5a011d5e - noarch @ tar.bz2 @ ri.artifacts.repository.python-library.foundry-transforms-lib
 6c0115f0 - linux-64 @ tar.bz2 @ ri.transforms.python.artifacts.repository
-738f1daa - linux-64 @ tar.bz2 @ ri.artifacts.repository.python-library.foundry-transforms-lib
 77dc15eb - noarch @ conda @ ri.transforms-addons-bundle..artifacts.bundle
 8ea01637 - linux-64 @ conda @ ri.transforms-addons-bundle..artifacts.bundle
 931c1ab2 - noarch @ conda @ ri.artifacts.repository.artifactory.external-conda-forge
@@ -162,6 +168,7 @@ a0b41669 - noarch @ tar.bz2 @ ri.transforms-addons-bundle..artifacts.bundle
 ad241afe - linux-64 @ conda @ ri.artifacts.repository.artifactory.external-conda-forge
 aeac16fb - noarch @ tar.bz2 @ ri.artifacts.repository.python-library.models
 c37a1747 - linux-64 @ tar.bz2 @ ri.artifacts.repository.python-library.models
+ef0213ca - noarch @ conda @ ri.transforms.python.artifacts.runtime
 
 [pip-indices]
 ri.artifacts.repository.python-library.foundry-transforms-lib
@@ -175,4 +182,4 @@ ri.transforms.python.artifacts.runtime
 ri.stemma.main.repository.17b0b8ee-f1e9-4767-95e7-a0860b07a9c1
 
 [conda lock version]
-v3 - b7645b5eba3d09db4c3cbc82f1fd34319ee9122371a215afa0b9ec811bb7797c
+v3 - 9010d16316a071d54763cdad05869be09ee9122371a215afa0b9ec811bb7797c
