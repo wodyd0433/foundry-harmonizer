@@ -14,6 +14,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_attachment import ClaimAttachment
+from ._claim_contract import volvo_claim_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -29,7 +30,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
     # Build linked_pks: [claim_pk, repair_event_pk]
-    claim_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("claim_number"), pl.lit("-"), pl.col("period"), pl.lit("-"), pl.col("project").fill_null("")])
+    claim_pk_expr = volvo_claim_pk_expr()
     repair_event_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)])
 
     base = unified.with_columns(
@@ -62,7 +63,24 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         )
     )
 
-    # Union both attachment types and deduplicate by PK
-    result = pl.concat([invoice_att, source_att]).unique(subset=[ClaimAttachment.claim_attachment_pk]).collect()
+    # One file row can link to multiple part-grain claims and one repair event.
+    result = (
+        pl.concat([invoice_att, source_att])
+        .explode(ClaimAttachment.linked_pks)
+        .group_by(ClaimAttachment.claim_attachment_pk, maintain_order=True)
+        .agg(
+            pl.first(ClaimAttachment.filename),
+            pl.first(ClaimAttachment.media_reference),
+            pl.first(ClaimAttachment.media_item_rid),
+            pl.first(ClaimAttachment.source),
+            pl.col(ClaimAttachment.linked_pks)
+            .drop_nulls()
+            .unique()
+            .sort()
+            .alias(ClaimAttachment.linked_pks),
+        )
+        .select(ClaimAttachment.SCHEMA.names())
+        .collect()
+    )
 
     output_dataset.write_table(result)

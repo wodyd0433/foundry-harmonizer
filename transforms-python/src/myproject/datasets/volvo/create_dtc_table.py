@@ -5,7 +5,7 @@ This transform explodes them into one row per DTC with a sequential suffix on dt
 
 Column mapping:
     dtc_pk      = claim_pk + "-dtc-1", "-dtc-2", ...
-    claim_pk    = "VOLVO-{vin}-{claim_number}-{period}-{project}"
+    claim_pk    = "VOLVO-{vin}-{claim_number}-{period}-{project}-{part_key}"
     vin         = vin
     claim_id    = claim_number
     dtc         = dtc_llm (individual element after explode)
@@ -17,6 +17,7 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 from myproject.schemas.dtc import Dtc
+from myproject.datasets.volvo._claim_contract import volvo_claim_pk_expr
 from myproject.datasets.volvo._union_ev_phev import union_ev_phev
 
 _BASE = "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Volvo/4. Harmonized"
@@ -37,19 +38,8 @@ def compute(volvo_ev, volvo_phev, output):
         pl.col("dtc_llm").is_not_null() & (pl.col("dtc_llm").list.len() > 0)
     )
 
-    # 2. Build claim_pk (same pattern as warranty_table, project 포함)
-    df = df.with_columns(
-        pl.concat_str([
-            pl.lit("VOLVO-"),
-            pl.col("vin"),
-            pl.lit("-"),
-            pl.col("claim_number"),
-            pl.lit("-"),
-            pl.col("period"),
-            pl.lit("-"),
-            pl.col("project").fill_null(""),
-        ]).alias("claim_pk"),
-    )
+    # 2. Build the same part-grain claim_pk as the Warranty Claim transform.
+    df = df.with_columns(volvo_claim_pk_expr().alias("claim_pk"))
 
     # 3. Align dtc (description) array with dtc_llm length for safe paired explode
     #    EV often has dtc=null while dtc_llm has values → pad with nulls

@@ -1,7 +1,7 @@
 """Volvo Warranty Claim — from EV + PHEV Warranty Claim Integrated.
 
 Multiple rows per claim represent different modules replaced.
-Group by (vin, claim_number, period, project, source) to aggregate:
+Group by (vin, claim_number, period, project, source, part_key) to aggregate:
   - serial_number: flatten into single list
   - cost columns: sum
   - TF-applied costs: pre-computed at row level, then summed
@@ -16,6 +16,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
+from ._claim_contract import volvo_claim_pk_expr, volvo_voc_expr
 from ._invoice_id import volvo_invoice_id_expr
 from ._union_ev_phev import union_ev_phev
 
@@ -37,7 +38,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     # Including source prevents EV and PHEV provenance from being silently mixed.
     df = (
         unified
-        .group_by("vin", "claim_number", "period", "project", "source")
+        .group_by("vin", "claim_number", "period", "project", "source", "part_key")
         .agg(
             pl.first("repair_date"),
             pl.first("mileage"),
@@ -86,11 +87,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     # 3. Final select
     result = df.select(
-        pl.concat_str([
-            pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"),
-            pl.col("claim_number"), pl.lit("-"), pl.col("period"),
-            pl.lit("-"), pl.col("project").fill_null(""),
-        ]).alias(WarrantyClaim.claim_pk),
+        volvo_claim_pk_expr().alias(WarrantyClaim.claim_pk),
         pl.col("claim_number").alias(WarrantyClaim.claim_id),
         pl.col("vin").alias(WarrantyClaim.vin),
         pl.lit(Customer.VOLVO).alias(WarrantyClaim.customer_id),
@@ -142,7 +139,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         (pl.col("total_cost_tf") * exchange_rate).alias(WarrantyClaim.total_cost_usd_tf),
         pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
         pl.col("dtc_llm").alias(WarrantyClaim.dtc),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
+        volvo_voc_expr().alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("filename_invoice").alias(WarrantyClaim.invoice_filename),

@@ -10,6 +10,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.master_table import MasterTable
 from ..shared import MILEAGE_TYPE_MAP
+from ._claim_contract import volvo_voc_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -51,7 +52,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("failing_part").alias(MasterTable.part_number),
             pl.col("serial_number").alias(MasterTable.serial_number),
             pl.col("dtc_llm").alias(MasterTable.dtc),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc),
+            volvo_voc_expr().alias(MasterTable.voc),
             pl.col("customer_complaint").alias(MasterTable.comment),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),

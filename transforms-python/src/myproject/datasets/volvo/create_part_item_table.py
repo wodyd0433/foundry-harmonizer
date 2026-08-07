@@ -12,6 +12,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
+from ._claim_contract import volvo_claim_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -27,18 +28,6 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     exchange_rate = pl.lit(1.0)
 
     unified = union_ev_phev(volvo_ev, volvo_phev)
-
-    # Normalize part key/desc: EV uses failing_part, PHEV uses fitted_part
-    unified = unified.with_columns(
-        pl.when(pl.col("source") == "EV")
-        .then(pl.col("failing_part"))
-        .otherwise(pl.col("fitted_part"))
-        .alias("part_key"),
-        pl.when(pl.col("source") == "EV")
-        .then(pl.col("failing_part_desc"))
-        .otherwise(pl.col("fitted_part_desc"))
-        .alias("part_desc"),
-    )
 
     # Group by vin+claim_number+period+project+part_key: sum costs, aggregate quantity per part
     df = (
@@ -72,16 +61,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
                 pl.lit("-"),
                 pl.col("part_key"),
             ]).alias(ClaimPartItem.claim_part_item_pk),
-            pl.concat_str([
-                pl.lit(Customer.VOLVO + "-"),
-                pl.col("vin"),
-                pl.lit("-"),
-                pl.col("claim_number"),
-                pl.lit("-"),
-                pl.col("period"),
-                pl.lit("-"),
-                pl.col("project").fill_null(""),
-            ]).alias(ClaimPartItem.claim_pk),
+            volvo_claim_pk_expr().alias(ClaimPartItem.claim_pk),
             pl.col("vin").alias(ClaimPartItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimPartItem.customer_id),
             pl.col("part_key").alias(ClaimPartItem.part_number),

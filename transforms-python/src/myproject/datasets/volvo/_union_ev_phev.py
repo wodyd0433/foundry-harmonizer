@@ -19,6 +19,8 @@ Standardized renames:
 import polars as pl
 from transforms.api import LightweightInput
 
+from ._claim_contract import volvo_part_desc_expr, volvo_part_key_expr
+
 
 # Columns to drop from each source
 _EV_DROP = ["mfg_site", "module_id", "location_in_bat", "cell_measurements"]
@@ -82,17 +84,12 @@ def union_ev_phev(
     )
 
     # Diagonal union: keeps all columns from both sides, fills missing with null
-    unified = pl.concat([ev, phev], how="diagonal")
-
-    # Fill null VIN with chassis_number
-    unified = unified.with_columns(
-        pl.when(pl.col("vin").is_not_null())
-        .then(pl.col("vin"))
-        .otherwise(pl.col("chassis_number"))
-        .alias("vin"),
+    unified = pl.concat([ev, phev], how="diagonal").with_columns(
+        volvo_part_key_expr(),
+        volvo_part_desc_expr(),
     )
 
-    # Filter out rows where both vin and chassis_number are null
+    # Keep only rows with a VIN supplied in the source VIN column.
     unified = unified.filter(pl.col("vin").is_not_null())
 
     # Pre-compute TF-applied cost columns at row level
