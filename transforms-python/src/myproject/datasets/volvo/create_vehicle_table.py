@@ -1,7 +1,7 @@
 """Volvo Vehicle — one row per unique VIN.
 
 Derived from EV + PHEV Warranty Claim Integrated by deduplicating on VIN.
-Model year is derived from VIN 10th character encoding.
+Model year is the minimum non-null upstream model year for each VIN.
 """
 
 import polars as pl
@@ -10,25 +10,6 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.vehicle import Vehicle
 from ...schemas.customer import Customer
 from ._union_ev_phev import union_ev_phev
-
-
-# VIN 10th character → Model Year mapping
-VIN_YEAR_MAP = {
-    "A": 2010, "B": 2011, "C": 2012, "D": 2013, "E": 2014,
-    "F": 2015, "G": 2016, "H": 2017, "J": 2018, "K": 2019,
-    "L": 2020, "M": 2021, "N": 2022, "P": 2023, "R": 2024,
-    "S": 2025, "T": 2026, "V": 2027, "W": 2028,
-    "Y": 2030, "1": 2031, "2": 2032, "3": 2033, "4": 2034,
-    "5": 2035, "6": 2036, "7": 2037, "8": 2038, "9": 2039,
-}
-
-
-def vin_to_model_year(vin: str) -> str:
-    """Extract model year from VIN 10th character, return as string."""
-    if vin is None or len(vin) < 10:
-        return None
-    year = VIN_YEAR_MAP.get(vin[9].upper(), None)
-    return str(year) if year else None
 
 
 @transform.using(
@@ -49,17 +30,15 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         .sort(pl.col("project") == "Electrical Parts")
         .group_by("vin", maintain_order=True)
         .agg(
+            pl.col("model_year").drop_nulls().min().alias("model_year"),
             pl.col("model_name").drop_nulls().first(),
             pl.col("assembly_date").drop_nulls().first(),
             pl.col("delivery_date").drop_nulls().first(),
             pl.col("project").drop_nulls().first(),
         )
-        .with_columns(
-            pl.col("vin").map_elements(vin_to_model_year, return_dtype=pl.Utf8).alias("model_year"),
-        )
         .select(
             pl.col("vin").alias(Vehicle.vin),
-            pl.col("model_year").alias(Vehicle.model_year),
+            pl.col("model_year").cast(pl.Utf8).alias(Vehicle.model_year),
             pl.col("model_name").alias(Vehicle.model),
             pl.col("assembly_date").alias(Vehicle.assembly_date),
             pl.col("delivery_date").alias(Vehicle.warranty_start_date),

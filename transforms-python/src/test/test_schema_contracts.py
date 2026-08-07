@@ -270,6 +270,20 @@ def test_schema_column_aliases_match_schema_names():
             assert getattr(schema_class, column_name) == column_name
 
 
+def test_volvo_schema_extensions_add_voc_code_before_voc():
+    assert hasattr(WarrantyClaim, "VOLVO_SCHEMA")
+    assert hasattr(MasterTable, "VOLVO_SCHEMA")
+    assert WarrantyClaim.voc_code == "voc_code"
+    assert MasterTable.voc_code == "voc_code"
+
+    warranty_names = WarrantyClaim.VOLVO_SCHEMA.names()
+    master_names = MasterTable.VOLVO_SCHEMA.names()
+    assert warranty_names[warranty_names.index("voc") - 1] == "voc_code"
+    assert master_names[master_names.index("voc") - 1] == "voc_code"
+    assert WarrantyClaim.VOLVO_SCHEMA["voc_code"] == WarrantyClaim.SCHEMA["voc"]
+    assert MasterTable.VOLVO_SCHEMA["voc_code"] == MasterTable.SCHEMA["voc"]
+
+
 def test_schema_variants_preserve_their_existing_subset_contracts():
     optional_source_columns = {"source_invoice_id", "source_file_name"}
     for schema_class in (ClaimExtraItem, ClaimLaborItem, ClaimPartItem):

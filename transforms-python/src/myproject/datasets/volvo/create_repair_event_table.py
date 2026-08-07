@@ -15,11 +15,11 @@ from ._union_ev_phev import union_ev_phev
 
 
 def repair_event_claim_category_expr() -> pl.Expr:
-    """Return Specific when any claim in the repair event is Specific."""
+    """Return Field Specific when any upstream claim is Field Specific."""
     return (
-        pl.when((pl.col("claim_category") == "Specific").any())
-        .then(pl.lit("Specific"))
-        .otherwise(pl.lit("General"))
+        pl.when((pl.col("claim_category") == "Field Specific").any())
+        .then(pl.lit("Field Specific"))
+        .otherwise(pl.lit("Field General"))
         .alias("claim_category")
     )
 

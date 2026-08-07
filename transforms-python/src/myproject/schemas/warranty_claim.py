@@ -8,6 +8,15 @@ from myproject.schemas._checks import check_label, nullable_is_in, required_is_i
 from myproject.schemas.enums import ISO_ALPHA2_CODES, MILEAGE_TYPES
 
 
+def _insert_voc_code_before_voc(schema: pl.Schema) -> pl.Schema:
+    columns = []
+    for name, dtype in schema.items():
+        if name == "voc":
+            columns.append(("voc_code", pl.Utf8))
+        columns.append((name, dtype))
+    return pl.Schema(columns)
+
+
 class WarrantyClaim:
     SCHEMA = pl.Schema(
         {
@@ -54,6 +63,7 @@ class WarrantyClaim:
             "invoice_filename": pl.Utf8,
         }
     )
+    VOLVO_SCHEMA = _insert_voc_code_before_voc(SCHEMA)
 
     PRIMARY_KEY = "claim_pk"
 
@@ -100,6 +110,7 @@ class WarrantyClaim:
         state,
         invoice_filename,
     ) = SCHEMA.names()
+    voc_code = "voc_code"
 
     @classmethod
     def checks(
@@ -107,6 +118,7 @@ class WarrantyClaim:
         prefix: str = "",
         *,
         enforce_canonical_values: bool = False,
+        schema: pl.Schema | None = None,
     ) -> list[Check]:
         """Warranty Claim 데이터셋의 데이터 품질 검증을 반환한다.
 
@@ -115,9 +127,10 @@ class WarrantyClaim:
             enforce_canonical_values: 정규화 이후에만 적용할 strict 값 검증을 추가할지 여부.
         """
         label = check_label(prefix)
+        expected_schema = cls.SCHEMA if schema is None else schema
         checks = [
             Check(E.primary_key(cls.PRIMARY_KEY), f"{label}Primary key", on_error="FAIL"),
-            Check(E.schema().contains(cls.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.schema().contains(expected_schema), f"{label}Schema", on_error="FAIL"),
             Check(
                 nullable_is_in(cls.country_ISO_alpha2, ISO_ALPHA2_CODES),
                 f"{label}Country ISO alpha2 must be null or valid",

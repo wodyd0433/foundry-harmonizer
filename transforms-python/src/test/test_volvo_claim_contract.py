@@ -13,6 +13,8 @@ from myproject.datasets.volvo.create_labor_item_table import compute as labor_co
 from myproject.datasets.volvo.create_master_table import compute as master_compute
 from myproject.datasets.volvo.create_part_item_table import compute as part_compute
 from myproject.datasets.volvo.create_warranty_table import compute as warranty_compute
+from myproject.datasets.merge.merge_warranty_claim import compute as merge_warranty_compute
+from myproject.schemas.warranty_claim import WarrantyClaim
 
 
 class _LazyInput:
@@ -113,7 +115,7 @@ def test_union_uses_source_specific_part_key_and_description():
     ]
 
 
-def test_union_drops_null_vin_without_chassis_number_fallback():
+def test_union_preserves_upstream_null_vin_without_chassis_number_fallback():
     actual = union_ev_phev(
         _ev_input(), _phev_input(include_null_vin=True)
     ).select("vin").collect()
@@ -121,6 +123,7 @@ def test_union_drops_null_vin_without_chassis_number_fallback():
     assert actual.get_column("vin").to_list() == [
         "SYNTH-EV-VIN",
         "SYNTH-PHEV-VIN",
+        None,
     ]
 
 
@@ -176,7 +179,13 @@ def _part_grain_rows() -> pl.LazyFrame:
             "media_item_rid_source": ["SYNTH-SOURCE-MEDIA"] * 3,
             "media_reference_source": ["SYNTH-SOURCE-REFERENCE"] * 3,
             "filename_source": ["synthetic-source.csv"] * 3,
-            "claim_category": ["General", "General", "Specific"],
+            "claim_category": ["Field General", "Field General", "Field Specific"],
+            "voc_code": ["VOCAUT001", "VOCAUT001", "VOCAUT007"],
+            "voc": [
+                "[Common] Low Voltage (Cell Deviation)",
+                "[Common] Low Voltage (Cell Deviation)",
+                "[Common] Safety Diagnostics (Others)",
+            ],
             "dtc_llm": [["SYNTH-DTC-A"], ["SYNTH-DTC-A"], ["SYNTH-DTC-B"]],
             "dtc": [["Synthetic DTC A"], ["Synthetic DTC A"], ["Synthetic DTC B"]],
             "quantity": [1.0, 2.0, 1.0],
@@ -204,18 +213,19 @@ def _run_with_part_grain_rows(compute, patch_target: str) -> pl.DataFrame:
     return output.write_table.call_args.args[0]
 
 
-def test_warranty_groups_by_part_key_without_post_group_dedup_and_maps_voc():
+def test_warranty_groups_by_part_key_and_preserves_upstream_voc():
     actual = _run_with_part_grain_rows(
         warranty_compute,
         "myproject.datasets.volvo.create_warranty_table.union_ev_phev",
     ).sort("claim_pk")
 
     assert actual.select(
-        "claim_pk", "voc", "labor_cost", "part_cost", "extra_cost", "total_cost"
+        "claim_pk", "voc_code", "voc", "labor_cost", "part_cost", "extra_cost", "total_cost"
     ).to_dicts() == [
         {
             "claim_pk": "VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-A",
-            "voc": "VOCAUT001",
+            "voc_code": "VOCAUT001",
+            "voc": "[Common] Low Voltage (Cell Deviation)",
             "labor_cost": 30.0,
             "part_cost": 300.0,
             "extra_cost": 12.0,
@@ -223,7 +233,8 @@ def test_warranty_groups_by_part_key_without_post_group_dedup_and_maps_voc():
         },
         {
             "claim_pk": "VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-B",
-            "voc": "VOCAUT007",
+            "voc_code": "VOCAUT007",
+            "voc": "[Common] Safety Diagnostics (Others)",
             "labor_cost": 30.0,
             "part_cost": 300.0,
             "extra_cost": 9.0,
@@ -298,16 +309,63 @@ def test_attachment_aggregates_every_part_claim_and_repair_event_link_per_file()
         assert set(row["linked_pks"]) == expected_linked_pks
 
 
-def test_master_maps_voc_from_claim_category():
+def test_master_preserves_upstream_voc_code_and_voc():
     actual = _run_with_part_grain_rows(
         master_compute,
         "myproject.datasets.volvo.create_master_table.union_ev_phev",
     )
 
-    assert actual.get_column("voc").to_list() == [
-        "VOCAUT001",
-        "VOCAUT001",
-        "VOCAUT007",
+    assert actual.select("voc_code", "voc").to_dicts() == [
+        {
+            "voc_code": "VOCAUT001",
+            "voc": "[Common] Low Voltage (Cell Deviation)",
+        },
+        {
+            "voc_code": "VOCAUT001",
+            "voc": "[Common] Low Voltage (Cell Deviation)",
+        },
+        {
+            "voc_code": "VOCAUT007",
+            "voc": "[Common] Safety Diagnostics (Others)",
+        },
+    ]
+
+
+def _warranty_frame(claim_pk: str, *, voc_code: str | None = None) -> pl.DataFrame:
+    row = {name: None for name in WarrantyClaim.SCHEMA.names()}
+    row.update(
+        {
+            "claim_pk": claim_pk,
+            "claim_id": claim_pk,
+            "customer_id": "VOLVO" if voc_code else "FCA",
+            "mileage_type": "kilometer",
+            "voc": "[Common] Safety Diagnostics (Others)" if voc_code else None,
+        }
+    )
+    frame = pl.DataFrame([row], schema=WarrantyClaim.SCHEMA)
+    if voc_code:
+        frame = frame.with_columns(pl.lit(voc_code).alias("voc_code"))
+    return frame
+
+
+def test_merged_warranty_preserves_volvo_voc_code_and_null_fills_other_customers():
+    empty = pl.DataFrame(schema=WarrantyClaim.SCHEMA)
+    frames = [empty] * 15
+    frames[0] = _warranty_frame("FCA-CLAIM")
+    frames[9] = _warranty_frame("VOLVO-CLAIM", voc_code="VOCAUT007")
+    inputs = []
+    for frame in frames:
+        source = MagicMock()
+        source.polars.return_value = frame
+        inputs.append(source)
+
+    output = MagicMock()
+    merge_warranty_compute._compute_func(output, *inputs)
+    actual = output.write_table.call_args.args[0].sort("claim_pk")
+
+    assert actual.select("claim_pk", "voc_code").to_dicts() == [
+        {"claim_pk": "FCA-CLAIM", "voc_code": None},
+        {"claim_pk": "VOLVO-CLAIM", "voc_code": "VOCAUT007"},
     ]
 
 

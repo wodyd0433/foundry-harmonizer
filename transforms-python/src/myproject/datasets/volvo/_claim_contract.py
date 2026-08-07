@@ -43,14 +43,3 @@ def volvo_claim_pk_expr() -> pl.Expr:
             pl.col("part_key"),
         ]
     )
-
-
-def volvo_voc_expr() -> pl.Expr:
-    """Map Volvo claim category to its VOC authorization code."""
-    return (
-        pl.when(pl.col("claim_category") == "General")
-        .then(pl.lit("VOCAUT001"))
-        .when(pl.col("claim_category") == "Specific")
-        .then(pl.lit("VOCAUT007"))
-        .otherwise(pl.lit(None, dtype=pl.Utf8))
-    )

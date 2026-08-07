@@ -89,9 +89,6 @@ def union_ev_phev(
         volvo_part_desc_expr(),
     )
 
-    # Keep only rows with a VIN supplied in the source VIN column.
-    unified = unified.filter(pl.col("vin").is_not_null())
-
     # Pre-compute TF-applied cost columns at row level
     # TF(Technical Factor)를 row 단위로 미리 곱해서, 이후 그룹화 시 sum만 수행
     tf = pl.col("tf").fill_null(1.0)

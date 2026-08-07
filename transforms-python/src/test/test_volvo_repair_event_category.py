@@ -8,14 +8,14 @@ from myproject.datasets.volvo.create_repair_event_table import compute
 
 def _input_rows() -> pl.LazyFrame:
     categories = [
-        ("SYNTH-SPECIFIC", date(2026, 1, 1), "Specific"),
-        ("SYNTH-GENERAL", date(2026, 1, 2), "General"),
-        ("SYNTH-MIXED", date(2026, 1, 3), "General"),
-        ("SYNTH-MIXED", date(2026, 1, 3), "Specific"),
+        ("SYNTH-SPECIFIC", date(2026, 1, 1), "Field Specific"),
+        ("SYNTH-GENERAL", date(2026, 1, 2), "Field General"),
+        ("SYNTH-MIXED", date(2026, 1, 3), "Field General"),
+        ("SYNTH-MIXED", date(2026, 1, 3), "Field Specific"),
         ("SYNTH-NULL", date(2026, 1, 4), None),
         ("SYNTH-UNKNOWN", date(2026, 1, 5), "Action"),
-        ("SYNTH-SEPARATE", date(2026, 1, 6), "Specific"),
-        ("SYNTH-SEPARATE", date(2026, 1, 7), "General"),
+        ("SYNTH-SEPARATE", date(2026, 1, 6), "Field Specific"),
+        ("SYNTH-SEPARATE", date(2026, 1, 7), "Field General"),
     ]
     row_count = len(categories)
     return pl.DataFrame(
@@ -43,7 +43,7 @@ def _input_rows() -> pl.LazyFrame:
 
 
 @patch("myproject.datasets.volvo.create_repair_event_table.union_ev_phev")
-def test_repair_event_category_uses_specific_precedence(mock_union_ev_phev):
+def test_repair_event_category_uses_field_specific_precedence(mock_union_ev_phev):
     mock_union_ev_phev.return_value = _input_rows()
     output = MagicMock()
 
@@ -56,12 +56,12 @@ def test_repair_event_category_uses_specific_precedence(mock_union_ev_phev):
     }
 
     expected_categories = {
-        ("SYNTH-SPECIFIC", date(2026, 1, 1)): "Specific",
-        ("SYNTH-GENERAL", date(2026, 1, 2)): "General",
-        ("SYNTH-MIXED", date(2026, 1, 3)): "Specific",
-        ("SYNTH-NULL", date(2026, 1, 4)): "General",
-        ("SYNTH-UNKNOWN", date(2026, 1, 5)): "General",
-        ("SYNTH-SEPARATE", date(2026, 1, 6)): "Specific",
-        ("SYNTH-SEPARATE", date(2026, 1, 7)): "General",
+        ("SYNTH-SPECIFIC", date(2026, 1, 1)): "Field Specific",
+        ("SYNTH-GENERAL", date(2026, 1, 2)): "Field General",
+        ("SYNTH-MIXED", date(2026, 1, 3)): "Field Specific",
+        ("SYNTH-NULL", date(2026, 1, 4)): "Field General",
+        ("SYNTH-UNKNOWN", date(2026, 1, 5)): "Field General",
+        ("SYNTH-SEPARATE", date(2026, 1, 6)): "Field Specific",
+        ("SYNTH-SEPARATE", date(2026, 1, 7)): "Field General",
     }
     assert actual_categories == expected_categories, actual_categories

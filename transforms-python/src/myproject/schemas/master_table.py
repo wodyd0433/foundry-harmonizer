@@ -8,6 +8,15 @@ from myproject.schemas._checks import check_label, nullable_is_in
 from myproject.schemas.enums import ISO_ALPHA2_CODES
 
 
+def _insert_voc_code_before_voc(schema: pl.Schema) -> pl.Schema:
+    columns = []
+    for name, dtype in schema.items():
+        if name == "voc":
+            columns.append(("voc_code", pl.Utf8))
+        columns.append((name, dtype))
+    return pl.Schema(columns)
+
+
 class MasterTable:
     # Master table compatible with QMS system
     SCHEMA = pl.Schema(
@@ -39,6 +48,7 @@ class MasterTable:
             "state": pl.Utf8,
         }
     )
+    VOLVO_SCHEMA = _insert_voc_code_before_voc(SCHEMA)
 
     (
         claim_id,
@@ -67,12 +77,19 @@ class MasterTable:
         city,
         state,
     ) = SCHEMA.names()
+    voc_code = "voc_code"
 
     @classmethod
-    def checks(cls, prefix: str = "") -> list[Check]:
+    def checks(
+        cls,
+        prefix: str = "",
+        *,
+        schema: pl.Schema | None = None,
+    ) -> list[Check]:
         label = check_label(prefix)
+        expected_schema = cls.SCHEMA if schema is None else schema
         return [
-            Check(E.schema().equals(cls.SCHEMA), f"{label}Schema", on_error="FAIL"),
+            Check(E.schema().equals(expected_schema), f"{label}Schema", on_error="FAIL"),
             Check(
                 nullable_is_in(cls.country_ISO_alpha2, ISO_ALPHA2_CODES),
                 f"{label}Country ISO alpha2 must be null or valid",

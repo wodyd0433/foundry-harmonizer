@@ -5,9 +5,23 @@ from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 
 
+def _standardize_warranty_frame(df: pl.DataFrame) -> pl.DataFrame:
+    if WarrantyClaim.voc_code not in df.columns:
+        df = df.with_columns(
+            pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc_code)
+        )
+    return df.select(WarrantyClaim.VOLVO_SCHEMA.names()).cast(
+        WarrantyClaim.VOLVO_SCHEMA
+    )
+
+
 @transform.using(
     output_dataset=Output(
-        "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d", checks=WarrantyClaim.checks(enforce_canonical_values=True),
+        "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d",
+        checks=WarrantyClaim.checks(
+            enforce_canonical_values=True,
+            schema=WarrantyClaim.VOLVO_SCHEMA,
+        ),
     ),
     fca_dataset=Input("ri.foundry.main.dataset.5b89166e-09c8-469f-b507-2bcb59962c9e", checks=WarrantyClaim.checks(prefix=Customer.FCA)),
     ford_dataset=Input("ri.foundry.main.dataset.3e261f0c-354d-471f-82be-129b4cb454d4", checks=WarrantyClaim.checks(prefix=Customer.FORD)),
@@ -60,9 +74,8 @@ def compute(
         audi_fg_dataset.polars(),
         vw_fa_dataset.polars(),
     ]
-    # Project each customer first so a missing standardized country field
-    # fails locally before vertical concatenation.
-    standardized = [df.select(WarrantyClaim.SCHEMA.names()).cast(WarrantyClaim.SCHEMA) for df in frames]
+    # Project each customer first so a missing standardized field fails locally.
+    standardized = [_standardize_warranty_frame(df) for df in frames]
     result = pl.concat(standardized, how="vertical")
     result = sanitize_mileage_type(result)
     output_dataset.write_table(sanitize_nan(result))

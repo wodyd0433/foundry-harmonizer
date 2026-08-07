@@ -16,7 +16,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
-from ._claim_contract import volvo_claim_pk_expr, volvo_voc_expr
+from ._claim_contract import volvo_claim_pk_expr
 from ._invoice_id import volvo_invoice_id_expr
 from ._union_ev_phev import union_ev_phev
 
@@ -24,7 +24,7 @@ from ._union_ev_phev import union_ev_phev
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd",
-        checks=WarrantyClaim.checks(),
+        checks=WarrantyClaim.checks(schema=WarrantyClaim.VOLVO_SCHEMA),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
     volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
@@ -53,6 +53,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.first("currency"),
             pl.first("filename_invoice"),
             pl.first("claim_category"),
+            pl.first("voc_code"),
+            pl.first("voc"),
             pl.first("dtc_llm"),
             pl.first("dtc").alias("dtc_raw"),
             # Sum costs (each row = per-module cost)
@@ -139,7 +141,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         (pl.col("total_cost_tf") * exchange_rate).alias(WarrantyClaim.total_cost_usd_tf),
         pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
         pl.col("dtc_llm").alias(WarrantyClaim.dtc),
-        volvo_voc_expr().alias(WarrantyClaim.voc),
+        pl.col("voc_code").alias(WarrantyClaim.voc_code),
+        pl.col("voc").alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("filename_invoice").alias(WarrantyClaim.invoice_filename),
