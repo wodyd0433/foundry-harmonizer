@@ -77,7 +77,9 @@ def compute(
     cvr_df = cvr.polars()
     wc_df = warranty_claim.polars().select("claim_pk", "total_cost_tf")
     claim_summary_df = claim_summary.polars().select(
-        "claim_pk", "highest_severity", "claim_contestable_cost"
+        "claim_pk", "highest_severity", "claim_contestable_cost",
+        "claim_contestable_cost_critical", "claim_contestable_cost_warning",
+        "claim_contestable_cost_info",
     )
 
     # ── Repair-event link (invoice_pk ↔ repair_event_pk, deduplicated) ────────
@@ -179,10 +181,21 @@ def compute(
             pl.col("total_cost_tf").filter(sev == "warning").sum().alias("claim_total_cost_tf_warning"),
             pl.col("total_cost_tf").filter(sev == "info").sum().alias("claim_total_cost_tf_info"),
             pl.col("total_cost_tf").filter(sev == "pass").sum().alias("claim_total_cost_tf_pass"),
-            # contestable cost (exact from Claim Validation Summary)
-            pl.col("claim_contestable_cost").filter(sev == "critical").sum().alias("claim_contestable_cost_critical"),
-            pl.col("claim_contestable_cost").filter(sev == "warning").sum().alias("claim_contestable_cost_warning"),
-            pl.col("claim_contestable_cost").filter(sev == "info").sum().alias("claim_contestable_cost_info"),
+            # Contestable cost — FIXED: use the accurate per-entity severity split
+            # from Claim Validation Summary (claim_contestable_cost_critical/
+            # _warning/_info) instead of bucketing a claim's ENTIRE contestable
+            # cost by its overall highest_severity. A claim can have both a
+            # critical-severity item win and a warning-severity item win at the
+            # same time (common under rank-walk once winning entities target
+            # different parts/items); the old `.filter(sev == X).sum()` approach
+            # incorrectly counted the warning item's dollars as critical money
+            # whenever the claim also carried any critical flag, inflating
+            # contestable_cost_critical. 'pass' claims have no winning entities
+            # by definition, so that bucket is left on the previous computation
+            # (always ~0, unaffected by this fix).
+            pl.col("claim_contestable_cost_critical").fill_null(0.0).sum().alias("claim_contestable_cost_critical"),
+            pl.col("claim_contestable_cost_warning").fill_null(0.0).sum().alias("claim_contestable_cost_warning"),
+            pl.col("claim_contestable_cost_info").fill_null(0.0).sum().alias("claim_contestable_cost_info"),
             pl.col("claim_contestable_cost").filter(sev == "pass").sum().alias("claim_contestable_cost_pass"),
         ]
     )
