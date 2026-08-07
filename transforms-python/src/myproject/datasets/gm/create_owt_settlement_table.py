@@ -1,27 +1,34 @@
-"""GM OWT Settlement harmonization (v3).
+"""GM OWT Settlement harmonization (v4).
 
-Unions BOLT and VITM warranty invoice data into a single OWT Settlement dataset.
-This backs the OWT Settlement Object Type, linked 1:1 to Warranty Claim via claim_pk.
+BOLT/VITM keep their existing OWT cost-sharing semantics:
+    adjusted amount × TF% × 50%
 
-Cost flow: total_cost_usd → owt_claim_total → adjustment → owt_adjusted_claim_total
-Cost sharing: owt_adjusted × TF% = shareable → ÷2 = 50% Supplier Allocation (LG)
+E101A uses invoice-revision settlement semantics:
+    Original v1 is the immutable ClaimGuard validation baseline.
+    Final v6 is the customer-reviewed invoice.
+    adjustment = v6 - v1 (negative means a reduction).
+    When E101A TF is configured, payable amount = final v6 × TF% only.
+    The 50% supplier allocation is never applied to E101A.
 
-- adjustment: 조정분 (0=미반영, negative=차감 반영)
-- supplier_allocation_50pct = 0 → 우리 실제 분담금 없음 (이미 해결된 건)
-
-v2: Removed duplicate columns available via Warranty Claim link (vin, model, dealer,
-    individual cost breakdowns, labor codes, etc.). Kept only OWT-specific fields.
-v3: Fixed column name casing to match upstream lowercase schema.
-    Changed claim_pk to use transaction_number instead of transaction_id.
+Until v6 is uploaded, no E101A settlement rows are emitted. Intermediate versions
+(v2-v5) remain in the invoice history but do not alter the v1 validation baseline.
 """
+
+import logging
 
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
 
-OUTPUT_RID = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
+logger = logging.getLogger(__name__)
 
-# Columns to select from both BOLT and VITM invoice datasets
+OUTPUT_RID = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
+E101A_BASELINE_VERSION = 1
+E101A_LEGACY_BASELINE_VERSION = 0
+E101A_FINAL_VERSION = 6
+AMOUNT_TOLERANCE = 0.01
+
+# Columns to select from the existing BOLT/VITM settlement sources.
 SELECT_COLS = [
     "transaction_id",
     "transaction_number",
@@ -29,63 +36,121 @@ SELECT_COLS = [
     "bill_status",
     "bill_approval_date",
     "adjustment_reason",
-    # Cost flow
     "total_cost_usd",
     "owt_claim_total",
     "adjustment",
     "owt_adjusted_claim_total",
-    # Cost sharing
     "technical_factor_pct",
     "shareable_amount",
     "supplier_allocation_amount_50pct",
 ]
 
 NUMERIC_COLS = [
-    "total_cost_usd", "owt_claim_total", "adjustment",
-    "owt_adjusted_claim_total", "technical_factor_pct",
-    "shareable_amount", "supplier_allocation_amount_50pct",
+    "total_cost_usd",
+    "owt_claim_total",
+    "adjustment",
+    "owt_adjusted_claim_total",
+    "technical_factor_pct",
+    "shareable_amount",
+    "supplier_allocation_50pct",
+    "baseline_amount",
+    "latest_amount",
+    "gross_reduction",
+    "reduction_after_tf",
+    "claim_amount_reduction",
+    "logistics_reduction",
+    "crate_cost_reduction",
+    "pack_cost_reduction",
 ]
 
-RENAME_MAP = {
-    "supplier_allocation_amount_50pct": "supplier_allocation_50pct",
+REVISION_COLS = [
+    "baseline_version",
+    "latest_version",
+    "revision_status",
+    "baseline_amount",
+    "latest_amount",
+    "gross_reduction",
+    "reduction_after_tf",
+    "claim_amount_reduction",
+    "logistics_reduction",
+    "crate_cost_reduction",
+    "pack_cost_reduction",
+    "baseline_source_file",
+    "latest_source_file",
+    "match_method",
+    "allocation_method",
+]
+
+E101A_REQUIRED_COLUMNS: dict[str, pl.DataType] = {
+    "invoice_id": pl.Utf8,
+    "invoice_version": pl.Int64,
+    "transaction_number": pl.Utf8,
+    "transaction_seq": pl.Int64,
+    "transaction_id": pl.Utf8,
+    "vin": pl.Utf8,
+    "battery_bin": pl.Utf8,
+    "svc_labor_operation_cd": pl.Utf8,
+    "prts": pl.Utf8,
+    "claim_total_global_amt": pl.Float64,
+    "logistics_inbound": pl.Float64,
+    "crate_costs": pl.Float64,
+    "pack_cost_once_per_vin": pl.Float64,
+    "technical_factor_pct": pl.Float64,
+    "source_file": pl.Utf8,
 }
 
 
-@transform.using(
-    output_dataset=Output(OUTPUT_RID),
-    bolt_invoice=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),
-    vitm_invoice=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),
-)
-def compute(
-    output_dataset: LightweightOutput,
-    bolt_invoice: LightweightInput,
-    vitm_invoice: LightweightInput,
-) -> None:
-    # ── Load and select columns ───────────────────────────────────────────────
-    bolt_cols = [c for c in SELECT_COLS if c in bolt_invoice.polars().columns]
-    vitm_cols = [c for c in SELECT_COLS if c in vitm_invoice.polars().columns]
+def _typed_null(dtype: pl.DataType, name: str) -> pl.Expr:
+    return pl.lit(None).cast(dtype).alias(name)
 
-    bolt = bolt_invoice.polars().select(bolt_cols).with_columns(pl.lit("BOLT").alias("project"))
-    vitm = vitm_invoice.polars().select(vitm_cols).with_columns(pl.lit("VITM").alias("project"))
 
-    # ── Union (diagonal handles missing columns) ──────────────────────────────
-    combined = pl.concat([bolt, vitm], how="diagonal")
+def _add_regular_revision_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """Add nullable revision columns to BOLT/VITM without changing semantics."""
+    expressions: list[pl.Expr] = [
+        pl.lit("ADJUSTED_X_TF_X_50PCT").alias("allocation_method"),
+    ]
+    for column in REVISION_COLS:
+        if column == "allocation_method":
+            continue
+        if column in {"baseline_version", "latest_version"}:
+            expressions.append(_typed_null(pl.Int64, column))
+        elif column in {
+            "baseline_amount",
+            "latest_amount",
+            "gross_reduction",
+            "reduction_after_tf",
+            "claim_amount_reduction",
+            "logistics_reduction",
+            "crate_cost_reduction",
+            "pack_cost_reduction",
+        }:
+            expressions.append(_typed_null(pl.Float64, column))
+        else:
+            expressions.append(_typed_null(pl.Utf8, column))
+    return df.with_columns(expressions)
 
-    # ── Filter: valid transaction_id only ─────────────────────────────────────
-    combined = combined.filter(
+
+def _prepare_regular_settlement(source: LightweightInput, project: str) -> pl.DataFrame:
+    source_df = source.polars()
+    available = [column for column in SELECT_COLS if column in source_df.columns]
+    result = source_df.select(available).with_columns(pl.lit(project).alias("project"))
+
+    if "supplier_allocation_amount_50pct" in result.columns:
+        result = result.rename(
+            {"supplier_allocation_amount_50pct": "supplier_allocation_50pct"}
+        )
+
+    result = result.filter(
         pl.col("transaction_id").is_not_null() & (pl.col("transaction_id") != "")
     )
 
-    # ── Cast numeric columns ──────────────────────────────────────────────────
-    for col in NUMERIC_COLS:
-        if col in combined.columns:
-            combined = combined.with_columns(
-                pl.col(col).cast(pl.Float64, strict=False).alias(col)
+    for column in NUMERIC_COLS:
+        if column in result.columns:
+            result = result.with_columns(
+                pl.col(column).cast(pl.Float64, strict=False).alias(column)
             )
 
-    # ── Create PK (same format as Warranty Claim) ────────────────────────────
-    # claim_pk = "GM-{invoice_id}-{transaction_number}-General"
-    combined = combined.with_columns(
+    result = result.with_columns(
         (
             pl.lit("GM-")
             + pl.col("invoice_id")
@@ -95,26 +160,416 @@ def compute(
         ).alias("claim_pk")
     )
 
-    # ── Deduplicate: keep latest bill per claim ───────────────────────────────
-    combined = (
-        combined
-        .sort("invoice_id", descending=True)
+    result = (
+        result.sort("invoice_id", descending=True)
         .unique(subset=["claim_pk"], keep="first")
     )
+    return _add_regular_revision_columns(result)
 
-    # ── Rename ────────────────────────────────────────────────────────────────
-    combined = combined.rename({k: v for k, v in RENAME_MAP.items() if k in combined.columns})
 
-    # ── Final column order ────────────────────────────────────────────────────
-    final_cols = [
-        "claim_pk", "transaction_id", "project",
-        "invoice_id", "bill_status", "bill_approval_date",
-        "adjustment_reason",
-        "total_cost_usd", "owt_claim_total", "adjustment",
-        "owt_adjusted_claim_total", "technical_factor_pct",
-        "shareable_amount", "supplier_allocation_50pct",
+def _ensure_e101a_columns(history: pl.DataFrame) -> pl.DataFrame:
+    missing = [
+        _typed_null(dtype, column)
+        for column, dtype in E101A_REQUIRED_COLUMNS.items()
+        if column not in history.columns
     ]
-    combined = combined.select([c for c in final_cols if c in combined.columns])
-    combined = combined.sort("project", "transaction_id")
+    if missing:
+        history = history.with_columns(missing)
 
+    return history.with_columns(
+        pl.col("invoice_version").cast(pl.Int64, strict=False),
+        pl.col("transaction_seq").cast(pl.Int64, strict=False),
+        pl.col("technical_factor_pct").cast(pl.Float64, strict=False),
+        *[
+            pl.col(column).cast(pl.Float64, strict=False).alias(column)
+            for column in [
+                "claim_total_global_amt",
+                "logistics_inbound",
+                "crate_costs",
+                "pack_cost_once_per_vin",
+            ]
+        ],
+        *[
+            pl.col(column).cast(pl.Utf8, strict=False).str.strip_chars().alias(column)
+            for column in [
+                "invoice_id",
+                "transaction_number",
+                "transaction_id",
+                "vin",
+                "battery_bin",
+                "svc_labor_operation_cd",
+                "prts",
+                "source_file",
+            ]
+        ],
+    )
+
+
+def _prepare_e101a_match_keys(history: pl.DataFrame) -> pl.DataFrame:
+    """Create a stable line key across v1 and v6.
+
+    transaction_id is sufficient when it is unique within both versions. For
+    multi-line transactions, stable non-cost attributes disambiguate the rows so
+    an amount change does not itself break the match.
+    """
+    history = history.with_columns(
+        pl.coalesce(
+            pl.col("transaction_id").replace("", None),
+            pl.col("transaction_number").replace("", None),
+        ).alias("_base_transaction_key")
+    )
+    history = history.with_columns(
+        pl.len()
+        .over(["invoice_id", "invoice_version", "_base_transaction_key"])
+        .alias("_line_count_in_version")
+    )
+    history = history.with_columns(
+        pl.col("_line_count_in_version")
+        .max()
+        .over(["invoice_id", "_base_transaction_key"])
+        .alias("_max_line_count")
+    )
+
+    stable_suffix = pl.concat_str(
+        [
+            pl.col("battery_bin").fill_null(""),
+            pl.col("svc_labor_operation_cd").fill_null(""),
+            pl.col("prts").fill_null(""),
+            pl.col("vin").fill_null(""),
+        ],
+        separator="|",
+    )
+    history = history.with_columns(
+        pl.when(pl.col("_max_line_count") == 1)
+        .then(
+            pl.col("invoice_id").fill_null("")
+            + pl.lit("|")
+            + pl.col("_base_transaction_key").fill_null("")
+        )
+        .otherwise(
+            pl.col("invoice_id").fill_null("")
+            + pl.lit("|")
+            + pl.col("_base_transaction_key").fill_null("")
+            + pl.lit("|")
+            + stable_suffix
+        )
+        .alias("_raw_match_key"),
+        pl.when(pl.col("_max_line_count") == 1)
+        .then(pl.lit("TRANSACTION_ID"))
+        .otherwise(pl.lit("TRANSACTION_ID_COMPOSITE"))
+        .alias("_match_method"),
+    )
+
+    # Defensive fallback for an unexpected duplicate composite key. This keeps
+    # the output deterministic and surfaces lower confidence in the result.
+    history = history.with_columns(
+        pl.len()
+        .over(["invoice_id", "invoice_version", "_raw_match_key"])
+        .alias("_raw_key_count")
+    )
+    return history.with_columns(
+        pl.when(pl.col("_raw_key_count") == 1)
+        .then(pl.col("_raw_match_key"))
+        .otherwise(
+            pl.col("_raw_match_key")
+            + pl.lit("|SEQ-")
+            + pl.col("transaction_seq").cast(pl.Utf8)
+        )
+        .alias("_match_key"),
+        pl.when(pl.col("_raw_key_count") == 1)
+        .then(pl.col("_match_method"))
+        .otherwise(pl.lit("COMPOSITE_WITH_SEQUENCE"))
+        .alias("_match_method"),
+    )
+
+
+def _total_amount_expr() -> pl.Expr:
+    return (
+        pl.col("claim_total_global_amt").fill_null(0.0)
+        + pl.col("logistics_inbound").fill_null(0.0)
+        + pl.col("crate_costs").fill_null(0.0)
+        + pl.col("pack_cost_once_per_vin").fill_null(0.0)
+    )
+
+
+def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
+    """Compare Original v1 with final v6 at claim-line grain."""
+    history = _ensure_e101a_columns(history)
+    available_versions = set(history["invoice_version"].drop_nulls().to_list())
+    if (
+        E101A_BASELINE_VERSION not in available_versions
+        and E101A_LEGACY_BASELINE_VERSION in available_versions
+    ):
+        logger.warning(
+            "Normalizing legacy E101A invoice_version=0 to Original v1 for comparison."
+        )
+        history = history.with_columns(
+            pl.when(pl.col("invoice_version") == E101A_LEGACY_BASELINE_VERSION)
+            .then(pl.lit(E101A_BASELINE_VERSION))
+            .otherwise(pl.col("invoice_version"))
+            .alias("invoice_version")
+        )
+
+    selected = history.filter(
+        pl.col("invoice_version").is_in(
+            [E101A_BASELINE_VERSION, E101A_FINAL_VERSION]
+        )
+    )
+
+    versions = set(selected["invoice_version"].drop_nulls().to_list())
+    if E101A_BASELINE_VERSION not in versions:
+        raise ValueError("E101A Original v1 is required for settlement comparison")
+    if E101A_FINAL_VERSION not in versions:
+        logger.warning(
+            "E101A v6 has not been uploaded yet; settlement comparison is waiting."
+        )
+        return pl.DataFrame()
+
+    selected = _prepare_e101a_match_keys(selected).with_columns(
+        _total_amount_expr().alias("_total_amount")
+    )
+
+    baseline = selected.filter(
+        pl.col("invoice_version") == E101A_BASELINE_VERSION
+    ).select(
+        "_match_key",
+        pl.col("_match_method").alias("match_method"),
+        pl.col("invoice_id"),
+        pl.col("transaction_id"),
+        pl.col("transaction_number"),
+        pl.col("transaction_seq"),
+        pl.col("source_file").alias("baseline_source_file"),
+        pl.col("claim_total_global_amt").fill_null(0.0).alias("baseline_claim_amount"),
+        pl.col("logistics_inbound").fill_null(0.0).alias("baseline_logistics"),
+        pl.col("crate_costs").fill_null(0.0).alias("baseline_crate"),
+        pl.col("pack_cost_once_per_vin").fill_null(0.0).alias("baseline_pack"),
+        pl.col("_total_amount").alias("baseline_amount"),
+    )
+
+    latest = selected.filter(
+        pl.col("invoice_version") == E101A_FINAL_VERSION
+    ).select(
+        "_match_key",
+        pl.col("_match_method").alias("latest_match_method"),
+        pl.col("invoice_id").alias("latest_invoice_id"),
+        pl.col("transaction_id").alias("latest_transaction_id"),
+        pl.col("transaction_number").alias("latest_transaction_number"),
+        pl.col("transaction_seq").alias("latest_transaction_seq"),
+        pl.lit(True).alias("_latest_present"),
+        pl.col("source_file").alias("latest_source_file"),
+        pl.col("claim_total_global_amt").fill_null(0.0).alias("latest_claim_amount"),
+        pl.col("logistics_inbound").fill_null(0.0).alias("latest_logistics"),
+        pl.col("crate_costs").fill_null(0.0).alias("latest_crate"),
+        pl.col("pack_cost_once_per_vin").fill_null(0.0).alias("latest_pack"),
+        pl.col("technical_factor_pct").alias("technical_factor_pct"),
+        pl.col("_total_amount").alias("latest_amount_raw"),
+    )
+
+    duplicate_baseline = baseline.height - baseline["_match_key"].n_unique()
+    duplicate_latest = latest.height - latest["_match_key"].n_unique()
+    if duplicate_baseline or duplicate_latest:
+        raise ValueError(
+            "E101A comparison keys are not unique: "
+            f"v1 duplicates={duplicate_baseline}, v6 duplicates={duplicate_latest}"
+        )
+
+    baseline_comparison = baseline.join(latest, on="_match_key", how="left").with_columns(
+        pl.lit(False).alias("_is_added")
+    )
+
+    # Preserve v6-only claims as ADDED audit rows. Their synthetic claim_pk does
+    # not link to the immutable v1 Warranty Claim, but including them makes the
+    # invoice-level latest amount reconcile exactly to the uploaded v6 total.
+    latest_only = latest.join(
+        baseline.select("_match_key"),
+        on="_match_key",
+        how="anti",
+    ).select(
+        "_match_key",
+        pl.col("latest_match_method").alias("match_method"),
+        pl.col("latest_invoice_id").alias("invoice_id"),
+        pl.col("latest_transaction_id").alias("transaction_id"),
+        pl.col("latest_transaction_number").alias("transaction_number"),
+        pl.col("latest_transaction_seq").alias("transaction_seq"),
+        _typed_null(pl.Utf8, "baseline_source_file"),
+        pl.lit(0.0).alias("baseline_claim_amount"),
+        pl.lit(0.0).alias("baseline_logistics"),
+        pl.lit(0.0).alias("baseline_crate"),
+        pl.lit(0.0).alias("baseline_pack"),
+        pl.lit(0.0).alias("baseline_amount"),
+        "latest_match_method",
+        "latest_invoice_id",
+        "latest_transaction_id",
+        "latest_transaction_number",
+        "latest_transaction_seq",
+        "_latest_present",
+        "latest_source_file",
+        "latest_claim_amount",
+        "latest_logistics",
+        "latest_crate",
+        "latest_pack",
+        "technical_factor_pct",
+        "latest_amount_raw",
+        pl.lit(True).alias("_is_added"),
+    )
+
+    result = pl.concat([baseline_comparison, latest_only], how="diagonal_relaxed")
+    result = result.with_columns(
+        pl.col("_latest_present").fill_null(False).alias("_latest_present"),
+        pl.col("latest_amount_raw").fill_null(0.0).alias("latest_amount"),
+        pl.col("latest_claim_amount").fill_null(0.0),
+        pl.col("latest_logistics").fill_null(0.0),
+        pl.col("latest_crate").fill_null(0.0),
+        pl.col("latest_pack").fill_null(0.0),
+    )
+    result = result.with_columns(
+        pl.when(pl.col("_is_added"))
+        .then(pl.lit("ADDED"))
+        .when(~pl.col("_latest_present"))
+        .then(pl.lit("REMOVED"))
+        .when(pl.col("latest_amount") < pl.col("baseline_amount") - AMOUNT_TOLERANCE)
+        .then(pl.lit("REDUCED"))
+        .when(pl.col("latest_amount") > pl.col("baseline_amount") + AMOUNT_TOLERANCE)
+        .then(pl.lit("INCREASED"))
+        .otherwise(pl.lit("UNCHANGED"))
+        .alias("revision_status"),
+        (pl.col("latest_amount") - pl.col("baseline_amount")).alias("adjustment"),
+        (pl.col("baseline_amount") - pl.col("latest_amount"))
+        .clip(lower_bound=0.0)
+        .alias("gross_reduction"),
+        (pl.col("baseline_claim_amount") - pl.col("latest_claim_amount"))
+        .clip(lower_bound=0.0)
+        .alias("claim_amount_reduction"),
+        (pl.col("baseline_logistics") - pl.col("latest_logistics"))
+        .clip(lower_bound=0.0)
+        .alias("logistics_reduction"),
+        (pl.col("baseline_crate") - pl.col("latest_crate"))
+        .clip(lower_bound=0.0)
+        .alias("crate_cost_reduction"),
+        (pl.col("baseline_pack") - pl.col("latest_pack"))
+        .clip(lower_bound=0.0)
+        .alias("pack_cost_reduction"),
+    )
+
+    sequence_suffix = (
+        pl.when(pl.col("transaction_seq") > 1)
+        .then(pl.lit("-") + pl.col("transaction_seq").cast(pl.Utf8))
+        .otherwise(pl.lit(""))
+    )
+    result = result.with_columns(
+        (
+            pl.lit("GM-")
+            + pl.col("invoice_id")
+            + pl.lit("-")
+            + pl.col("transaction_number")
+            + sequence_suffix
+            + pl.when(pl.col("_is_added"))
+              .then(pl.lit("-V6-ADDED"))
+              .otherwise(pl.lit(""))
+            + pl.lit("-General")
+        ).alias("claim_pk"),
+        pl.lit("E101A").alias("project"),
+        pl.lit(E101A_BASELINE_VERSION).cast(pl.Int64).alias("baseline_version"),
+        pl.lit(E101A_FINAL_VERSION).cast(pl.Int64).alias("latest_version"),
+        pl.col("revision_status").alias("bill_status"),
+        _typed_null(pl.Date, "bill_approval_date"),
+        (
+            pl.lit("E101A invoice v1 to v6 comparison: ")
+            + pl.col("revision_status")
+        ).alias("adjustment_reason"),
+        pl.col("baseline_amount").alias("total_cost_usd"),
+        pl.col("baseline_amount").alias("owt_claim_total"),
+        pl.col("latest_amount").alias("owt_adjusted_claim_total"),
+        (
+            pl.col("latest_amount")
+            * pl.col("technical_factor_pct")
+            / 100.0
+        ).alias("shareable_amount"),
+        _typed_null(pl.Float64, "supplier_allocation_50pct"),
+        (
+            pl.col("gross_reduction")
+            * pl.col("technical_factor_pct")
+            / 100.0
+        ).alias("reduction_after_tf"),
+        pl.lit("FINAL_AMOUNT_X_TF_NO_50PCT").alias("allocation_method"),
+    )
+
+    matched = result.filter(pl.col("_latest_present") & ~pl.col("_is_added")).height
+    removed = result.filter(pl.col("revision_status") == "REMOVED").height
+    reduced = result.filter(pl.col("revision_status") == "REDUCED").height
+    added = result.filter(pl.col("revision_status") == "ADDED").height
+    logger.info(
+        "E101A v1→v6 settlement: rows=%s matched=%s removed=%s reduced=%s added=%s gross_reduction=%s",
+        result.height,
+        matched,
+        removed,
+        reduced,
+        added,
+        result["gross_reduction"].sum(),
+    )
+    return result
+
+
+@transform.using(
+    output_dataset=Output(OUTPUT_RID),
+    bolt_invoice=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),
+    vitm_invoice=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),
+    e101a_invoice_history=Input("ri.foundry.main.dataset.7ccf7fd6-dacf-43e5-9971-ecdac0996a7e"),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    bolt_invoice: LightweightInput,
+    vitm_invoice: LightweightInput,
+    e101a_invoice_history: LightweightInput,
+) -> None:
+    bolt = _prepare_regular_settlement(bolt_invoice, "BOLT")
+    vitm = _prepare_regular_settlement(vitm_invoice, "VITM")
+    e101a = _build_e101a_revision_settlement(e101a_invoice_history.polars())
+
+    frames = [bolt, vitm]
+    if e101a.width > 0:
+        frames.append(e101a)
+    combined = pl.concat(frames, how="diagonal_relaxed")
+
+    for column in NUMERIC_COLS:
+        if column in combined.columns:
+            combined = combined.with_columns(
+                pl.col(column).cast(pl.Float64, strict=False).alias(column)
+            )
+
+    combined = combined.unique(subset=["claim_pk"], keep="first")
+
+    final_cols = [
+        "claim_pk",
+        "transaction_id",
+        "project",
+        "invoice_id",
+        "bill_status",
+        "bill_approval_date",
+        "adjustment_reason",
+        "total_cost_usd",
+        "owt_claim_total",
+        "adjustment",
+        "owt_adjusted_claim_total",
+        "technical_factor_pct",
+        "shareable_amount",
+        "supplier_allocation_50pct",
+        "allocation_method",
+        "baseline_version",
+        "latest_version",
+        "revision_status",
+        "baseline_amount",
+        "latest_amount",
+        "gross_reduction",
+        "reduction_after_tf",
+        "claim_amount_reduction",
+        "logistics_reduction",
+        "crate_cost_reduction",
+        "pack_cost_reduction",
+        "baseline_source_file",
+        "latest_source_file",
+        "match_method",
+    ]
+    combined = combined.select([column for column in final_cols if column in combined.columns])
+    combined = combined.sort("project", "transaction_id")
     output_dataset.write_table(combined)
