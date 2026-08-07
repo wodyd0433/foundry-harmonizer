@@ -71,6 +71,18 @@ def compute(
             module_pn_master.polars(lazy=True),
         )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
+        # ── 행(청구 라인) 단위 실효 invoice_date ────────────────────────────────
+        # latest_invoice_date 를 정확히 구하려면 **집계 전에** 행마다 실효 invoice_date
+        # (= 신규 유입분 override 우선, 없으면 브랜드별 합성 상수)를 확정한 뒤 max 를
+        # 취해야 한다. 과거에는 override 를 first() 로 집계한 뒤 coalesce 했는데, 한
+        # repair event 에 기존 배치 claim(override=null)과 신규 배치 claim(override 有)이
+        # 섞이면 first() 가 null 을 집어 브랜드 상수로 폴백해 **최신이 아닌** 값이 됐다
+        # (master 실측 38,888건 중 1,961건 오류: SEAT 1,692 / VW 268 / AUDI 1).
+        .with_columns(
+            pl.coalesce(
+                [pl.col("invoice_date_override"), C.invoice_date_expr("brand")]
+            ).alias("_row_invoice_date")
+        )
         .group_by("repair_event_pk")
         .agg(
             # 동일 repair event 안에서는 vin / repair_date / project 가 같으므로 first().
@@ -84,9 +96,10 @@ def compute(
             pl.first("brand").alias("_brand"),
             pl.first("warranty_start_date").alias("_warranty_start_date"),
             pl.first("duration_in_days").alias("_warranty_duration_days"),
-            # 신규 유입분 합성 invoice_date override (신규 SKODA 포털=2026-07-16, 그 외 null).
-            # event 단위 대표값(first). 아래 select 에서 coalesce(override, brand식) 로 사용.
-            pl.first("invoice_date_override").alias("_invoice_date_override"),
+            # 이 repair event 의 **최신** invoice_date. 여러 invoice 배치에 걸친 repair
+            # event(예: 기존 2026-02-23 + 신규 2026-08-06)는 max 가 최신 배치를 가리킨다.
+            # (first() 가 아니라 max() 여야 latest_invoice_date 의미에 부합)
+            pl.max("_row_invoice_date").alias("_latest_invoice_date"),
             # 청구 라인 수
             pl.len().cast(pl.Int64).alias("claim_count"),
             # Cost SUM (reversal +/- 짝은 abs(tf) 로직 덕분에 cancel 됨)
@@ -165,11 +178,11 @@ def compute(
         # 과거 이 값이 null 이라 ClaimGuard(Repair Event Validation Summary)까지
         # invoice_date 가 전파되지 않았다. Warranty Claim / Invoice 와 동일한 단일 상수.
         # brand 별 합성 invoice date (VW=2026-02-23, SKODA=2026-03-25, SEAT=2026-03-23, AUDI=2026-03-25).
-        # 단, 신규 유입분(_invoice_date_override non-null; 신규 SKODA 포털 2026-07-16)은
-        # override 값을 우선 사용한다 (create_warranty_table 와 동일 기준으로 전파).
-        pl.coalesce(
-            [pl.col("_invoice_date_override"), C.invoice_date_expr("_brand")]
-        ).alias(RepairEvent.latest_invoice_date),
+        # 단, 신규 유입분(invoice_date_override non-null; 예: 신규 SKODA 포털 2026-07-16,
+        # 신규 SEAT/AUDI 2026-07-20, 신규 VW 2026-08-06)은 override 값을 우선 사용한다
+        # (create_warranty_table 와 동일 기준으로 전파). 실효 invoice_date 는 행 단위로
+        # 확정한 뒤 event 단위 max 로 집계했다(위 _row_invoice_date 주석 참조).
+        pl.col("_latest_invoice_date").alias(RepairEvent.latest_invoice_date),
         # title = "{VIN} ({repair_date})" (모든 customer 컨벤션 동일)
         (
             pl.col("vin")
