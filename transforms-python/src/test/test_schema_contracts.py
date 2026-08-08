@@ -49,7 +49,7 @@ SCHEMA_CLASSES = {
 }
 
 EXPECTED_SCHEMA_DIGESTS = {
-    "BillingEntry": "4d09a7f3d8a425d00a17ff2c113eed9775955cfa3933563cec6fb3561cd18431",
+    "BillingEntry": "9faf20d8b44affb60beb164fbc097b9a97f7fd431b2c3d0555381bd17a70aafd",
     "Customer": "507360c24b119c82a5f9cc191fe1c93f376aaf655a07839a7183fb82818f9abd",
     "Dtc": "04e60ce4a0b5e2f61d041e7a32bba1a5bd6674cb8363866e98ce43f14d43ff48",
     "DtcCode": "201f2ce183cb3202ae2fdc22ef698c3a44cba84faeeeeab2f20845e038291de3",

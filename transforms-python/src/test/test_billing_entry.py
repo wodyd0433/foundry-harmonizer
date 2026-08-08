@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 import importlib.util
 from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import polars as pl
 
@@ -69,9 +70,17 @@ def _run_billing_transform(rows: pl.LazyFrame) -> pl.DataFrame:
 def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
     from myproject.schemas.billing_entry import BillingEntry
 
+    seoul = ZoneInfo("Asia/Seoul")
+    started_at = datetime.now(seoul).replace(tzinfo=None)
     actual = _run_billing_transform(_part_grain_rows()).sort("claim_pk")
+    finished_at = datetime.now(seoul).replace(tzinfo=None)
 
     assert actual.schema == BillingEntry.SCHEMA
+    created_at = actual.get_column(BillingEntry.created_at)
+    assert created_at.dtype == pl.Datetime("us")
+    assert created_at.null_count() == 0
+    assert created_at.n_unique() == 1
+    assert started_at <= created_at.item(0) <= finished_at
     assert actual.select(
         "billing_pk",
         "claim_pk",
@@ -79,6 +88,8 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         "billing_round",
         "entry_type",
         "input_source",
+        "status",
+        "created_by",
         "currency_code",
         "exchange_rate_to_usd",
         "labor_cost",
@@ -97,7 +108,9 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "invoice_pk": "VOLVO-WA-Common-DOC-1-2026-02-01",
             "billing_round": 1,
             "entry_type": "Original",
-            "input_source": "Pipeline",
+            "input_source": "Invoice",
+            "status": "Posted",
+            "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
             "labor_cost": 30.0,
@@ -116,7 +129,9 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "invoice_pk": "VOLVO-OC-2601-PHEV",
             "billing_round": 1,
             "entry_type": "Original",
-            "input_source": "Pipeline",
+            "input_source": "Invoice",
+            "status": "Posted",
+            "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
             "labor_cost": 30.0,
@@ -202,6 +217,8 @@ def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
                 if dtype == pl.Int64
                 else "SYNTH"
                 if dtype == pl.Utf8
+                else datetime(2026, 1, 1)
+                if isinstance(dtype, pl.Datetime)
                 else float("nan")
             ]
             for name, dtype in BillingEntry.SCHEMA.items()

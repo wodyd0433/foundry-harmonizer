@@ -7,7 +7,8 @@
 - Settlement: 최초 Invoice 금액에서 일부 금액만큼 감액하며 마이너스 금액이어야 한다.
 
 `input_source` 의미:
-- Pipeline: Excel을 통해 수정된 Invoice를 받아 파이프라인으로 입력한 경우.
+- Invoice: Invoice 데이터에서 최초 청구 정보를 생성한 경우.
+- Pipeline: 기존 파이프라인 식별자와의 호환성을 위한 레거시 값.
 - ClaimGuard: ClaimGuard에서 직접 매뉴얼로 수정된 Invoice를 입력한 경우.
 
 `billing_round`는 협상 과정에서 Invoice가 여러 차례 수정될 때 1, 2, 3 순서로
@@ -23,7 +24,7 @@ from myproject.schemas._checks import check_label, required_is_in
 
 class BillingEntry:
     ENTRY_TYPES = ("Original", "Reversal", "Revised", "Settlement")
-    INPUT_SOURCES = ("Pipeline", "ClaimGuard")
+    INPUT_SOURCES = ("Invoice", "Pipeline", "ClaimGuard")
     BILLING_ROUNDS = (1, 2, 3)
 
     SCHEMA = pl.Schema(
@@ -34,6 +35,9 @@ class BillingEntry:
             "billing_round": pl.Int64,
             "entry_type": pl.Utf8,
             "input_source": pl.Utf8,
+            "status": pl.Utf8,
+            "created_at": pl.Datetime("us"),
+            "created_by": pl.Utf8,
             "currency_code": pl.Utf8,
             "exchange_rate_to_usd": pl.Float64,
             "labor_cost": pl.Float64,
@@ -64,6 +68,9 @@ class BillingEntry:
         billing_round,
         entry_type,
         input_source,
+        status,
+        created_at,
+        created_by,
         currency_code,
         exchange_rate_to_usd,
         labor_cost,

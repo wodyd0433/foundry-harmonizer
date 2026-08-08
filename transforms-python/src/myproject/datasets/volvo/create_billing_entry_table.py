@@ -1,9 +1,14 @@
 """Volvo Billing Entry — EV/PHEV 통합 청구 데이터를 part-grain으로 집계한다.
 
-최초 파이프라인 입력이므로 `billing_round = 1`, `entry_type = "Original"`,
-`input_source = "Pipeline"`을 기록한다. 비용과 TF 계산은 Volvo Warranty Claim
-계약과 동일하며, invoice PK도 Volvo Invoice 계약과 동일하게 생성한다.
+최초 Invoice 입력이므로 `billing_round = 1`, `entry_type = "Original"`,
+`input_source = "Invoice"`, `status = "Posted"`, `created_by = "Pipeline"`을
+기록하고 `created_at`은 KST 현재 시각으로 생성한다. 비용과 TF 계산은 Volvo
+Warranty Claim 계약과 동일하며, invoice PK도 Volvo Invoice 계약과 동일하게
+생성한다.
 """
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
@@ -31,6 +36,7 @@ def compute(
 ) -> None:
     exchange_rate = pl.lit(1.0, dtype=pl.Float64)
     billing_round = pl.lit(1, dtype=pl.Int64)
+    created_at = datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None)
 
     aggregated = (
         union_ev_phev(volvo_ev, volvo_phev)
@@ -121,7 +127,12 @@ def compute(
             pl.col(BillingEntry.invoice_pk),
             billing_round.alias(BillingEntry.billing_round),
             pl.lit("Original").alias(BillingEntry.entry_type),
-            pl.lit("Pipeline").alias(BillingEntry.input_source),
+            pl.lit("Invoice").alias(BillingEntry.input_source),
+            pl.lit("Posted").alias(BillingEntry.status),
+            pl.lit(created_at, dtype=pl.Datetime("us")).alias(
+                BillingEntry.created_at
+            ),
+            pl.lit("Pipeline").alias(BillingEntry.created_by),
             pl.col("currency").alias(BillingEntry.currency_code),
             exchange_rate.alias(BillingEntry.exchange_rate_to_usd),
             pl.col("labor_cost").alias(BillingEntry.labor_cost),
