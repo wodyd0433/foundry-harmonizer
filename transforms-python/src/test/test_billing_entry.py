@@ -1,0 +1,217 @@
+from datetime import date
+import importlib.util
+from unittest.mock import MagicMock, patch
+
+import polars as pl
+
+
+def test_billing_entry_modules_exist():
+    assert importlib.util.find_spec("myproject.schemas.billing_entry") is not None
+    assert importlib.util.find_spec(
+        "myproject.datasets.volvo.create_billing_entry_table"
+    ) is not None
+    assert importlib.util.find_spec(
+        "myproject.datasets.merge.merge_billing_entry_table"
+    ) is not None
+
+
+class _Input:
+    def __init__(self, df: pl.DataFrame):
+        self._df = df
+
+    def polars(self, *, lazy: bool = False):
+        return self._df.lazy() if lazy else self._df
+
+
+def _part_grain_rows() -> pl.LazyFrame:
+    return pl.DataFrame(
+        {
+            "vin": ["SYNTH-VIN", "SYNTH-VIN", "SYNTH-VIN"],
+            "claim_number": ["CLAIM-A", "CLAIM-A", "CLAIM-B"],
+            "period": ["2601", "2601", "2601"],
+            "project": ["PROJECT-A", "PROJECT-A", "PROJECT-B"],
+            "source": ["EV", "EV", "PHEV"],
+            "part_key": ["PART-A", "PART-A", "PART-B"],
+            "supplier_code": ["30676", "30676", "27556"],
+            "invoice_seg": ["Luqiao", "Luqiao", "SEG"],
+            "document_number": ["DOC-1", "DOC-1", None],
+            "invoiceDate": [date(2026, 2, 1), date(2026, 2, 1), None],
+            "currency": ["USD", "USD", "USD"],
+            "labor_cost": [10.0, 20.0, 30.0],
+            "material_cost": [100.0, 200.0, 300.0],
+            "markup_cost": [1.0, 2.0, 3.0],
+            "handling_cost": [4.0, 5.0, 6.0],
+            "total_cost_source": [115.0, 227.0, 339.0],
+            "labor_cost_tf": [5.0, 10.0, 15.0],
+            "material_cost_tf": [50.0, 100.0, 150.0],
+            "markup_cost_tf": [0.5, 1.0, 1.5],
+            "handling_cost_tf": [2.0, 2.5, 3.0],
+            "total_cost_source_tf": [57.5, 113.5, 169.5],
+        }
+    ).lazy()
+
+
+def _run_billing_transform(rows: pl.LazyFrame) -> pl.DataFrame:
+    from myproject.datasets.volvo.create_billing_entry_table import (
+        compute as billing_compute,
+    )
+
+    output = MagicMock()
+    with patch(
+        "myproject.datasets.volvo.create_billing_entry_table.union_ev_phev",
+        return_value=rows,
+        create=True,
+    ):
+        billing_compute._compute_func(output, MagicMock(), MagicMock())
+    return output.write_table.call_args.args[0]
+
+
+def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
+    from myproject.schemas.billing_entry import BillingEntry
+
+    actual = _run_billing_transform(_part_grain_rows()).sort("claim_pk")
+
+    assert actual.schema == BillingEntry.SCHEMA
+    assert actual.select(
+        "billing_pk",
+        "claim_pk",
+        "invoice_pk",
+        "billing_round",
+        "entry_type",
+        "input_source",
+        "currency_code",
+        "exchange_rate_to_usd",
+        "labor_cost",
+        "part_cost",
+        "extra_cost",
+        "total_cost",
+        "labor_cost_tf",
+        "part_cost_tf",
+        "extra_cost_tf",
+        "total_cost_tf",
+        "total_cost_tf_usd",
+    ).to_dicts() == [
+        {
+            "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-A-2601-PROJECT-A-PART-A-1",
+            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-A-2601-PROJECT-A-PART-A",
+            "invoice_pk": "VOLVO-WA-Common-DOC-1-2026-02-01",
+            "billing_round": 1,
+            "entry_type": "Original",
+            "input_source": "Pipeline",
+            "currency_code": "USD",
+            "exchange_rate_to_usd": 1.0,
+            "labor_cost": 30.0,
+            "part_cost": 300.0,
+            "extra_cost": 12.0,
+            "total_cost": 342.0,
+            "labor_cost_tf": 15.0,
+            "part_cost_tf": 150.0,
+            "extra_cost_tf": 6.0,
+            "total_cost_tf": 171.0,
+            "total_cost_tf_usd": 171.0,
+        },
+        {
+            "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B-1",
+            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B",
+            "invoice_pk": "VOLVO-OC-2601-PHEV",
+            "billing_round": 1,
+            "entry_type": "Original",
+            "input_source": "Pipeline",
+            "currency_code": "USD",
+            "exchange_rate_to_usd": 1.0,
+            "labor_cost": 30.0,
+            "part_cost": 300.0,
+            "extra_cost": 9.0,
+            "total_cost": 339.0,
+            "labor_cost_tf": 15.0,
+            "part_cost_tf": 150.0,
+            "extra_cost_tf": 4.5,
+            "total_cost_tf": 169.5,
+            "total_cost_tf_usd": 169.5,
+        },
+    ]
+
+    for base_name in ("labor", "part", "extra", "total"):
+        assert actual.get_column(f"{base_name}_cost_usd").equals(
+            actual.get_column(f"{base_name}_cost")
+        )
+        assert actual.get_column(f"{base_name}_cost_tf_usd").equals(
+            actual.get_column(f"{base_name}_cost_tf")
+        )
+
+
+def test_phev_invoice_segment_uses_common_after_the_unified_invoice_cutoff():
+    base = (
+        _part_grain_rows()
+        .filter(pl.col("source") == "PHEV")
+        .collect()
+    )
+    pre_cutoff = base.with_columns(
+        pl.lit("CLAIM-PRE").alias("claim_number"),
+        pl.lit("PART-PRE").alias("part_key"),
+        pl.lit("Chengdu").alias("invoice_seg"),
+        pl.lit("DOC-PRE").alias("document_number"),
+        pl.lit(date(2026, 5, 31)).alias("invoiceDate"),
+    )
+    post_cutoff = base.with_columns(
+        pl.lit("CLAIM-POST").alias("claim_number"),
+        pl.lit("PART-POST").alias("part_key"),
+        pl.lit("Chengdu").alias("invoice_seg"),
+        pl.lit("DOC-POST").alias("document_number"),
+        pl.lit(date(2026, 6, 1)).alias("invoiceDate"),
+    )
+
+    actual = (
+        _run_billing_transform(pl.concat([pre_cutoff, post_cutoff]).lazy())
+        .select("claim_pk", "invoice_pk")
+        .sort("claim_pk")
+        .to_dicts()
+    )
+
+    assert actual == [
+        {
+            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-POST-2601-PROJECT-B-PART-POST",
+            "invoice_pk": "VOLVO-OC-Common-DOC-POST-2026-06-01",
+        },
+        {
+            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-PRE-2601-PROJECT-B-PART-PRE",
+            "invoice_pk": "VOLVO-OC-Chengdu-DOC-PRE-2026-05-31",
+        },
+    ]
+
+
+def test_volvo_billing_entry_preserves_exact_schema_for_empty_input():
+    from myproject.schemas.billing_entry import BillingEntry
+
+    actual = _run_billing_transform(_part_grain_rows().head(0))
+
+    assert actual.height == 0
+    assert actual.schema == BillingEntry.SCHEMA
+
+
+def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
+    from myproject.datasets.merge.merge_billing_entry_table import (
+        compute as merge_compute,
+    )
+    from myproject.schemas.billing_entry import BillingEntry
+
+    source = pl.DataFrame(
+        {
+            name: [
+                1
+                if dtype == pl.Int64
+                else "SYNTH"
+                if dtype == pl.Utf8
+                else float("nan")
+            ]
+            for name, dtype in BillingEntry.SCHEMA.items()
+        },
+        schema=BillingEntry.SCHEMA,
+    )
+    output = MagicMock()
+
+    merge_compute._compute_func(output, _Input(source))
+    actual = output.write_table.call_args.args[0]
+
+    assert actual.schema == BillingEntry.SCHEMA
+    assert actual.get_column("labor_cost").item() is None

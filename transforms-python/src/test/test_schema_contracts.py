@@ -1,6 +1,7 @@
 import hashlib
 import json
 
+from myproject.schemas.billing_entry import BillingEntry
 from myproject.schemas.claim_attachment import ClaimAttachment
 from myproject.schemas.claim_extra_item import ClaimExtraItem
 from myproject.schemas.claim_labor_item import ClaimLaborItem
@@ -27,6 +28,7 @@ SCHEMA_CLASSES = {
     cls.__name__: cls
     for cls in (
         Customer,
+        BillingEntry,
         Dtc,
         DtcCode,
         RepairEvent,
@@ -47,6 +49,7 @@ SCHEMA_CLASSES = {
 }
 
 EXPECTED_SCHEMA_DIGESTS = {
+    "BillingEntry": "4d09a7f3d8a425d00a17ff2c113eed9775955cfa3933563cec6fb3561cd18431",
     "Customer": "507360c24b119c82a5f9cc191fe1c93f376aaf655a07839a7183fb82818f9abd",
     "Dtc": "04e60ce4a0b5e2f61d041e7a32bba1a5bd6674cb8363866e98ce43f14d43ff48",
     "DtcCode": "201f2ce183cb3202ae2fdc22ef698c3a44cba84faeeeeab2f20845e038291de3",
@@ -67,6 +70,7 @@ EXPECTED_SCHEMA_DIGESTS = {
 }
 
 PRIMARY_KEYS = {
+    BillingEntry: "billing_pk",
     ClaimAttachment: "claim_attachment_pk",
     ClaimExtraItem: "claim_extra_item_pk",
     ClaimLaborItem: "claim_labor_item_pk",
@@ -85,6 +89,7 @@ PRIMARY_KEYS = {
 }
 
 CHECK_CLASSES = (
+    BillingEntry,
     ClaimAttachment,
     ClaimExtraItem,
     ClaimLaborItem,
@@ -105,6 +110,13 @@ CHECK_CLASSES = (
 )
 
 EXPECTED_CHECKS = {
+    BillingEntry: (
+        ("Primary key", "FAIL"),
+        ("Schema", "FAIL"),
+        ("Billing round must be 1, 2, or 3", "FAIL"),
+        ("Entry type must be valid", "FAIL"),
+        ("Input source must be valid", "FAIL"),
+    ),
     ClaimAttachment: (
         ("Primary key", "FAIL"),
         ("Filename not null", "WARN"),
@@ -158,6 +170,13 @@ EXPECTED_CHECKS = {
 }
 
 EXPECTED_EXPECTATION_TYPES = {
+    BillingEntry: (
+        "_PrimaryKeyExpectation",
+        "_SchemaEqualsExpectation",
+        "AllExpectation",
+        "AllExpectation",
+        "AllExpectation",
+    ),
     ClaimAttachment: (
         "_PrimaryKeyExpectation",
         "_NonNullExpectation",
