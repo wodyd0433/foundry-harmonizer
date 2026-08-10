@@ -135,7 +135,7 @@ def compute(
             ).alias(BillingEntry.billing_pk),
             pl.concat_str(
                 [pl.col("claim_number"), pl.lit("Original")],
-                separator=" ",
+                separator="-",
             ).alias(BillingEntry.billing_title),
             pl.col(BillingEntry.claim_pk),
             pl.col("claim_number").alias(BillingEntry.claim_id),

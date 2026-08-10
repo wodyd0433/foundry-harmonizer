@@ -150,7 +150,7 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
     ).to_dicts() == [
         {
             "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-A-2601-PROJECT-A-PART-A-1",
-            "billing_title": "CLAIM-A Original",
+            "billing_title": "CLAIM-A-Original",
             "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-A-2601-PROJECT-A-PART-A",
             "claim_id": "CLAIM-A",
             "vin": "SYNTH-VIN",
@@ -174,7 +174,7 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         },
         {
             "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B-1",
-            "billing_title": "CLAIM-B Original",
+            "billing_title": "CLAIM-B-Original",
             "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B",
             "claim_id": "CLAIM-B",
             "vin": "SYNTH-VIN",
