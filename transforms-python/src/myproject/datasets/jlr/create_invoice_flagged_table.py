@@ -153,8 +153,14 @@ def _compute_h441_spwo_from_qe(
 
 
 def _compute_non_h441_spwo_from_cvr(df_cvr_raw: pl.DataFrame) -> dict[str, float]:
-    """CVR에서 Non-H441('-General' suffix) SPWO 금액만 추출.
+    """CVR에서 Non-H441('-General' 포함) SPWO 금액만 추출.
     H441(Action) 금액은 제외: 혼합 클레임에서 H441+Non-H441 합산 방지.
+
+    v3.1 (2026-08-08): SPWO가 item-level로 전환되며 entity_pk가
+    "...-General-{Part_Code}-part[-{seq}]" 형태가 되어 더는 "-General"로 끝나지
+    않는다. pk.endswith("-General")는 이제 SPWO에서 항상 False가 되어 Non-H441
+    SPWO 금액이 전부 누락되는 버그가 있었음 — 다른 함수들(_compute_action_amounts_from_cvr,
+    _compute_general_amounts_from_cvr)과 동일하게 "in" 서브스트링 체크로 통일하여 수정.
     Returns: {raw_claim_pk: spwo_post_tf}
     """
     non_h441_spwo: dict[str, float] = {}
@@ -163,7 +169,7 @@ def _compute_non_h441_spwo_from_cvr(df_cvr_raw: pl.DataFrame) -> dict[str, float
     )
     for row in spwo_rows.iter_rows(named=True):
         for pk, amt in zip(row["contestable_entity_pks"] or [], row["contestable_amounts"] or []):
-            if isinstance(pk, str) and pk.endswith("-General") and amt:
+            if isinstance(pk, str) and "-General" in pk and amt:
                 claim_pk = _resolve_claim_pk(pk)
                 if claim_pk:
                     non_h441_spwo[claim_pk] = non_h441_spwo.get(claim_pk, 0.0) + amt
