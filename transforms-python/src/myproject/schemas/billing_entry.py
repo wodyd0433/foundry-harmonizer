@@ -6,13 +6,15 @@
 - Revised: 최초 Invoice 금액을 취소하고 수정된 금액으로 재발행하며 플러스 금액이어야 한다.
 - Settlement: 최초 Invoice 금액에서 일부 금액만큼 감액하며 마이너스 금액이어야 한다.
 
-`input_source` 의미:
-- Invoice: Invoice 데이터에서 최초 청구 정보를 생성한 경우.
-- Pipeline: 기존 파이프라인 식별자와의 호환성을 위한 레거시 값.
-- ClaimGuard: ClaimGuard에서 직접 매뉴얼로 수정된 Invoice를 입력한 경우.
+`status` 의미:
+- Confirmed: 파이프라인에서 생성되었거나 ClaimGuard에서 Settlement Confirm된 데이터.
+- Draft: ClaimGuard에서 Draft Save된 데이터.
 
-`billing_round`는 협상 과정에서 Invoice가 여러 차례 수정될 때 1, 2, 3 순서로
-증가하는 수정 차수다.
+`created_by` 의미:
+- Pipeline: 파이프라인에서 생성된 데이터.
+- user_id: ClaimGuard에서 Settlement Confirm을 누른 사용자의 ID.
+
+`billing_round`는 0보다 큰 정수이며 협상 과정의 수정 차수를 나타낸다.
 """
 
 import polars as pl
@@ -24,17 +26,19 @@ from myproject.schemas._checks import check_label, required_is_in
 
 class BillingEntry:
     ENTRY_TYPES = ("Original", "Reversal", "Revised", "Settlement")
-    INPUT_SOURCES = ("Invoice", "Pipeline", "ClaimGuard")
-    BILLING_ROUNDS = (1, 2, 3)
+    STATUSES = ("Confirmed", "Draft")
 
     SCHEMA = pl.Schema(
         {
             "billing_pk": pl.Utf8,
+            "billing_title": pl.Utf8,
             "claim_pk": pl.Utf8,
+            "claim_id": pl.Utf8,
+            "vin": pl.Utf8,
             "invoice_pk": pl.Utf8,
+            "invoice_id": pl.Utf8,
             "billing_round": pl.Int64,
             "entry_type": pl.Utf8,
-            "input_source": pl.Utf8,
             "status": pl.Utf8,
             "created_at": pl.Datetime("us"),
             "created_by": pl.Utf8,
@@ -63,11 +67,14 @@ class BillingEntry:
 
     (
         billing_pk,
+        billing_title,
         claim_pk,
+        claim_id,
+        vin,
         invoice_pk,
+        invoice_id,
         billing_round,
         entry_type,
-        input_source,
         status,
         created_at,
         created_by,
@@ -100,9 +107,9 @@ class BillingEntry:
             Check(
                 E.all(
                     E.col(cls.billing_round).non_null(),
-                    E.col(cls.billing_round).is_in(*cls.BILLING_ROUNDS),
+                    E.col(cls.billing_round).gte(1),
                 ),
-                f"{label}Billing round must be 1, 2, or 3",
+                f"{label}Billing round must be greater than 0",
                 on_error="FAIL",
             ),
             Check(
@@ -111,8 +118,34 @@ class BillingEntry:
                 on_error="FAIL",
             ),
             Check(
-                required_is_in(cls.input_source, cls.INPUT_SOURCES),
-                f"{label}Input source must be valid",
+                required_is_in(cls.status, cls.STATUSES),
+                f"{label}Status must be valid",
+                on_error="FAIL",
+            ),
+            Check(
+                E.col(cls.billing_title).non_null(),
+                f"{label}Billing title not null",
+                on_error="FAIL",
+            ),
+            Check(
+                E.col(cls.claim_id).non_null(),
+                f"{label}Claim ID not null",
+                on_error="FAIL",
+            ),
+            Check(E.col(cls.vin).non_null(), f"{label}VIN not null", on_error="FAIL"),
+            Check(
+                E.col(cls.invoice_pk).non_null(),
+                f"{label}Invoice PK not null",
+                on_error="FAIL",
+            ),
+            Check(
+                E.col(cls.created_at).non_null(),
+                f"{label}Created at not null",
+                on_error="FAIL",
+            ),
+            Check(
+                E.col(cls.created_by).non_null(),
+                f"{label}Created by not null",
                 on_error="FAIL",
             ),
         ]

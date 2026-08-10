@@ -49,7 +49,7 @@ SCHEMA_CLASSES = {
 }
 
 EXPECTED_SCHEMA_DIGESTS = {
-    "BillingEntry": "9faf20d8b44affb60beb164fbc097b9a97f7fd431b2c3d0555381bd17a70aafd",
+    "BillingEntry": "c3de65c033a3911291ee6d69b914fc721802c5c22e2866ed8af91d8fa6b1c3f3",
     "Customer": "507360c24b119c82a5f9cc191fe1c93f376aaf655a07839a7183fb82818f9abd",
     "Dtc": "04e60ce4a0b5e2f61d041e7a32bba1a5bd6674cb8363866e98ce43f14d43ff48",
     "DtcCode": "201f2ce183cb3202ae2fdc22ef698c3a44cba84faeeeeab2f20845e038291de3",
@@ -113,9 +113,15 @@ EXPECTED_CHECKS = {
     BillingEntry: (
         ("Primary key", "FAIL"),
         ("Schema", "FAIL"),
-        ("Billing round must be 1, 2, or 3", "FAIL"),
+        ("Billing round must be greater than 0", "FAIL"),
         ("Entry type must be valid", "FAIL"),
-        ("Input source must be valid", "FAIL"),
+        ("Status must be valid", "FAIL"),
+        ("Billing title not null", "FAIL"),
+        ("Claim ID not null", "FAIL"),
+        ("VIN not null", "FAIL"),
+        ("Invoice PK not null", "FAIL"),
+        ("Created at not null", "FAIL"),
+        ("Created by not null", "FAIL"),
     ),
     ClaimAttachment: (
         ("Primary key", "FAIL"),
@@ -176,6 +182,12 @@ EXPECTED_EXPECTATION_TYPES = {
         "AllExpectation",
         "AllExpectation",
         "AllExpectation",
+        "_NonNullExpectation",
+        "_NonNullExpectation",
+        "_NonNullExpectation",
+        "_NonNullExpectation",
+        "_NonNullExpectation",
+        "_NonNullExpectation",
     ),
     ClaimAttachment: (
         "_PrimaryKeyExpectation",

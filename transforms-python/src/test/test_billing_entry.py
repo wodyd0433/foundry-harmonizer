@@ -16,6 +16,29 @@ def test_billing_entry_modules_exist():
     ) is not None
 
 
+def test_billing_entry_schema_defines_operational_contract():
+    from myproject.schemas.billing_entry import BillingEntry
+
+    assert BillingEntry.STATUSES == ("Confirmed", "Draft")
+    assert not hasattr(BillingEntry, "INPUT_SOURCES")
+    assert not hasattr(BillingEntry, "BILLING_ROUNDS")
+    assert "input_source" not in BillingEntry.SCHEMA
+    assert BillingEntry.SCHEMA.names()[:12] == [
+        "billing_pk",
+        "billing_title",
+        "claim_pk",
+        "claim_id",
+        "vin",
+        "invoice_pk",
+        "invoice_id",
+        "billing_round",
+        "entry_type",
+        "status",
+        "created_at",
+        "created_by",
+    ]
+
+
 def test_volvo_billing_checks_require_non_null_invoice_pk():
     from myproject.datasets.volvo import create_billing_entry_table as billing_module
 
@@ -103,11 +126,14 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
     assert started_at <= created_at.item(0) <= finished_at
     assert actual.select(
         "billing_pk",
+        "billing_title",
         "claim_pk",
+        "claim_id",
+        "vin",
         "invoice_pk",
+        "invoice_id",
         "billing_round",
         "entry_type",
-        "input_source",
         "status",
         "created_by",
         "currency_code",
@@ -124,12 +150,15 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
     ).to_dicts() == [
         {
             "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-A-2601-PROJECT-A-PART-A-1",
+            "billing_title": "CLAIM-A Original",
             "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-A-2601-PROJECT-A-PART-A",
+            "claim_id": "CLAIM-A",
+            "vin": "SYNTH-VIN",
             "invoice_pk": "VOLVO-WA-Common-DOC-1-2026-02-01",
+            "invoice_id": "DOC-1",
             "billing_round": 1,
             "entry_type": "Original",
-            "input_source": "Invoice",
-            "status": "Posted",
+            "status": "Confirmed",
             "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
@@ -145,12 +174,15 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         },
         {
             "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B-1",
+            "billing_title": "CLAIM-B Original",
             "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B",
+            "claim_id": "CLAIM-B",
+            "vin": "SYNTH-VIN",
             "invoice_pk": "VOLVO-OC-SEG-OC-2601-PHEV-2026-02-20",
+            "invoice_id": "OC-2601-PHEV",
             "billing_round": 1,
             "entry_type": "Original",
-            "input_source": "Invoice",
-            "status": "Posted",
+            "status": "Confirmed",
             "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
