@@ -11,20 +11,32 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import polars as pl
-from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from transforms import expectations as E
+from transforms.api import Check, Input, Output, LightweightInput, LightweightOutput, transform
 
 from ...schemas.billing_entry import BillingEntry
 from ...schemas.customer import Customer
 from ..shared import sanitize_nan
 from ._claim_contract import volvo_claim_pk_expr
-from ._invoice_id import SUPPLIER_CODE_TO_SITE, volvo_invoice_id_expr
+from ._invoice_id import volvo_invoice_id_expr
 from ._union_ev_phev import union_ev_phev
+
+
+def _volvo_billing_checks() -> list[Check]:
+    """공통 Billing Entry 계약에 Volvo invoice PK 필수 조건을 추가한다."""
+    return BillingEntry.checks() + [
+        Check(
+            E.col(BillingEntry.invoice_pk).non_null(),
+            "Invoice PK must be non-null",
+            on_error="FAIL",
+        )
+    ]
 
 
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.6fbc7efe-09c6-4246-bbda-c88bfbb43918",
-        checks=BillingEntry.checks(),
+        checks=_volvo_billing_checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
     volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),
@@ -42,7 +54,7 @@ def compute(
         union_ev_phev(volvo_ev, volvo_phev)
         .group_by("vin", "claim_number", "period", "project", "source", "part_key")
         .agg(
-            pl.first("supplier_code"),
+            pl.first("supplier_site"),
             pl.first("invoice_seg"),
             pl.first("document_number"),
             pl.first("invoiceDate"),
@@ -69,9 +81,7 @@ def compute(
         .with_columns(
             volvo_claim_pk_expr().alias(BillingEntry.claim_pk),
             volvo_invoice_id_expr().alias("invoice_id"),
-            pl.col("supplier_code")
-            .replace(SUPPLIER_CODE_TO_SITE)
-            .alias("invoice_site"),
+            pl.col("supplier_site").alias("invoice_site"),
             # 기존 Volvo Invoice PK는 PDF Invoice의 invoice_seg를 사용한다.
             # EV Invoice는 segment 없이 조인되므로 PDF의 Common segment를 사용하고,
             # PHEV는 2026-06-01부터 unified join에서 segment를 제외하므로 Common을 사용한다.

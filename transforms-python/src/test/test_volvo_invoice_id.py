@@ -1,28 +1,40 @@
+"""Volvo Warranty Claim invoice passthrough 회귀 테스트."""
+from datetime import date
+import unittest
+
 import polars as pl
 
-from myproject.datasets.volvo._invoice_id import volvo_invoice_id_expr
+from myproject.datasets.volvo import _invoice_id as invoice_fields
 
 
-def test_fallback_invoice_id_excludes_invoice_seg_and_preserves_document_number():
-    input_df = pl.DataFrame(
-        {
-            "supplier_code": ["30676", "27556", "30676", "30676", "30676", "30676"],
-            "invoice_seg": ["Chengdu", "Common", "Common", "Common", "Luqiao", "Luqiao"],
-            "period": ["2507", "2607", "2605", "2605", "2605", "2605"],
-            "source": ["PHEV", "EV", "PHEV", "EV", "PHEV", "EV"],
-            "document_number": [None, None, None, None, None, "INV-2026-001"],
-        }
-    )
+class VolvoInvoicePassthroughTest(unittest.TestCase):
+    def test_invoice_id_preserves_document_number_without_fallback(self):
+        input_df = pl.DataFrame({
+            "document_number": [None, "", "INV-2026-001"],
+            "supplier_code": ["30676", "27556", "30676"],
+            "period": ["2507", "2607", "2605"],
+            "source": ["PHEV", "EV", "PHEV"],
+        })
 
-    actual = input_df.select(volvo_invoice_id_expr().alias("invoice_id"))["invoice_id"].to_list()
+        actual = input_df.select(
+            invoice_fields.volvo_invoice_id_expr().alias("invoice_id")
+        )["invoice_id"].to_list()
 
-    assert actual == [
-        "WA-2507-PHEV",
-        "OC-2607-EV",
-        "WA-2605-PHEV",
-        "WA-2605-EV",
-        "WA-2605-PHEV",
-        "INV-2026-001",
-    ]
-    assert actual[2] != actual[3]
-    assert actual[2] == actual[4]
+        self.assertEqual(actual, [None, "", "INV-2026-001"])
+
+    def test_invoice_date_preserves_upstream_value_without_derivation(self):
+        date_expr = getattr(invoice_fields, "volvo_invoice_date_expr", None)
+        self.assertIsNotNone(date_expr, "volvo_invoice_date_expr must be defined")
+
+        input_df = pl.DataFrame({
+            "invoiceDate": [date(2026, 1, 2), None],
+            "period": ["2601", "2507"],
+            "document_number": ["INV-2026-001", None],
+        })
+        actual = input_df.select(date_expr().alias("invoice_date"))["invoice_date"].to_list()
+
+        self.assertEqual(actual, [date(2026, 1, 2), None])
+
+
+if __name__ == "__main__":
+    unittest.main()

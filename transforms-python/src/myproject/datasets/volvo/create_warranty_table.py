@@ -17,7 +17,7 @@ from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
 from ._claim_contract import volvo_claim_pk_expr
-from ._invoice_id import volvo_invoice_id_expr
+from ._invoice_id import volvo_invoice_date_expr, volvo_invoice_id_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -103,23 +103,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("country_name").alias(WarrantyClaim.country_name),
         pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("market").alias(WarrantyClaim.market),
-        # document_number가 없는 경우: site-period-source 규칙으로 invoice_id 생성
         volvo_invoice_id_expr().alias(WarrantyClaim.invoice_id),
-        # document_number가 없는 경우: period(YYMM) → +1 month, day=20으로 invoice_date 파생
-        pl.when(pl.col("document_number").is_not_null())
-        .then(pl.col("invoiceDate"))
-        .otherwise(
-            pl.concat_str([
-                pl.lit("20"),
-                pl.col("period").str.slice(0, 2),
-                pl.lit("-"),
-                pl.col("period").str.slice(2, 2),
-                pl.lit("-20"),
-            ])
-            .str.to_date("%Y-%m-%d", strict=False)
-            .dt.offset_by("1mo")
-        )
-        .alias(WarrantyClaim.invoice_date),
+        volvo_invoice_date_expr().alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
         pl.col("part_cost").alias(WarrantyClaim.part_cost),

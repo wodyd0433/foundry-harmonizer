@@ -16,6 +16,21 @@ def test_billing_entry_modules_exist():
     ) is not None
 
 
+def test_volvo_billing_checks_require_non_null_invoice_pk():
+    from myproject.datasets.volvo import create_billing_entry_table as billing_module
+
+    check_factory = getattr(billing_module, "_volvo_billing_checks", None)
+    assert check_factory is not None
+
+    invoice_checks = [
+        check
+        for check in check_factory()
+        if check.name == "Invoice PK must be non-null"
+    ]
+    assert len(invoice_checks) == 1
+    assert invoice_checks[0].on_error == "FAIL"
+
+
 class _Input:
     def __init__(self, df: pl.DataFrame):
         self._df = df
@@ -34,9 +49,14 @@ def _part_grain_rows() -> pl.LazyFrame:
             "source": ["EV", "EV", "PHEV"],
             "part_key": ["PART-A", "PART-A", "PART-B"],
             "supplier_code": ["30676", "30676", "27556"],
+            "supplier_site": ["WA", "WA", "OC"],
             "invoice_seg": ["Luqiao", "Luqiao", "SEG"],
-            "document_number": ["DOC-1", "DOC-1", None],
-            "invoiceDate": [date(2026, 2, 1), date(2026, 2, 1), None],
+            "document_number": ["DOC-1", "DOC-1", "OC-2601-PHEV"],
+            "invoiceDate": [
+                date(2026, 2, 1),
+                date(2026, 2, 1),
+                date(2026, 2, 20),
+            ],
             "currency": ["USD", "USD", "USD"],
             "labor_cost": [10.0, 20.0, 30.0],
             "material_cost": [100.0, 200.0, 300.0],
@@ -126,7 +146,7 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         {
             "billing_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B-1",
             "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B",
-            "invoice_pk": "VOLVO-OC-2601-PHEV",
+            "invoice_pk": "VOLVO-OC-SEG-OC-2601-PHEV-2026-02-20",
             "billing_round": 1,
             "entry_type": "Original",
             "input_source": "Invoice",
@@ -153,6 +173,44 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         assert actual.get_column(f"{base_name}_cost_tf_usd").equals(
             actual.get_column(f"{base_name}_cost_tf")
         )
+
+
+def test_billing_entry_uses_upstream_supplier_site_without_remapping():
+    row = (
+        _part_grain_rows()
+        .filter(pl.col("claim_number") == "CLAIM-B")
+        .collect()
+        .with_columns(
+            pl.lit("30676").alias("supplier_code"),
+            pl.lit("OC").alias("supplier_site"),
+            pl.lit("DOC-UPSTREAM").alias("document_number"),
+            pl.lit(date(2026, 2, 20)).alias("invoiceDate"),
+        )
+        .lazy()
+    )
+
+    actual = _run_billing_transform(row)
+
+    assert actual.get_column("invoice_pk").item() == (
+        "VOLVO-OC-SEG-DOC-UPSTREAM-2026-02-20"
+    )
+
+
+def test_billing_entry_does_not_recreate_missing_upstream_invoice_id():
+    row = (
+        _part_grain_rows()
+        .filter(pl.col("claim_number") == "CLAIM-B")
+        .collect()
+        .with_columns(
+            pl.lit(None, dtype=pl.Utf8).alias("document_number"),
+            pl.lit(None, dtype=pl.Date).alias("invoiceDate"),
+        )
+        .lazy()
+    )
+
+    actual = _run_billing_transform(row)
+
+    assert actual.get_column("invoice_pk").item() is None
 
 
 def test_phev_invoice_segment_uses_common_after_the_unified_invoice_cutoff():
