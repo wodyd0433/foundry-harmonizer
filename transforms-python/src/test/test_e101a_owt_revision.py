@@ -81,7 +81,29 @@ def test_e101a_revision_settlement_reduced_removed_and_unchanged() -> None:
     assert result["latest_amount"].sum() == 155.0
 
 
-def test_e101a_revision_settlement_waits_for_v6() -> None:
+def test_e101a_revision_settlement_uses_highest_available_version() -> None:
+    history = pl.DataFrame(
+        [
+            _row(1, "100", "TX-100", 1, 100.0, "BIN-100"),
+            _row(4, "100", "TX-100", 1, 90.0, "BIN-100"),
+            _row(6, "100", "TX-100", 1, 80.0, "BIN-100"),
+            _row(7, "100", "TX-100", 1, 60.0, "BIN-100"),
+        ]
+    )
+
+    result = _build_e101a_revision_settlement(history)
+    assert result.height == 1
+    outcome = result.row(0, named=True)
+    assert outcome["baseline_version"] == 1
+    assert outcome["latest_version"] == 7
+    assert outcome["baseline_amount"] == 100.0
+    assert outcome["latest_amount"] == 60.0
+    assert outcome["adjustment"] == -40.0
+    assert outcome["revision_status"] == "REDUCED"
+    assert "v1 to v7" in outcome["adjustment_reason"]
+
+
+def test_e101a_revision_settlement_waits_for_version_after_v1() -> None:
     history = pl.DataFrame([_row(1, "100", "TX-100", 1, 100.0, "BIN-100")])
     result = _build_e101a_revision_settlement(history)
     assert result.is_empty()

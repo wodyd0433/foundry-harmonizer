@@ -1,17 +1,18 @@
-"""GM OWT Settlement harmonization (v4).
+"""GM OWT Settlement harmonization (v5).
 
 BOLT/VITM keep their existing OWT cost-sharing semantics:
     adjusted amount × TF% × 50%
 
-E101A uses invoice-revision settlement semantics:
+E101A uses invoice-revision outcome semantics:
     Original v1 is the immutable ClaimGuard validation baseline.
-    Final v6 is the customer-reviewed invoice.
-    adjustment = v6 - v1 (negative means a reduction).
-    When E101A TF is configured, payable amount = final v6 × TF% only.
+    The highest available version for each invoice is the current comparison version.
+    adjustment = latest - v1 (negative means a reduction).
+    When E101A TF is configured, payable amount = latest amount × TF% only.
     The 50% supplier allocation is never applied to E101A.
 
-Until v6 is uploaded, no E101A settlement rows are emitted. Intermediate versions
-(v2-v5) remain in the invoice history but do not alter the v1 validation baseline.
+Until a version later than v1 is uploaded, no E101A outcome rows are emitted.
+Every intermediate version remains in invoice history and automatically becomes the
+comparison version while it is the highest available version.
 """
 
 import logging
@@ -25,7 +26,6 @@ logger = logging.getLogger(__name__)
 OUTPUT_RID = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
 E101A_BASELINE_VERSION = 1
 E101A_LEGACY_BASELINE_VERSION = 0
-E101A_FINAL_VERSION = 6
 AMOUNT_TOLERANCE = 0.01
 
 # Columns to select from the existing BOLT/VITM settlement sources.
@@ -206,7 +206,7 @@ def _ensure_e101a_columns(history: pl.DataFrame) -> pl.DataFrame:
 
 
 def _prepare_e101a_match_keys(history: pl.DataFrame) -> pl.DataFrame:
-    """Create a stable line key across v1 and v6.
+    """Create a stable line key across v1 and the latest available version.
 
     transaction_id is sufficient when it is unique within both versions. For
     multi-line transactions, stable non-cost attributes disambiguate the rows so
@@ -293,7 +293,7 @@ def _total_amount_expr() -> pl.Expr:
 
 
 def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
-    """Compare Original v1 with final v6 at claim-line grain."""
+    """Compare immutable Original v1 with each invoice's highest available version."""
     history = _ensure_e101a_columns(history)
     available_versions = set(history["invoice_version"].drop_nulls().to_list())
     if (
@@ -310,18 +310,39 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
             .alias("invoice_version")
         )
 
-    selected = history.filter(
-        pl.col("invoice_version").is_in(
-            [E101A_BASELINE_VERSION, E101A_FINAL_VERSION]
-        )
+    history = history.with_columns(
+        pl.col("invoice_version").max().over("invoice_id").alias("_latest_version"),
+        (pl.col("invoice_version") == E101A_BASELINE_VERSION)
+        .any()
+        .over("invoice_id")
+        .alias("_has_baseline"),
     )
 
-    versions = set(selected["invoice_version"].drop_nulls().to_list())
-    if E101A_BASELINE_VERSION not in versions:
-        raise ValueError("E101A Original v1 is required for settlement comparison")
-    if E101A_FINAL_VERSION not in versions:
+    missing_baseline_invoices = (
+        history.filter(
+            (~pl.col("_has_baseline"))
+            & (pl.col("_latest_version") > E101A_BASELINE_VERSION)
+        )
+        .select("invoice_id")
+        .unique()
+    )
+    if missing_baseline_invoices.height:
+        raise ValueError(
+            "E101A Original v1 is required for every invoice comparison: "
+            f"{missing_baseline_invoices['invoice_id'].to_list()}"
+        )
+
+    selected = history.filter(
+        pl.col("_has_baseline")
+        & (pl.col("_latest_version") > E101A_BASELINE_VERSION)
+        & (
+            (pl.col("invoice_version") == E101A_BASELINE_VERSION)
+            | (pl.col("invoice_version") == pl.col("_latest_version"))
+        )
+    )
+    if selected.is_empty():
         logger.warning(
-            "E101A v6 has not been uploaded yet; settlement comparison is waiting."
+            "E101A has no version later than Original v1; outcome comparison is waiting."
         )
         return pl.DataFrame()
 
@@ -334,6 +355,7 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     ).select(
         "_match_key",
         pl.col("_match_method").alias("match_method"),
+        pl.col("_latest_version").alias("_comparison_version"),
         pl.col("invoice_id"),
         pl.col("transaction_id"),
         pl.col("transaction_number"),
@@ -347,9 +369,10 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     )
 
     latest = selected.filter(
-        pl.col("invoice_version") == E101A_FINAL_VERSION
+        pl.col("invoice_version") == pl.col("_latest_version")
     ).select(
         "_match_key",
+        pl.col("invoice_version").alias("latest_version"),
         pl.col("_match_method").alias("latest_match_method"),
         pl.col("invoice_id").alias("latest_invoice_id"),
         pl.col("transaction_id").alias("latest_transaction_id"),
@@ -370,16 +393,16 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     if duplicate_baseline or duplicate_latest:
         raise ValueError(
             "E101A comparison keys are not unique: "
-            f"v1 duplicates={duplicate_baseline}, v6 duplicates={duplicate_latest}"
+            f"v1 duplicates={duplicate_baseline}, latest duplicates={duplicate_latest}"
         )
 
     baseline_comparison = baseline.join(latest, on="_match_key", how="left").with_columns(
         pl.lit(False).alias("_is_added")
     )
 
-    # Preserve v6-only claims as ADDED audit rows. Their synthetic claim_pk does
-    # not link to the immutable v1 Warranty Claim, but including them makes the
-    # invoice-level latest amount reconcile exactly to the uploaded v6 total.
+    # Preserve latest-version-only claims as ADDED audit rows. Their synthetic
+    # claim_pk does not link to the immutable v1 Warranty Claim, but including
+    # them makes the invoice-level latest amount reconcile exactly.
     latest_only = latest.join(
         baseline.select("_match_key"),
         on="_match_key",
@@ -387,6 +410,7 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     ).select(
         "_match_key",
         pl.col("latest_match_method").alias("match_method"),
+        pl.col("latest_version").alias("_comparison_version"),
         pl.col("latest_invoice_id").alias("invoice_id"),
         pl.col("latest_transaction_id").alias("transaction_id"),
         pl.col("latest_transaction_number").alias("transaction_number"),
@@ -398,6 +422,7 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
         pl.lit(0.0).alias("baseline_pack"),
         pl.lit(0.0).alias("baseline_amount"),
         "latest_match_method",
+        "latest_version",
         "latest_invoice_id",
         "latest_transaction_id",
         "latest_transaction_number",
@@ -416,6 +441,9 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     result = pl.concat([baseline_comparison, latest_only], how="diagonal_relaxed")
     result = result.with_columns(
         pl.col("_latest_present").fill_null(False).alias("_latest_present"),
+        pl.coalesce(pl.col("latest_version"), pl.col("_comparison_version"))
+        .cast(pl.Int64)
+        .alias("latest_version"),
         pl.col("latest_amount_raw").fill_null(0.0).alias("latest_amount"),
         pl.col("latest_claim_amount").fill_null(0.0),
         pl.col("latest_logistics").fill_null(0.0),
@@ -464,17 +492,23 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
             + pl.col("transaction_number")
             + sequence_suffix
             + pl.when(pl.col("_is_added"))
-              .then(pl.lit("-V6-ADDED"))
+              .then(
+                  pl.lit("-V")
+                  + pl.col("latest_version").cast(pl.Utf8)
+                  + pl.lit("-ADDED")
+              )
               .otherwise(pl.lit(""))
             + pl.lit("-General")
         ).alias("claim_pk"),
         pl.lit("E101A").alias("project"),
         pl.lit(E101A_BASELINE_VERSION).cast(pl.Int64).alias("baseline_version"),
-        pl.lit(E101A_FINAL_VERSION).cast(pl.Int64).alias("latest_version"),
+        pl.col("latest_version").cast(pl.Int64).alias("latest_version"),
         pl.col("revision_status").alias("bill_status"),
         _typed_null(pl.Date, "bill_approval_date"),
         (
-            pl.lit("E101A invoice v1 to v6 comparison: ")
+            pl.lit("E101A invoice v1 to v")
+            + pl.col("latest_version").cast(pl.Utf8)
+            + pl.lit(" comparison: ")
             + pl.col("revision_status")
         ).alias("adjustment_reason"),
         pl.col("baseline_amount").alias("total_cost_usd"),
@@ -498,8 +532,10 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     removed = result.filter(pl.col("revision_status") == "REMOVED").height
     reduced = result.filter(pl.col("revision_status") == "REDUCED").height
     added = result.filter(pl.col("revision_status") == "ADDED").height
+    latest_versions = sorted(result["latest_version"].drop_nulls().unique().to_list())
     logger.info(
-        "E101A v1→v6 settlement: rows=%s matched=%s removed=%s reduced=%s added=%s gross_reduction=%s",
+        "E101A v1→latest outcome: latest_versions=%s rows=%s matched=%s removed=%s reduced=%s added=%s gross_reduction=%s",
+        latest_versions,
         result.height,
         matched,
         removed,
