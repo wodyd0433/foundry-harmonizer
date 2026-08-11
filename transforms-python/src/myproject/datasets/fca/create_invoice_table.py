@@ -4,6 +4,18 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 from ...schemas.customer import Customer
+from .utils import generate_canonical_invoice_key
+
+
+def _build_invoice_claim_links(claims_with_pk: pl.DataFrame) -> pl.DataFrame:
+    return (
+        claims_with_pk.select(
+            pl.col("invoice_pk").alias(InvoiceClaimLink.invoice_pk),
+            pl.col("claim_pk").alias(InvoiceClaimLink.claim_pk),
+            pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
+        )
+        .unique()
+    )
 
 
 @transform.using(
@@ -30,15 +42,20 @@ def compute(
     claims_df = fca_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
 
-    claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.FCA) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_id").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+    claims_with_pk = (
+        claims_df.with_columns(
+            generate_canonical_invoice_key(
+                "project",
+                "invoice_id",
+                "invoice_date",
+            ).alias("_canonical_invoice_key"),
+        )
+        .with_columns(
+            (pl.lit(Customer.FCA) + pl.lit("-") + pl.col("_canonical_invoice_key")).alias("invoice_pk"),
+        )
     )
 
-    link_df = claims_with_pk.select(
-        pl.col("invoice_pk").alias(InvoiceClaimLink.invoice_pk),
-        pl.col("claim_pk").alias(InvoiceClaimLink.claim_pk),
-        pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
-    )
+    link_df = _build_invoice_claim_links(claims_with_pk)
     output_link.write_table(link_df)
 
     # Invoice-Project Link (N:M, unique invoice_pk <-> project_pk pairs)

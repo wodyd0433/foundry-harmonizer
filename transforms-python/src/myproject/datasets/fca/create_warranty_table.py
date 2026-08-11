@@ -2,13 +2,49 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from .utils import generate_claim_pk, assign_repair_event_groups, build_project_lookup, override_project
+from .utils import add_invoice_aware_claim_identity, assign_repair_event_groups, build_project_lookup, override_project
 from ..shared import MILEAGE_TYPE_MAP, prepare_country_lookup
 
 COUNTRY_ISO_MAP = {"Canada": "CA", "United States": "US", "International": None}
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
 REPAIR_EVENT_MILEAGE_TOLERANCE = 50
+
+
+def _build_invoice_associations(lop_df: pl.DataFrame) -> pl.DataFrame:
+    identified = add_invoice_aware_claim_identity(
+        lop_df,
+        customer_id=Customer.FCA,
+        customer_id_col=WarrantyClaim.customer_id,
+        vin_col="Vin#",
+        claim_col="Claim#",
+        debit_col="Debit_#",
+        filename_col="path",
+        project_col=WarrantyClaim.project,
+        invoice_date_col=WarrantyClaim.invoice_date,
+        claim_pk_col=WarrantyClaim.claim_pk,
+    )
+    return (
+        identified.select(
+            pl.col("Vin#").cast(pl.Utf8).str.strip_chars().alias("vin"),
+            pl.col("Claim#").cast(pl.Utf8).str.strip_chars().alias("claim_id"),
+            pl.col(WarrantyClaim.claim_pk),
+            pl.col(WarrantyClaim.customer_id),
+            pl.col("_resolved_invoice_id").alias(WarrantyClaim.invoice_id),
+            pl.col(WarrantyClaim.invoice_date),
+            pl.col(WarrantyClaim.project),
+            pl.col("path").alias(WarrantyClaim.invoice_filename),
+        )
+        .unique(
+            subset=[
+                "vin",
+                "claim_id",
+                WarrantyClaim.project,
+                WarrantyClaim.invoice_id,
+                WarrantyClaim.invoice_date,
+            ]
+        )
+    )
 
 
 @transform.using(
@@ -54,6 +90,8 @@ def compute(
     claims_gcs = (
         vin_df.filter(pl.col("parse_error").is_null())
         .with_columns(
+            pl.col("vin").cast(pl.Utf8).str.strip_chars().alias("vin"),
+            pl.col("claim_id").cast(pl.Utf8).str.strip_chars().alias("claim_id"),
             pl.col("completed_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.repair_date),
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.occurrence_date),
             pl.col("received_date").str.to_date("%m/%d/%Y", strict=False).alias(WarrantyClaim.received_date),
@@ -78,16 +116,9 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 2. LOP Expense → extract debit number per (vin, claim_id)
+    # 2. LOP Expense → one Claim occurrence per logical invoice
     # -----------------------------------------------------------
-    debit_by_claim = lop_df.select(
-        pl.col("Vin#").alias("vin"),
-        pl.col("Claim#").alias("claim_id"),
-        pl.col("Debit_#").alias(WarrantyClaim.invoice_id),
-        pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-        pl.col("project").alias(WarrantyClaim.project),
-        pl.col("path").alias(WarrantyClaim.invoice_filename),
-    ).unique(subset=["vin", "claim_id"])
+    debit_by_claim = _build_invoice_associations(lop_df)
 
     # -----------------------------------------------------------
     # 3. Join GCS claims with debit numbers
@@ -101,8 +132,8 @@ def compute(
         dealer_info.polars()
         .filter(pl.col("parse_error").is_null())
         .select(
-            "vin",
-            "claim_id",
+            pl.col("vin").cast(pl.Utf8).str.strip_chars().alias("vin"),
+            pl.col("claim_id").cast(pl.Utf8).str.strip_chars().alias("claim_id"),
             pl.col("dealerCity").str.strip_chars().alias(WarrantyClaim.city),
             pl.col("dealerState").str.strip_chars().alias(WarrantyClaim.state),
         )
@@ -113,9 +144,7 @@ def compute(
     # -----------------------------------------------------------
     # 4. Final select with derived fields
     # -----------------------------------------------------------
-    result = joined.with_columns(
-        pl.lit(Customer.FCA).alias(WarrantyClaim.customer_id),
-    )
+    result = joined
 
     # Assign repair_event_pk via fuzzy grouping
     result = assign_repair_event_groups(
@@ -126,12 +155,8 @@ def compute(
     )
 
     # -----------------------------------------------------------
-    # 5. Aggregate costs from labor and part items per claim
+    # 5. Aggregate invoice-scoped item costs per Claim occurrence
     # -----------------------------------------------------------
-    result = result.with_columns(
-        generate_claim_pk(WarrantyClaim.customer_id, "vin", "claim_id").alias(WarrantyClaim.claim_pk),
-    )
-
     labor_items_df = fca_claim_labor_items.polars()
     part_items_df = fca_claim_part_items.polars()
     extra_items_df = fca_claim_extra_items.polars()
@@ -285,22 +310,6 @@ def compute(
         .then(pl.lit("Action"))
         .otherwise(pl.lit("General"))
         .alias(WarrantyClaim.claim_category),
-    )
-
-    # -----------------------------------------------------------
-    # 6c. Fill null invoice_id from invoice_filename
-    #     e.g. "19284MX_202603_COST_RECOVERY_REPORT (2).xlsx" → "19284MX"
-    # -----------------------------------------------------------
-    _invoice_id_from_filename = (
-        pl.col(WarrantyClaim.invoice_filename)
-        .cast(pl.Utf8)
-        .str.extract(r"^([^_]+)_", 1)
-    )
-    result = result.with_columns(
-        pl.when(pl.col(WarrantyClaim.invoice_id).is_null())
-        .then(_invoice_id_from_filename)
-        .otherwise(pl.col(WarrantyClaim.invoice_id))
-        .alias(WarrantyClaim.invoice_id),
     )
 
     result = result.select(

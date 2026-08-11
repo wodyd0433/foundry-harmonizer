@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
-from .utils import generate_claim_pk, build_project_lookup, override_project
+from .utils import add_deterministic_group_index, add_invoice_aware_claim_identity, build_project_lookup, override_project
 
 
 @transform.using(
@@ -28,6 +28,18 @@ def compute(
 
     part_df = part_expense.polars()
     part_df = override_project(part_df, project_lookup)
+    part_df = add_invoice_aware_claim_identity(
+        part_df,
+        customer_id=Customer.FCA,
+        customer_id_col=ClaimPartItem.customer_id,
+        vin_col="Vin#",
+        claim_col="Claim#",
+        debit_col="Debit#",
+        filename_col="path",
+        project_col=ClaimPartItem.project,
+        invoice_date_col="invoice_date",
+        claim_pk_col=ClaimPartItem.claim_pk,
+    )
 
     # Fallback: if Failed_Part_# is null, use Other_Part_#
     part_df = part_df.with_columns(
@@ -80,24 +92,32 @@ def compute(
         .collect()
     )
 
+    part_df = add_deterministic_group_index(
+        part_df,
+        value_col="_resolved_part_number",
+        group_cols=[ClaimPartItem.claim_pk, "_resolved_part_number"],
+        order_cols=[
+            "Claim_Paid_Date/Chargeback_Date",
+            "Part_Quantity",
+            "Total_Adj_Part_Expense_$_",
+            "Supplier_Resp_ID",
+            "case_number",
+            "invoice_date",
+            "path",
+        ],
+        index_col="_group_idx",
+    )
+
     result = (
-        part_df.with_columns(
-            pl.lit(Customer.FCA).alias(ClaimPartItem.customer_id),
-            pl.cum_count("_resolved_part_number").over("Vin#", "Claim#", "_resolved_part_number").alias("_group_idx"),
-        )
-        .select(
+        part_df.select(
             (
-                pl.col(ClaimPartItem.customer_id)
-                + pl.lit("-")
-                + pl.col("Vin#")
-                + pl.lit("-")
-                + pl.col("Claim#")
+                pl.col(ClaimPartItem.claim_pk)
                 + pl.lit("-")
                 + pl.col("_resolved_part_number").fill_null("UNKNOWN")
                 + pl.lit("-")
                 + pl.col("_group_idx").cast(pl.Utf8)
             ).alias(ClaimPartItem.claim_part_item_pk),
-            generate_claim_pk(ClaimPartItem.customer_id, "Vin#", "Claim#").alias(ClaimPartItem.claim_pk),
+            pl.col(ClaimPartItem.claim_pk),
             pl.col("Vin#").alias(ClaimPartItem.vin),
             pl.col(ClaimPartItem.customer_id),
             pl.col("_resolved_part_number").alias(ClaimPartItem.part_number),
@@ -111,7 +131,7 @@ def compute(
             pl.col("case_number"),
             pl.col("invoice_date"),
             pl.col("Supplier_Resp_ID").cast(pl.Int64).alias("_supplier_resp_id"),
-            pl.coalesce(pl.col("Debit#"), pl.col("case_number")).alias("source_invoice_id"),
+            pl.col("_resolved_invoice_id").alias("source_invoice_id"),
             pl.col("path").alias("source_file_name"),
         )
         .join(

@@ -37,8 +37,111 @@ def override_project(df: pl.DataFrame, project_lookup: pl.DataFrame, project_col
     )
 
 
+def resolve_invoice_id(debit_col: str, filename_col: str) -> pl.Expr:
+    """Resolve the stable FCA invoice identifier used by Claims and items."""
+    debit = pl.col(debit_col).cast(pl.Utf8).str.strip_chars()
+    filename_fallback = (
+        pl.col(filename_col)
+        .cast(pl.Utf8)
+        .str.extract(r"^([^_]+)_", 1)
+        .str.strip_chars()
+    )
+    return (
+        pl.when(debit.is_not_null() & (debit != ""))
+        .then(debit)
+        .otherwise(filename_fallback)
+    )
+
+
+def generate_canonical_invoice_key(
+    project_col: str,
+    resolved_invoice_id_col: str,
+    invoice_date_col: str,
+) -> pl.Expr:
+    """Build the deterministic FCA logical-invoice key."""
+    return pl.concat_str(
+        [
+            pl.col(project_col).cast(pl.Utf8).str.strip_chars(),
+            pl.col(resolved_invoice_id_col).cast(pl.Utf8).str.strip_chars(),
+            pl.col(invoice_date_col).cast(pl.Date, strict=False).dt.strftime("%Y-%m-%d"),
+        ],
+        separator="-",
+    )
+
+
 def generate_claim_pk(customer_id_col: str, vin_col: str, claim_col: str) -> pl.Expr:
+    """Preserve the legacy three-component Claim key contract."""
     return pl.col(customer_id_col) + pl.lit("-") + pl.col(vin_col) + pl.lit("-") + pl.col(claim_col)
+
+
+def generate_invoice_aware_claim_pk(
+    customer_id_col: str,
+    vin_col: str,
+    claim_col: str,
+    canonical_invoice_key_col: str,
+) -> pl.Expr:
+    """Build the FCA RU/DT/WS invoice-aware Claim primary key."""
+    return pl.concat_str(
+        [
+            pl.col(customer_id_col).cast(pl.Utf8).str.strip_chars(),
+            pl.col(vin_col).cast(pl.Utf8).str.strip_chars(),
+            pl.col(claim_col).cast(pl.Utf8).str.strip_chars(),
+            pl.col(canonical_invoice_key_col).cast(pl.Utf8),
+        ],
+        separator="-",
+    )
+
+
+def add_invoice_aware_claim_identity(
+    df: pl.DataFrame,
+    *,
+    customer_id: str,
+    customer_id_col: str,
+    vin_col: str,
+    claim_col: str,
+    debit_col: str,
+    filename_col: str,
+    project_col: str,
+    invoice_date_col: str,
+    claim_pk_col: str,
+    resolved_invoice_id_col: str = "_resolved_invoice_id",
+    canonical_invoice_key_col: str = "_canonical_invoice_key",
+) -> pl.DataFrame:
+    """Attach the shared FCA invoice identity and invoice-aware Claim PK."""
+    with_invoice_id = df.with_columns(
+        pl.lit(customer_id).alias(customer_id_col),
+        resolve_invoice_id(debit_col, filename_col).alias(resolved_invoice_id_col),
+    )
+    with_invoice_key = with_invoice_id.with_columns(
+        generate_canonical_invoice_key(
+            project_col,
+            resolved_invoice_id_col,
+            invoice_date_col,
+        ).alias(canonical_invoice_key_col),
+    )
+    return with_invoice_key.with_columns(
+        generate_invoice_aware_claim_pk(
+            customer_id_col,
+            vin_col,
+            claim_col,
+            canonical_invoice_key_col,
+        ).alias(claim_pk_col),
+    )
+
+
+def add_deterministic_group_index(
+    df: pl.DataFrame,
+    *,
+    value_col: str,
+    group_cols: list[str],
+    order_cols: list[str],
+    index_col: str,
+) -> pl.DataFrame:
+    """Assign stable within-group indices using source-content ordering."""
+    sort_cols = list(dict.fromkeys([*group_cols, *order_cols]))
+    return df.sort(sort_cols, nulls_last=True).with_columns(
+        pl.cum_count(value_col).over(*group_cols).alias(index_col),
+    )
 
 
 def assign_repair_event_groups(

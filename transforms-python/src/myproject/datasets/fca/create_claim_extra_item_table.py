@@ -2,7 +2,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.claim_extra_item import ClaimExtraItem
 from ...schemas.customer import Customer
-from .utils import generate_claim_pk, build_project_lookup, override_project
+from .utils import add_deterministic_group_index, add_invoice_aware_claim_identity, build_project_lookup, override_project
 
 
 @transform.using(
@@ -27,6 +27,18 @@ def compute(
 
     lop_df = lop_expense.polars().filter(pl.col("LOP__Hours_") == 0)  # Extra Items have zero lop hours
     lop_df = override_project(lop_df, project_lookup)
+    lop_df = add_invoice_aware_claim_identity(
+        lop_df,
+        customer_id=Customer.FCA,
+        customer_id_col=ClaimExtraItem.customer_id,
+        vin_col="Vin#",
+        claim_col="Claim#",
+        debit_col="Debit_#",
+        filename_col="path",
+        project_col=ClaimExtraItem.project,
+        invoice_date_col="invoice_date",
+        claim_pk_col=ClaimExtraItem.claim_pk,
+    )
     lop_ref = lop_details.polars()
 
     # -----------------------------------------------------------
@@ -42,25 +54,31 @@ def compute(
     #    join with lop_cost_recovery to get technical_factor,
     #    generate PK with within-group rank for duplicates
     # -----------------------------------------------------------
+    item_rows = add_deterministic_group_index(
+        lop_df.join(lop_ref_deduped, left_on="LOP", right_on="lop_id", how="left"),
+        value_col="LOP",
+        group_cols=[ClaimExtraItem.claim_pk, "LOP"],
+        order_cols=[
+            "Claim_Paid_Date/Chargeback_Date",
+            "Claim_Labor_Expense__$_",
+            "Supplier_Resp_ID",
+            "case_number",
+            "invoice_date",
+            "path",
+        ],
+        index_col="_group_idx",
+    )
+
     result = (
-        lop_df.join(lop_ref_deduped, left_on="LOP", right_on="lop_id", how="left")
-        .with_columns(
-            pl.lit(Customer.FCA).alias(ClaimExtraItem.customer_id),
-            pl.cum_count("LOP").over("Vin#", "Claim#", "LOP").alias("_group_idx"),
-        )
-        .select(
+        item_rows.select(
             (
-                pl.col(ClaimExtraItem.customer_id)
-                + pl.lit("-")
-                + pl.col("Vin#")
-                + pl.lit("-")
-                + pl.col("Claim#")
+                pl.col(ClaimExtraItem.claim_pk)
                 + pl.lit("-")
                 + pl.col("LOP")
                 + pl.lit("-")
                 + pl.col("_group_idx").cast(pl.Utf8)
             ).alias(ClaimExtraItem.claim_extra_item_pk),
-            generate_claim_pk(ClaimExtraItem.customer_id, "Vin#", "Claim#").alias(ClaimExtraItem.claim_pk),
+            pl.col(ClaimExtraItem.claim_pk),
             pl.col("Vin#").alias(ClaimExtraItem.vin),
             pl.col(ClaimExtraItem.customer_id),
             pl.col("LOP").alias(ClaimExtraItem.extra_code),
@@ -73,7 +91,7 @@ def compute(
             pl.col("project").alias(ClaimExtraItem.project),
             pl.col("case_number"),
             pl.col("invoice_date"),
-            pl.coalesce(pl.col("Debit_#"), pl.col("case_number")).alias("source_invoice_id"),
+            pl.col("_resolved_invoice_id").alias("source_invoice_id"),
             pl.col("path").alias("source_file_name"),
         )
         .join(
