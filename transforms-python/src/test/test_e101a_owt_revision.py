@@ -103,6 +103,45 @@ def test_e101a_revision_settlement_uses_highest_available_version() -> None:
     assert "v1 to v7" in outcome["adjustment_reason"]
 
 
+def test_e101a_revision_settlement_preserves_exact_latest_component_increase() -> None:
+    history = pl.DataFrame(
+        [
+            _row(
+                1,
+                "1503512030",
+                "1296393350",
+                1,
+                61297.76,
+                "BIN-100",
+                logistics=4409.0,
+                crate=300.0,
+            ),
+            _row(
+                6,
+                "1503512030",
+                "1296393350",
+                1,
+                61297.76,
+                "BIN-100",
+                logistics=4935.0,
+                crate=300.0,
+            ),
+        ]
+    )
+
+    result = _build_e101a_revision_settlement(history)
+    outcome = result.row(0, named=True)
+    assert outcome["revision_status"] == "INCREASED"
+    assert outcome["adjustment"] == 526.0
+    assert outcome["latest_claim_amount"] == 61297.76
+    assert outcome["latest_logistics"] == 4935.0
+    assert outcome["latest_crate"] == 300.0
+    assert outcome["latest_pack"] == 0.0
+    # Reduction-only metrics remain zero for an increase; the exact latest
+    # component values above carry the direction and location of the change.
+    assert outcome["logistics_reduction"] == 0.0
+
+
 def test_e101a_revision_settlement_waits_for_version_after_v1() -> None:
     history = pl.DataFrame([_row(1, "100", "TX-100", 1, 100.0, "BIN-100")])
     result = _build_e101a_revision_settlement(history)
