@@ -285,8 +285,9 @@ def compute(
         .alias(WarrantyClaim.serial_number)
     )
 
-    # Add voc column as null (not available in VSR data)
+    # Add voc_code / voc columns as null (not available in VSR data)
     result = result.with_columns(
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
     )
 
@@ -350,6 +351,7 @@ def compute(
         pl.col(WarrantyClaim.total_cost_usd_tf),
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
+        pl.col(WarrantyClaim.voc_code),
         pl.col(WarrantyClaim.voc),
         pl.col(WarrantyClaim.city),
         pl.col(WarrantyClaim.state),

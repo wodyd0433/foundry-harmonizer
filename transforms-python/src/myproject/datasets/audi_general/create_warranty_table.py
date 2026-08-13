@@ -305,6 +305,8 @@ def compute(
     # PART C: CONCAT + Final output
     # ══════════════════════════════════════════════════════════════════
     result = pl.concat([base, extra_claims], how="diagonal")
+    # voc_code: Audi FG 원천에 VOC 코드 없음 → null
+    result = result.with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code))
     result = result.select(WarrantyClaim.SCHEMA.names())
 
     output_dataset.write_table(result)

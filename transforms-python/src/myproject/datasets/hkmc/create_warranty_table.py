@@ -189,6 +189,8 @@ def compute(
         pl.col(WarrantyClaim.total_cost_usd_tf),
         pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
+        # voc_code: HKMC 원본에 VOC 코드 없음 → null
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),

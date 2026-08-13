@@ -174,6 +174,8 @@ def compute(output: LightweightOutput, psa_normalized: LightweightInput) -> None
         pl.col("spare_part_number").alias(MasterTable.part_number),
         pl.col("_serial_number").alias(MasterTable.serial_number),
         pl.col("_dtc").alias(MasterTable.dtc),
+        # voc_code: PSA는 voc_cd 를 voc 로 사용 중 → 별도 코드 컬럼 없음 (null)
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
         pl.col("voc_cd").alias(MasterTable.voc),
         pl.col("Commentaire_Diagnostic_atelier").alias(MasterTable.comment),
         pl.col("city").alias(MasterTable.city),

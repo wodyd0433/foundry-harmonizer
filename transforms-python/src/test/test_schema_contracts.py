@@ -60,13 +60,13 @@ EXPECTED_SCHEMA_DIGESTS = {
     "Invoice": "535b7e4d854b9cb9252f4eab8de0b7a1ec490d830daaf11af5ed8a7251dc2193",
     "InvoiceProjectLink": "4edcfe5768759acf67e92920b9036fa7c69ed7e11c843d5496a93ecf04a7cf9b",
     "InvoiceClaimLink": "19ff69f6bc53cdec2f57a0e5d4357799cffc2d788dc1df005a7019fdbddb8f52",
-    "MasterTable": "8e63d6243ce87a0c685f1f1f735e90c8a3d5cce864f03df448d37a15715d807f",
+    "MasterTable": "0b3eab258423846d6632e6343ecf1e1bccce5610982ccf2c9013ac3e9f085a8c",
     "ClaimPartItem": "97376be1b632d3dbd4f4d6cf0fe7cf375224dca6c90001d009b210f7431ee70c",
     "Project": "8c3c590595970aaf4da7c1af02672eda676e116db2ff437fa214312b59735628",
     "VehicleReport": "74cd16584d2a3511322a08b461a0c624521532bbd38d7dbdcbfc289fdc8d874c",
     "ClaimExtraItem": "315d22266e7f263dc447f968416aa4d3f1e2a9165cb5560db1b664c71ac363ff",
     "ClaimAttachment": "ce77c935a75912e6f24d18482c332b3f04af74134d6912201c3a02986c0f45d1",
-    "WarrantyClaim": "6afed934d006b6b9f08932029ad1e22a7699671bc204c1fd1f776bcd4b722564",
+    "WarrantyClaim": "8f96f4786ac2510924951aaba572ab92f7b8a55ea559c3d5a9958b52e9933fef",
 }
 
 PRIMARY_KEYS = {
@@ -301,18 +301,15 @@ def test_schema_column_aliases_match_schema_names():
             assert getattr(schema_class, column_name) == column_name
 
 
-def test_volvo_schema_extensions_add_voc_code_before_voc():
-    assert hasattr(WarrantyClaim, "VOLVO_SCHEMA")
-    assert hasattr(MasterTable, "VOLVO_SCHEMA")
-    assert WarrantyClaim.voc_code == "voc_code"
-    assert MasterTable.voc_code == "voc_code"
+def test_voc_code_is_part_of_the_common_schemas_without_customer_variants():
+    # voc_code는 Volvo 전용 스키마가 아니라 공통 스키마의 컬럼이다.
+    for schema_class in (MasterTable, WarrantyClaim):
+        assert not hasattr(schema_class, "VOLVO_SCHEMA")
+        assert schema_class.voc_code == "voc_code"
 
-    warranty_names = WarrantyClaim.VOLVO_SCHEMA.names()
-    master_names = MasterTable.VOLVO_SCHEMA.names()
-    assert warranty_names[warranty_names.index("voc") - 1] == "voc_code"
-    assert master_names[master_names.index("voc") - 1] == "voc_code"
-    assert WarrantyClaim.VOLVO_SCHEMA["voc_code"] == WarrantyClaim.SCHEMA["voc"]
-    assert MasterTable.VOLVO_SCHEMA["voc_code"] == MasterTable.SCHEMA["voc"]
+        names = schema_class.SCHEMA.names()
+        assert names[names.index("voc") - 1] == "voc_code"
+        assert schema_class.SCHEMA["voc_code"] == schema_class.SCHEMA["voc"]
 
 
 def test_schema_variants_preserve_their_existing_subset_contracts():

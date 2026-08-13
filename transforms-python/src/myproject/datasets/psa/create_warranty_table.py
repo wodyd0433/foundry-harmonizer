@@ -144,6 +144,8 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.col("total_cost_usd_tf_f").alias(WarrantyClaim.total_cost_usd_tf),
         pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
         pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
+        # voc_code: PSA Warranty Claim에는 VOC 정보 없음 → null (voc 매핑은 기존 유지)
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.col("city").alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),

@@ -132,6 +132,8 @@ def compute(
         (pl.col("_total_cost_tf") * fx).alias(WarrantyClaim.total_cost_usd_tf),
         pl.lit(None, dtype=pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
         pl.lit(None, dtype=pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
+        # voc_code: VW FA 원천에 VOC 코드 없음 → null
+        pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),

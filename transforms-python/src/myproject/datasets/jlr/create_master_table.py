@@ -96,6 +96,8 @@ def compute(
             .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
             .alias(MasterTable.serial_number),
             pl.col("dtc_list").alias(MasterTable.dtc),
+            # voc_code: JLR 원본에 VOC 코드 없음 → null
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
             pl.col("voc").alias(MasterTable.voc),
             pl.col("technician_comments").alias(MasterTable.comment),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
@@ -145,6 +147,8 @@ def compute(
             .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
             .alias(MasterTable.serial_number),
             pl.col("dtc_list").alias(MasterTable.dtc),
+            # voc_code: JLR 원본에 VOC 코드 없음 → null
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
             pl.col("voc").alias(MasterTable.voc),
             pl.col("technician_comments").alias(MasterTable.comment),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),
@@ -215,6 +219,8 @@ def compute(
             .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
             .alias(MasterTable.serial_number),
             pl.lit(None, dtype=pl.List(pl.Utf8)).alias(MasterTable.dtc),  # Pack: dtc 없음
+            # voc_code: JLR 원본에 VOC 코드 없음 → null
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
             pl.col("voc").alias(MasterTable.voc),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),    # Pack: technician_comments 없음
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),

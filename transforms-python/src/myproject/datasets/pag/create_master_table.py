@@ -85,6 +85,8 @@ def compute(
         pl.col("part_installed").list.first().alias(MasterTable.part_number),
         pl.col("removed_serial").alias(MasterTable.serial_number),
         pl.col("dtc").alias(MasterTable.dtc),
+        # voc_code: PAG 원본에 VOC 코드 없음 → null
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
         pl.col("voc").alias(MasterTable.voc),
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
         pl.col("city").alias(MasterTable.city),

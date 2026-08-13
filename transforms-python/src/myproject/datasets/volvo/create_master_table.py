@@ -16,7 +16,7 @@ from ._union_ev_phev import union_ev_phev
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.71f3033c-e10c-476c-8d9b-72dd05b66aa2",
-        checks=MasterTable.checks(schema=MasterTable.VOLVO_SCHEMA),
+        checks=MasterTable.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
     volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),

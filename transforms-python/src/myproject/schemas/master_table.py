@@ -8,15 +8,6 @@ from myproject.schemas._checks import check_label, nullable_is_in
 from myproject.schemas.enums import ISO_ALPHA2_CODES
 
 
-def _insert_voc_code_before_voc(schema: pl.Schema) -> pl.Schema:
-    columns = []
-    for name, dtype in schema.items():
-        if name == "voc":
-            columns.append(("voc_code", pl.Utf8))
-        columns.append((name, dtype))
-    return pl.Schema(columns)
-
-
 class MasterTable:
     # Master table compatible with QMS system
     SCHEMA = pl.Schema(
@@ -42,13 +33,14 @@ class MasterTable:
             "part_number": pl.Utf8,
             "serial_number": pl.List(pl.Utf8),
             "dtc": pl.List(pl.Utf8),
+            # voc_code: 고객사 원본 VOC 코드 (설명 텍스트는 voc). 미제공 고객사는 null.
+            "voc_code": pl.Utf8,
             "voc": pl.Utf8,
             "comment": pl.Utf8,
             "city": pl.Utf8,
             "state": pl.Utf8,
         }
     )
-    VOLVO_SCHEMA = _insert_voc_code_before_voc(SCHEMA)
 
     (
         claim_id,
@@ -72,12 +64,12 @@ class MasterTable:
         part_number,
         serial_number,
         dtc,
+        voc_code,
         voc,
         comment,
         city,
         state,
     ) = SCHEMA.names()
-    voc_code = "voc_code"
 
     @classmethod
     def checks(

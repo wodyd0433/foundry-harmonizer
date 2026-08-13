@@ -39,6 +39,8 @@ def _build_master_table(warranty_df: pl.DataFrame, vehicle_df: pl.DataFrame) -> 
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.part_number),
         pl.col("serial_number").alias(MasterTable.serial_number),
         pl.col("dtc").alias(MasterTable.dtc),
+        # voc_code: BMW 원본에 VOC 코드 없음 → null
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
         pl.col("voc").alias(MasterTable.voc),
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.city),

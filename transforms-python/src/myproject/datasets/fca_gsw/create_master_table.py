@@ -171,6 +171,10 @@ def compute(
         # ── (20) dtc ─────────────────────────────────────────────
         pl.col(MasterTable.dtc),
 
+        # ── (21a) voc_code ───────────────────────────────────────
+        # GSW 원본에 VOC 코드 없음 → null
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
+
         # ── (21) voc ─────────────────────────────────────────────
         pl.col(MasterTable.voc),
 

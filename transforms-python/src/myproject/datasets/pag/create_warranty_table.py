@@ -214,6 +214,8 @@ def compute(output, common, doc_j1, doc_12v):
         "total_cost_usd_tf",
         "serial_number",
         "dtc",
+        # voc_code: PAG 원본에 VOC 코드 없음 → null (voc는 Job Doc 텍스트)
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         "voc",
         "city",
         "state",

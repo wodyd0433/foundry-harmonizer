@@ -647,6 +647,8 @@ def compute(output_dataset, bolt_source, vitm_source, bolt_battery, bolt_dealer,
     e101a_df = _harmonize_e101a(e101a_source.polars(), project="E101A")
 
     result = pl.concat([bolt_df, vitm_df, battery_df, dealer_df, e101a_df], how="diagonal")
+    # voc_code: GM 원본에 VOC 코드 없음 → null (voc는 verbatim 합성 텍스트)
+    result = result.with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code))
     # Dedup on claim_pk: defensive against any remaining duplicates
     result = result.unique(subset=["claim_pk"], keep="first")
     output_dataset.write_table(result)

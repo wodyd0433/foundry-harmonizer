@@ -24,7 +24,7 @@ from ._union_ev_phev import union_ev_phev
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd",
-        checks=WarrantyClaim.checks(schema=WarrantyClaim.VOLVO_SCHEMA),
+        checks=WarrantyClaim.checks(),
     ),
     volvo_ev=Input("ri.foundry.main.dataset.d5b4aeb3-95c5-4e28-aa56-8e7e6aeb0c3e"),
     volvo_phev=Input("ri.foundry.main.dataset.2bd7cda5-ffc1-4e4e-8bf4-e7ea5e77a4cf"),

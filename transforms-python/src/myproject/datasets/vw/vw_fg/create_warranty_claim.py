@@ -177,4 +177,7 @@ def compute(source, output):
     # ── 병합: base claims + freight claims ───────────────────────────────────
     result = pl.concat([base_claims, freight_claims], how="vertical_relaxed")
 
+    # voc_code: VW FG 원천에 VOC 코드 없음 → null
+    result = result.with_columns(pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc_code))
+
     output.write_table(result)

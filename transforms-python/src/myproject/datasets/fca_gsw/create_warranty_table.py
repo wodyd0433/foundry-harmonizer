@@ -142,6 +142,8 @@ def compute(
         .alias(WarrantyClaim.serial_number),
         # (27) dtc: List[String] — Stage 5 VSR 매칭 완료
         pl.col("dtc").alias(WarrantyClaim.dtc),
+        # (27a) voc_code: GSW 원본에 VOC 코드 없음 → null
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         # (28) voc: Stage 5 VSR 매칭 완료
         pl.col("voc").alias(WarrantyClaim.voc),
         # (29) city: PAMIR 시스템 도시 정보
@@ -298,6 +300,7 @@ def compute(
         pl.col(WarrantyClaim.total_cost_usd_tf),
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
+        pl.col(WarrantyClaim.voc_code),
         pl.col(WarrantyClaim.voc),
         pl.col(WarrantyClaim.city),
         pl.col(WarrantyClaim.state),

@@ -206,6 +206,8 @@ def _build_warranty_claim(
         pl.col(WarrantyClaim.total_cost_usd_tf),
         pl.col("serial_number_final").alias(WarrantyClaim.serial_number),
         pl.col("dtc_list").alias(WarrantyClaim.dtc),
+        # voc_code: BMW 원본에 VOC 코드 없음 → null (voc는 Defect_description)
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.col("Defect_description").alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),

@@ -473,6 +473,8 @@ def compute(
         .otherwise(pl.lit(None))
         .alias(WarrantyClaim.serial_number),
         pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
+        # voc_code: RSA 원본에 VOC 코드 없음 → null (voc 는 NITG_BIN_Label)
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.col("NITG_BIN_Label").cast(pl.Utf8).alias(WarrantyClaim.voc),
     )
 

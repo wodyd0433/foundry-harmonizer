@@ -93,6 +93,8 @@ def compute(
         .otherwise(pl.lit(None))
         .alias(WarrantyClaim.serial_number),
         pl.col("dtc_list").alias(WarrantyClaim.dtc),
+        # voc_code: Ford 원본에 VOC 코드 없음 → null (voc 는 VOC 텍스트)
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
         pl.col("VOC").alias(WarrantyClaim.voc),
     ).unique(subset=["vin", "claim_id"])
 
@@ -286,6 +288,7 @@ def compute(
         (pl.col(WarrantyClaim.total_cost) * pl.col("_tf")).alias(WarrantyClaim.total_cost_usd_tf),
         pl.col(WarrantyClaim.serial_number),
         pl.col(WarrantyClaim.dtc),
+        pl.col(WarrantyClaim.voc_code),
         pl.col(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),

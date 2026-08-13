@@ -62,6 +62,8 @@ def compute(
             pl.col(MasterTable.part_number),
             pl.col(MasterTable.serial_number),
             pl.col(MasterTable.dtc),
+            # voc_code: FCA 원본에 VOC 코드 없음 → null
+            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
             pl.col("city").alias(MasterTable.city),

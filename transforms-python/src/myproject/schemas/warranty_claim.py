@@ -8,15 +8,6 @@ from myproject.schemas._checks import check_label, nullable_is_in, required_is_i
 from myproject.schemas.enums import ISO_ALPHA2_CODES, MILEAGE_TYPES
 
 
-def _insert_voc_code_before_voc(schema: pl.Schema) -> pl.Schema:
-    columns = []
-    for name, dtype in schema.items():
-        if name == "voc":
-            columns.append(("voc_code", pl.Utf8))
-        columns.append((name, dtype))
-    return pl.Schema(columns)
-
-
 class WarrantyClaim:
     SCHEMA = pl.Schema(
         {
@@ -57,13 +48,14 @@ class WarrantyClaim:
             "total_cost_usd_tf": pl.Float64,
             "serial_number": pl.List(pl.Utf8),
             "dtc": pl.List(pl.Utf8),
+            # voc_code: 고객사 원본 VOC 코드 (설명 텍스트는 voc). 미제공 고객사는 null.
+            "voc_code": pl.Utf8,
             "voc": pl.Utf8,
             "city": pl.Utf8,
             "state": pl.Utf8,
             "invoice_filename": pl.Utf8,
         }
     )
-    VOLVO_SCHEMA = _insert_voc_code_before_voc(SCHEMA)
 
     PRIMARY_KEY = "claim_pk"
 
@@ -105,12 +97,12 @@ class WarrantyClaim:
         total_cost_usd_tf,
         serial_number,
         dtc,
+        voc_code,
         voc,
         city,
         state,
         invoice_filename,
     ) = SCHEMA.names()
-    voc_code = "voc_code"
 
     @classmethod
     def checks(

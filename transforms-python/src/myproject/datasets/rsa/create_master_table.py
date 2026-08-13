@@ -55,6 +55,8 @@ def compute(
         pl.col("_part_number").alias(MasterTable.part_number),
         pl.col(MasterTable.serial_number),
         pl.col(MasterTable.dtc),
+        # voc_code: RSA 원본에 VOC 코드 없음 → null
+        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
         pl.col(MasterTable.voc),
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
         pl.col("city").alias(MasterTable.city),
