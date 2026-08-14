@@ -7,8 +7,10 @@
 - Settlement: 최초 Invoice 금액에서 일부 금액만큼 감액하며 마이너스 금액이어야 한다.
 
 `status` 의미:
-- Confirmed: 파이프라인에서 생성되었거나 ClaimGuard에서 Settlement Confirm된 데이터.
-- Draft: ClaimGuard에서 Draft Save된 데이터.
+- Draft: 파이프라인을 통해 Original이 생성된 상태, 또는 ClaimGuard에서 Draft
+  Save된 데이터. 아직 정산이 확정되지 않았다.
+- Confirmed: ClaimGuard에서 Confirm Billing Entries를 실행했거나, 파이프라인을
+  통해 Final Invoice가 확정된 상태.
 
 `created_by` 의미:
 - Pipeline: 파이프라인에서 생성된 데이터.
@@ -26,7 +28,9 @@ from myproject.schemas._checks import check_label, required_is_in
 
 class BillingEntry:
     ENTRY_TYPES = ("Original", "Reversal", "Revised", "Settlement")
-    STATUSES = ("Confirmed", "Draft")
+    CONFIRMED = "Confirmed"
+    DRAFT = "Draft"
+    STATUSES = (CONFIRMED, DRAFT)
 
     SCHEMA = pl.Schema(
         {
