@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import polars as pl
 
-from myproject.datasets.volvo._claim_contract import volvo_claim_pk_expr
+from myproject.datasets.volvo._pk import volvo_claim_pk_expr
 from myproject.datasets.volvo._union_ev_phev import union_ev_phev
 from myproject.datasets.volvo.create_attachment_table import compute as attachment_compute
 from myproject.datasets.volvo.create_dtc_table import compute as dtc_compute

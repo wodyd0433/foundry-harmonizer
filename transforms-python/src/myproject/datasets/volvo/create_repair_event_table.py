@@ -11,6 +11,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 from ..shared import MILEAGE_TYPE_MAP
+from ._pk import volvo_project_pk_expr, volvo_repair_event_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -80,17 +81,12 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     exchange_rate = pl.lit(1.0)
 
     result = repair_events.select(
-        pl.concat_str([
-            pl.lit(Customer.VOLVO + "-"),
-            pl.col("vin"),
-            pl.lit("-"),
-            pl.col("repair_date").cast(pl.Utf8),
-        ]).alias(RepairEvent.repair_event_pk),
+        volvo_repair_event_pk_expr().alias(RepairEvent.repair_event_pk),
         pl.col("vin").alias(RepairEvent.vin),
         pl.lit(Customer.VOLVO).alias(RepairEvent.customer_id),
         pl.col("claim_category").alias(RepairEvent.claim_category),
         pl.col("project").alias(RepairEvent.project),
-        (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("project")).alias(RepairEvent.project_pk),
+        volvo_project_pk_expr().alias(RepairEvent.project_pk),
         pl.lit(None).cast(pl.Date).alias(RepairEvent.received_date),
         pl.col("repair_date").alias(RepairEvent.repair_date),
         pl.col("mileage").alias(RepairEvent.mileage),

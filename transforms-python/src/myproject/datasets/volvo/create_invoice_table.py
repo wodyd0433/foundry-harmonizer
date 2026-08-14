@@ -16,12 +16,12 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
-
-# spec_site_join → site 코드 매핑
-SITE_MAPPING = {
-    "27556": "OC",
-    "30676": "WA",
-}
+from ._pk import (
+    join_volvo_pdf_invoice,
+    volvo_invoice_pk_expr,
+    volvo_pdf_invoice_lookup,
+    volvo_project_pk_expr,
+)
 
 
 @transform.using(
@@ -50,51 +50,17 @@ def compute(
     claims_df = volvo_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_id").is_not_null())
 
-    # PDF Invoice에서 document_number, spec_site_join 추출 및 site 코드 매핑
-    pdf_df = pdf_invoice.polars()
-    pdf_df = (
-        pdf_df
-        .select("document_number", "spec_site_join", "invoice_seg")
-        .unique(subset=["document_number"])
-        .with_columns(
-            pl.col("spec_site_join")
-            .replace(SITE_MAPPING)
-            .alias("site")
-        )
-        .select("document_number", "site", "invoice_seg")
-    )
-
-    # invoice_id = document_number 기준 left join
-    claims_df = claims_df.join(
-        pdf_df,
-        left_on="invoice_id",
-        right_on="document_number",
-        how="left",
-    )
-
-    # invoice_pk:
-    #   PDF 매칭 됨 (site 존재): VOLVO-{site}-{invoice_seg}-{document_number}-{invoice_date}
-    #   PDF 매칭 안 됨 (site=null): VOLVO-{invoice_id}
-    #     (invoice_id = WA/OC-period-{PHEV|EV})
-    claims_with_pk = claims_df.with_columns(
-        pl.when(pl.col("site").is_not_null())
-        .then(
-            pl.lit(Customer.VOLVO)
-            + pl.lit("-")
-            + pl.col("site")
-            + pl.lit("-")
-            + pl.col("invoice_seg").cast(pl.Utf8)
-            + pl.lit("-")
-            + pl.col("invoice_id").cast(pl.Utf8)
-            + pl.lit("-")
-            + pl.col("invoice_date").cast(pl.Utf8)
-        )
-        .otherwise(
-            pl.lit(Customer.VOLVO)
-            + pl.lit("-")
-            + pl.col("invoice_id").cast(pl.Utf8)
-        )
-        .alias("invoice_pk"),
+    # warranty claim의 invoice_id는 upstream document_number passthrough이므로
+    # PDF Invoice의 document_number와 직접 매칭한다.
+    claims_with_pk = join_volvo_pdf_invoice(
+        claims_df,
+        volvo_pdf_invoice_lookup(pdf_invoice),
+        document_number_col="invoice_id",
+    ).with_columns(
+        volvo_invoice_pk_expr(
+            document_number_col="invoice_id",
+            invoice_date_col="invoice_date",
+        ).alias("invoice_pk"),
     )
 
     # Invoice Claim Link (one row per claim)
@@ -110,7 +76,7 @@ def compute(
         claims_with_pk
         .select(
             pl.col("invoice_pk"),
-            (pl.lit(Customer.VOLVO) + pl.lit("-") + pl.col("project")).alias("project_pk"),
+            volvo_project_pk_expr().alias("project_pk"),
         )
         .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
         .unique()
@@ -121,8 +87,7 @@ def compute(
     invoices = claims_with_pk.group_by("invoice_date", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),
         pl.col("project").drop_nulls().unique().sort().alias("project"),
-        pl.concat_str([pl.lit(Customer.VOLVO), pl.col("project")], separator="-")
-        .drop_nulls().unique().sort().alias("project_pk"),
+        volvo_project_pk_expr().drop_nulls().unique().sort().alias("project_pk"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
         pl.col("part_cost_tf").sum().alias("part_cost"),

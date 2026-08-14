@@ -4,7 +4,7 @@ import unittest
 
 import polars as pl
 
-from myproject.datasets.volvo import _invoice_id as invoice_fields
+from myproject.datasets.volvo import _pk as invoice_fields
 
 
 class VolvoInvoicePassthroughTest(unittest.TestCase):

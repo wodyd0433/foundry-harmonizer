@@ -12,7 +12,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
-from ._claim_contract import volvo_claim_pk_expr
+from ._pk import volvo_claim_part_item_pk_expr, volvo_claim_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -49,18 +49,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     result = (
         df
         .select(
-            pl.concat_str([
-                pl.lit(Customer.VOLVO + "-"),
-                pl.col("vin"),
-                pl.lit("-"),
-                pl.col("claim_number"),
-                pl.lit("-"),
-                pl.col("period"),
-                pl.lit("-"),
-                pl.col("project").fill_null(""),
-                pl.lit("-"),
-                pl.col("part_key"),
-            ]).alias(ClaimPartItem.claim_part_item_pk),
+            volvo_claim_part_item_pk_expr().alias(ClaimPartItem.claim_part_item_pk),
             volvo_claim_pk_expr().alias(ClaimPartItem.claim_pk),
             pl.col("vin").alias(ClaimPartItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimPartItem.customer_id),

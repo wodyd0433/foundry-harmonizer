@@ -95,18 +95,33 @@ def _part_grain_rows() -> pl.LazyFrame:
     ).lazy()
 
 
-def _run_billing_transform(rows: pl.LazyFrame) -> pl.DataFrame:
+def _pdf_invoice_rows() -> pl.DataFrame:
+    """DOC-1만 실제 PDF Invoice로 존재한다. OC-2601-PHEV는 대체 ID다."""
+    return pl.DataFrame(
+        {
+            "document_number": ["DOC-1"],
+            "spec_site_join": ["30676"],
+            "invoice_seg": ["Common"],
+        }
+    )
+
+
+def _run_billing_transform(
+    rows: pl.LazyFrame,
+    pdf_invoice: pl.DataFrame | None = None,
+) -> pl.DataFrame:
     from myproject.datasets.volvo.create_billing_entry_table import (
         compute as billing_compute,
     )
 
     output = MagicMock()
+    pdf = _Input(_pdf_invoice_rows() if pdf_invoice is None else pdf_invoice)
     with patch(
         "myproject.datasets.volvo.create_billing_entry_table.union_ev_phev",
         return_value=rows,
         create=True,
     ):
-        billing_compute._compute_func(output, MagicMock(), MagicMock())
+        billing_compute._compute_func(output, MagicMock(), MagicMock(), pdf)
     return output.write_table.call_args.args[0]
 
 
@@ -178,7 +193,8 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-B-2601-PROJECT-B-PART-B",
             "claim_id": "CLAIM-B",
             "vin": "SYNTH-VIN",
-            "invoice_pk": "VOLVO-OC-SEG-OC-2601-PHEV-2026-02-20",
+            # PDF Invoice에 없는 대체 ID이므로 fallback 형식이다.
+            "invoice_pk": "VOLVO-OC-2601-PHEV",
             "invoice_id": "OC-2601-PHEV",
             "billing_round": 1,
             "entry_type": "Original",
@@ -207,25 +223,103 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         )
 
 
-def test_billing_entry_uses_upstream_supplier_site_without_remapping():
+def test_billing_entry_invoice_pk_uses_pdf_site_and_segment():
+    """site와 segment는 upstream 컬럼이 아니라 PDF Invoice에서 가져와야 한다.
+
+    그래야 Volvo Invoice가 만드는 invoice_pk와 정의상 같아진다.
+    """
     row = (
         _part_grain_rows()
         .filter(pl.col("claim_number") == "CLAIM-B")
         .collect()
         .with_columns(
-            pl.lit("30676").alias("supplier_code"),
-            pl.lit("OC").alias("supplier_site"),
+            # upstream 값은 일부러 PDF와 다르게 둔다.
+            pl.lit("WA").alias("supplier_site"),
+            pl.lit("UPSTREAM-SEG").alias("invoice_seg"),
             pl.lit("DOC-UPSTREAM").alias("document_number"),
             pl.lit(date(2026, 2, 20)).alias("invoiceDate"),
         )
         .lazy()
     )
+    pdf = pl.DataFrame(
+        {
+            "document_number": ["DOC-UPSTREAM"],
+            "spec_site_join": ["27556"],
+            "invoice_seg": ["Chengdu"],
+        }
+    )
 
-    actual = _run_billing_transform(row)
+    actual = _run_billing_transform(row, pdf)
 
     assert actual.get_column("invoice_pk").item() == (
-        "VOLVO-OC-SEG-DOC-UPSTREAM-2026-02-20"
+        "VOLVO-OC-Chengdu-DOC-UPSTREAM-2026-02-20"
     )
+
+
+def test_billing_entry_falls_back_when_document_number_is_not_a_pdf_invoice():
+    """대체 ID는 non-null이어도 PDF에 없으므로 fallback 형식이어야 한다."""
+    row = (
+        _part_grain_rows()
+        .filter(pl.col("claim_number") == "CLAIM-B")
+        .collect()
+        .with_columns(pl.lit("WA-2605-PHEV").alias("document_number"))
+        .lazy()
+    )
+    pdf = pl.DataFrame(
+        {
+            "document_number": ["DOC-OTHER"],
+            "spec_site_join": ["30676"],
+            "invoice_seg": ["Common"],
+        }
+    )
+
+    actual = _run_billing_transform(row, pdf)
+
+    assert actual.get_column("invoice_pk").item() == "VOLVO-WA-2605-PHEV"
+
+
+def test_billing_entry_invoice_pk_matches_volvo_invoice_pk():
+    """같은 입력에 대해 Billing Entry와 Invoice의 invoice_pk가 같아야 한다."""
+    from myproject.datasets.volvo.create_invoice_table import (
+        compute as invoice_compute,
+    )
+
+    pdf = _pdf_invoice_rows()
+    billing = _run_billing_transform(_part_grain_rows(), pdf)
+
+    claims = pl.DataFrame(
+        {
+            "invoice_id": ["DOC-1", "OC-2601-PHEV"],
+            "invoice_date": [date(2026, 2, 1), date(2026, 2, 20)],
+            "claim_pk": ["VOLVO-CLAIM-A", "VOLVO-CLAIM-B"],
+            "repair_event_pk": ["VOLVO-EVENT-A", "VOLVO-EVENT-B"],
+            "project": ["PROJECT-A", "PROJECT-B"],
+            "labor_cost_tf": [15.0, 15.0],
+            "part_cost_tf": [150.0, 150.0],
+            "extra_cost_tf": [6.0, 4.5],
+            "total_cost_tf": [171.0, 169.5],
+            "currency_code": ["USD", "USD"],
+            "exchange_rate_to_usd": [1.0, 1.0],
+            "labor_cost_usd_tf": [15.0, 15.0],
+            "part_cost_usd_tf": [150.0, 150.0],
+            "extra_cost_usd_tf": [6.0, 4.5],
+            "total_cost_usd_tf": [171.0, 169.5],
+            "claim_category": ["General", "Specific"],
+        }
+    )
+    invoice_output = MagicMock()
+    invoice_compute._compute_func(
+        invoice_output, MagicMock(), MagicMock(), _Input(claims), _Input(pdf)
+    )
+    invoice_pks = set(
+        invoice_output.write_table.call_args.args[0].get_column("invoice_pk")
+    )
+
+    assert invoice_pks == {
+        "VOLVO-WA-Common-DOC-1-2026-02-01",
+        "VOLVO-OC-2601-PHEV",
+    }
+    assert set(billing.get_column("invoice_pk")) == invoice_pks
 
 
 def test_billing_entry_does_not_recreate_missing_upstream_invoice_id():
@@ -245,29 +339,33 @@ def test_billing_entry_does_not_recreate_missing_upstream_invoice_id():
     assert actual.get_column("invoice_pk").item() is None
 
 
-def test_phev_invoice_segment_uses_common_after_the_unified_invoice_cutoff():
-    base = (
-        _part_grain_rows()
-        .filter(pl.col("source") == "PHEV")
-        .collect()
-    )
-    pre_cutoff = base.with_columns(
-        pl.lit("CLAIM-PRE").alias("claim_number"),
-        pl.lit("PART-PRE").alias("part_key"),
-        pl.lit("Chengdu").alias("invoice_seg"),
-        pl.lit("DOC-PRE").alias("document_number"),
+def test_invoice_segment_comes_from_pdf_not_from_a_date_cutoff():
+    """segment는 날짜 규칙이 아니라 PDF Invoice의 invoice_seg를 그대로 따른다."""
+    base = _part_grain_rows().filter(pl.col("source") == "PHEV").collect()
+    chengdu = base.with_columns(
+        pl.lit("CLAIM-CHENGDU").alias("claim_number"),
+        pl.lit("PART-CHENGDU").alias("part_key"),
+        pl.lit("UPSTREAM-SEG").alias("invoice_seg"),
+        pl.lit("DOC-CHENGDU").alias("document_number"),
         pl.lit(date(2026, 5, 31)).alias("invoiceDate"),
     )
-    post_cutoff = base.with_columns(
-        pl.lit("CLAIM-POST").alias("claim_number"),
-        pl.lit("PART-POST").alias("part_key"),
-        pl.lit("Chengdu").alias("invoice_seg"),
-        pl.lit("DOC-POST").alias("document_number"),
+    common = base.with_columns(
+        pl.lit("CLAIM-COMMON").alias("claim_number"),
+        pl.lit("PART-COMMON").alias("part_key"),
+        pl.lit("UPSTREAM-SEG").alias("invoice_seg"),
+        pl.lit("DOC-COMMON").alias("document_number"),
         pl.lit(date(2026, 6, 1)).alias("invoiceDate"),
+    )
+    pdf = pl.DataFrame(
+        {
+            "document_number": ["DOC-CHENGDU", "DOC-COMMON"],
+            "spec_site_join": ["27556", "27556"],
+            "invoice_seg": ["Chengdu", "Common"],
+        }
     )
 
     actual = (
-        _run_billing_transform(pl.concat([pre_cutoff, post_cutoff]).lazy())
+        _run_billing_transform(pl.concat([chengdu, common]).lazy(), pdf)
         .select("claim_pk", "invoice_pk")
         .sort("claim_pk")
         .to_dicts()
@@ -275,12 +373,12 @@ def test_phev_invoice_segment_uses_common_after_the_unified_invoice_cutoff():
 
     assert actual == [
         {
-            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-POST-2601-PROJECT-B-PART-POST",
-            "invoice_pk": "VOLVO-OC-Common-DOC-POST-2026-06-01",
+            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-CHENGDU-2601-PROJECT-B-PART-CHENGDU",
+            "invoice_pk": "VOLVO-OC-Chengdu-DOC-CHENGDU-2026-05-31",
         },
         {
-            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-PRE-2601-PROJECT-B-PART-PRE",
-            "invoice_pk": "VOLVO-OC-Chengdu-DOC-PRE-2026-05-31",
+            "claim_pk": "VOLVO-SYNTH-VIN-CLAIM-COMMON-2601-PROJECT-B-PART-COMMON",
+            "invoice_pk": "VOLVO-OC-Common-DOC-COMMON-2026-06-01",
         },
     ]
 

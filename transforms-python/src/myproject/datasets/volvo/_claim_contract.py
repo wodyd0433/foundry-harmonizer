@@ -1,45 +1,17 @@
-"""Shared Volvo claim-grain expressions."""
+"""Deprecated. Volvo PK/컬럼 계약은 ._pk 로 모두 이동했다.
 
-import polars as pl
+새 코드는 myproject.datasets.volvo._pk 에서 직접 import 한다.
+이 모듈은 기존 import 경로를 깨지 않기 위한 재export만 남긴다.
+"""
 
+from ._pk import (  # noqa: F401
+    volvo_claim_pk_expr,
+    volvo_part_desc_expr,
+    volvo_part_key_expr,
+)
 
-def volvo_part_key_expr() -> pl.Expr:
-    """Return the source-specific part identifier."""
-    return (
-        pl.when(pl.col("source") == "EV")
-        .then(pl.col("failing_part"))
-        .otherwise(pl.col("fitted_part"))
-        .alias("part_key")
-    )
-
-
-def volvo_part_desc_expr() -> pl.Expr:
-    """Return the source-specific part description."""
-    return (
-        pl.when(pl.col("source") == "EV")
-        .then(pl.col("failing_part_desc"))
-        .otherwise(pl.col("fitted_part_desc"))
-        .alias("part_desc")
-    )
-
-
-def volvo_claim_pk_expr() -> pl.Expr:
-    """Return the Volvo part-grain warranty claim primary key.
-
-    A missing part key intentionally propagates null so the Warranty Claim
-    primary-key expectation fails instead of silently dropping or coalescing cost.
-    """
-    return pl.concat_str(
-        [
-            pl.lit("VOLVO-"),
-            pl.col("vin"),
-            pl.lit("-"),
-            pl.col("claim_number"),
-            pl.lit("-"),
-            pl.col("period"),
-            pl.lit("-"),
-            pl.col("project").fill_null(""),
-            pl.lit("-"),
-            pl.col("part_key"),
-        ]
-    )
+__all__ = [
+    "volvo_claim_pk_expr",
+    "volvo_part_desc_expr",
+    "volvo_part_key_expr",
+]

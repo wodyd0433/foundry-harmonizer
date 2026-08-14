@@ -13,7 +13,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_extra_item import ClaimExtraItem
-from ._claim_contract import volvo_claim_pk_expr
+from ._pk import volvo_claim_extra_item_pk_expr, volvo_claim_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -23,19 +23,9 @@ def _build_extra_row(df, cost_col: str, cost_tf_col: str, extra_code: str):
     return (
         df.filter(pl.col(cost_col).is_not_null() & (pl.col(cost_col) > 0.0))
         .select(
-            pl.concat_str([
-                pl.lit(Customer.VOLVO + "-"),
-                pl.col("vin"),
-                pl.lit("-"),
-                pl.col("claim_number"),
-                pl.lit("-"),
-                pl.col("period"),
-                pl.lit("-"),
-                pl.col("project").fill_null(""),
-                pl.lit("-"),
-                pl.col("part_key").fill_null(""),
-                pl.lit("-" + extra_code),
-            ]).alias(ClaimExtraItem.claim_extra_item_pk),
+            volvo_claim_extra_item_pk_expr(extra_code).alias(
+                ClaimExtraItem.claim_extra_item_pk
+            ),
             volvo_claim_pk_expr().alias(ClaimExtraItem.claim_pk),
             pl.col("vin").alias(ClaimExtraItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimExtraItem.customer_id),

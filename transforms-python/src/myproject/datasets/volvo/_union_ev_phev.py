@@ -19,7 +19,7 @@ Standardized renames:
 import polars as pl
 from transforms.api import LightweightInput
 
-from ._claim_contract import volvo_part_desc_expr, volvo_part_key_expr
+from ._pk import volvo_part_desc_expr, volvo_part_key_expr
 
 
 # Columns to drop from each source

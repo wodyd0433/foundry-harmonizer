@@ -16,8 +16,12 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
-from ._claim_contract import volvo_claim_pk_expr
-from ._invoice_id import volvo_invoice_date_expr, volvo_invoice_id_expr
+from ._pk import (
+    volvo_claim_pk_expr,
+    volvo_invoice_date_expr,
+    volvo_invoice_id_expr,
+    volvo_repair_event_pk_expr,
+)
 from ._union_ev_phev import union_ev_phev
 
 
@@ -74,13 +78,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     # 2. Compute derived columns
     df = df.with_columns(
-        # repair_event_pk
-        pl.when(pl.col("repair_date").is_not_null())
-        .then(pl.concat_str([
-            pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8),
-        ]))
-        .otherwise(None)
-        .alias(WarrantyClaim.repair_event_pk),
+        # repair_date가 null이면 PK도 null이 된다.
+        volvo_repair_event_pk_expr().alias(WarrantyClaim.repair_event_pk),
         pl.when(pl.col("serial_number_agg").list.len() > 0)
         .then(pl.col("serial_number_agg").list.drop_nulls())
         .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))

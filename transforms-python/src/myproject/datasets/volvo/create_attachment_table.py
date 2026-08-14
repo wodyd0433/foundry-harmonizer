@@ -12,9 +12,8 @@ Both attachments link to the same claim_pk and repair_event_pk.
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
-from ...schemas.customer import Customer
 from ...schemas.claim_attachment import ClaimAttachment
-from ._claim_contract import volvo_claim_pk_expr
+from ._pk import volvo_claim_pk_expr, volvo_repair_event_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -30,11 +29,10 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     unified = union_ev_phev(volvo_ev, volvo_phev)
 
     # Build linked_pks: [claim_pk, repair_event_pk]
-    claim_pk_expr = volvo_claim_pk_expr()
-    repair_event_pk_expr = pl.concat_str([pl.lit(Customer.VOLVO + "-"), pl.col("vin"), pl.lit("-"), pl.col("repair_date").cast(pl.Utf8)])
-
     base = unified.with_columns(
-        pl.concat_list([claim_pk_expr, repair_event_pk_expr]).alias("_linked_pks"),
+        pl.concat_list(
+            [volvo_claim_pk_expr(), volvo_repair_event_pk_expr()]
+        ).alias("_linked_pks"),
     )
 
     # Attachment 1: Invoice

@@ -17,7 +17,7 @@ import polars as pl
 from transforms.api import transform, Input, Output
 
 from myproject.schemas.dtc import Dtc
-from myproject.datasets.volvo._claim_contract import volvo_claim_pk_expr
+from myproject.datasets.volvo._pk import volvo_claim_pk_expr, volvo_dtc_pk_expr
 from myproject.datasets.volvo._union_ev_phev import union_ev_phev
 
 _BASE = "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/Volvo/4. Harmonized"
@@ -63,7 +63,7 @@ def compute(volvo_ev, volvo_phev, output):
     df = df.with_columns(
         pl.cum_count("dtc_llm").over("claim_pk").cast(pl.Utf8).alias("_seq"),
     ).with_columns(
-        (pl.col("claim_pk") + pl.lit("-dtc-") + pl.col("_seq")).alias(Dtc.dtc_pk),
+        volvo_dtc_pk_expr().alias(Dtc.dtc_pk),
     )
 
     # 6. Select final Dtc schema

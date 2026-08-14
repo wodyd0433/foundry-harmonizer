@@ -1,17 +1,15 @@
-"""Volvo Harmonized transform의 upstream invoice passthrough 표현식."""
+"""Deprecated. Volvo invoice 컬럼 계약은 ._pk 로 모두 이동했다.
 
-import polars as pl
+새 코드는 myproject.datasets.volvo._pk 에서 직접 import 한다.
+이 모듈은 기존 import 경로를 깨지 않기 위한 재export만 남긴다.
+"""
 
+from ._pk import (  # noqa: F401
+    volvo_invoice_date_expr,
+    volvo_invoice_id_expr,
+)
 
-def volvo_invoice_id_expr(
-    document_number_col: str = "document_number",
-) -> pl.Expr:
-    """Upstream document number를 변경 없이 반환한다."""
-    return pl.col(document_number_col)
-
-
-def volvo_invoice_date_expr(
-    invoice_date_col: str = "invoiceDate",
-) -> pl.Expr:
-    """Upstream invoice date를 변경 없이 반환한다."""
-    return pl.col(invoice_date_col)
+__all__ = [
+    "volvo_invoice_date_expr",
+    "volvo_invoice_id_expr",
+]

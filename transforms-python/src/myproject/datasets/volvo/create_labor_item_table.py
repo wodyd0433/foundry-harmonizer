@@ -11,7 +11,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.claim_labor_item import ClaimLaborItem
-from ._claim_contract import volvo_claim_pk_expr
+from ._pk import volvo_claim_labor_item_pk_expr, volvo_claim_pk_expr
 from ._union_ev_phev import union_ev_phev
 
 
@@ -48,19 +48,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     result = (
         df.filter(pl.col("labor_cost_sum") > 0.0)
         .select(
-            pl.concat_str([
-                pl.lit(Customer.VOLVO + "-"),
-                pl.col("vin"),
-                pl.lit("-"),
-                pl.col("claim_number"),
-                pl.lit("-"),
-                pl.col("period"),
-                pl.lit("-"),
-                pl.col("project").fill_null(""),
-                pl.lit("-"),
-                pl.col("part_key").fill_null(""),
-                pl.lit("-labor"),
-            ]).alias(ClaimLaborItem.claim_labor_item_pk),
+            volvo_claim_labor_item_pk_expr().alias(ClaimLaborItem.claim_labor_item_pk),
             volvo_claim_pk_expr().alias(ClaimLaborItem.claim_pk),
             pl.col("vin").alias(ClaimLaborItem.vin),
             pl.lit(Customer.VOLVO).alias(ClaimLaborItem.customer_id),
