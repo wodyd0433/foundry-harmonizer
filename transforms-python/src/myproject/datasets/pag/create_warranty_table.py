@@ -5,6 +5,7 @@ from transforms.api import transform, Input, Output
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
+from ._pk import pag_claim_pk_expr, pag_repair_event_pk_expr
 
 
 @transform.using(
@@ -127,23 +128,11 @@ def compute(output, common, doc_j1, doc_12v):
             (pl.col(base) * pl.col("exchange_rate_to_usd")).fill_nan(None).alias(f"{base.replace('_tf', '_usd_tf')}"),
         )
 
-    # PK
+    # PK — 규칙은 _pk 모듈이 소유한다. vin이 null이면 null이 그대로 전파된다.
     agg = agg.with_columns(
         pl.col("claimNo").alias("claim_id"),
-        (
-            pl.lit("PAG-")
-            + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
-            + pl.lit("-")
-            + pl.col("claimNo").fill_null("")
-            + pl.lit("-")
-            + pl.col("debit_note_number").fill_null("")
-        ).alias("claim_pk"),
-        (
-            pl.lit("PAG-")
-            + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
-            + pl.lit("-")
-            + pl.coalesce(pl.col("repair_date").cast(pl.Utf8), pl.col("claimNo"))
-        ).alias("repair_event_pk"),
+        pag_claim_pk_expr().alias("claim_pk"),
+        pag_repair_event_pk_expr().alias("repair_event_pk"),
         pl.lit(None).cast(pl.Utf8).alias("state"),
     )
 

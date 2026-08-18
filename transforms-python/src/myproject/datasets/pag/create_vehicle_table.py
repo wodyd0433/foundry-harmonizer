@@ -3,6 +3,7 @@ import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.vehicle import Vehicle
 from ...schemas.customer import Customer
+from ._pk import is_unknown_vin
 
 
 @transform.using(
@@ -17,8 +18,8 @@ def compute(output_dataset, common):
         "vin", "modelYear", "model", "dateOfManufacture", "dateOfSale", "customerDeliveryDate", "project",
     )
 
-    # 1. Filter null vin
-    df = df.filter(pl.col("vin").is_not_null())
+    # 1. Filter unknown vin — null이거나 자리 표시자 VIN이면 실제 차량이 아니므로 제외
+    df = df.filter(~is_unknown_vin())
 
     # 2. Group by vin, take first for all other columns
     agg = df.group_by("vin").agg(

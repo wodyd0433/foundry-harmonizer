@@ -4,8 +4,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
-
-_ZERO_VIN = "0" * 17
+from ._pk import pag_claim_part_item_pk_expr, pag_claim_pk_expr, pag_vin_expr
 
 
 def _build_doc_parts(doc_j1, doc_12v, parts_j1, parts_12v):
@@ -41,16 +40,6 @@ def _join_doc_parts(source_df, doc_parts):
         left_on=["debit_note_number", "vin", "claimNo", "partNoBuildin"],
         right_on=["_dp_dbn", "_dp_vin", "_dp_claimNo", "_dp_cor_part_partNo"],
         how="left",
-    )
-
-
-def _add_pk_helpers(df):
-    """Add _pk_vin and _pk_id columns for PK/claim_pk generation."""
-    return df.with_columns(
-        pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit('NoVIN')).alias("_pk_vin"),
-        pl.when(pl.col("vin").is_not_null()).then(pl.col("repairStartDateFormatted"))
-          .when(pl.col("claimNo").is_not_null()).then(pl.col("claimNo"))
-          .otherwise(pl.col("debit_note_number")).alias("_pk_id"),
     )
 
 
@@ -130,17 +119,14 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
     nr = nr.filter(
         (pl.col("factorOfAcceptance") != 0) & (pl.col("share") != 0)
     )
-    nr = _add_pk_helpers(nr)
     nr = _join_doc_parts(nr, doc_parts)
     nr = nr.join(inv, on="debit_note_number", how="left")
 
     nr = nr.with_columns(
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-")
-         + pl.col("debit_note_number").fill_null("") + pl.lit("-")
-         + pl.col("partNo").fill_null("") + pl.lit("-")
-         + pl.col("partNoBuildin").fill_null("")).alias("claim_part_item_pk"),
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-")
-         + pl.col("debit_note_number").fill_null("")).alias("claim_pk"),
+        pag_claim_part_item_pk_expr().alias("claim_part_item_pk"),
+        pag_claim_pk_expr().alias("claim_pk"),
+        # 원본을 직접 읽으므로 Common Table과 동일하게 자리 표시자 VIN을 채운다
+        pag_vin_expr().alias("vin"),
         pl.lit(Customer.PAG).alias("customer_id"),
         pl.col("partNoBuildin").alias("part_number"),
         pl.col("cor_part_name").alias("part_description"),
@@ -180,18 +166,14 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
         (pl.col("material") != 0).sum().alias("_an_qty"),
     )
 
-    an = _add_pk_helpers(an)
     an = _join_doc_parts(an, doc_parts)
     an = an.join(inv, on="debit_note_number", how="left")
 
-
     an = an.with_columns(
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-")
-         + pl.col("debit_note_number").fill_null("") + pl.lit("-")
-         + pl.col("partNo").fill_null("") + pl.lit("-")
-         + pl.col("partNoBuildin").fill_null("")).alias("claim_part_item_pk"),
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-") + pl.col("claimNo").fill_null("") + pl.lit("-")
-         + pl.col("debit_note_number").fill_null("")).alias("claim_pk"),
+        pag_claim_part_item_pk_expr().alias("claim_part_item_pk"),
+        pag_claim_pk_expr().alias("claim_pk"),
+        # 원본을 직접 읽으므로 Common Table과 동일하게 자리 표시자 VIN을 채운다
+        pag_vin_expr().alias("vin"),
         pl.lit(Customer.PAG).alias("customer_id"),
         pl.col("partNoBuildin").alias("part_number"),
         pl.col("cor_part_name").alias("part_description"),

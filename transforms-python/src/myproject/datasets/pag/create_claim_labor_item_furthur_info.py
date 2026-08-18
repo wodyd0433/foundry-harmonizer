@@ -1,9 +1,7 @@
 """PAG Claim Labor Item (Further Info) — Common table + Job Doc/Labor with additional doc columns."""
 import polars as pl
 from transforms.api import Input, Output, transform
-from ...schemas.customer import Customer
-
-_ZERO_VIN = "0" * 17
+from ._pk import pag_claim_labor_item_pk_expr, pag_claim_pk_expr
 
 _DL_EXTRA_RENAME = {
     "docuTypeCluster": "docType",
@@ -103,12 +101,6 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
 
     # ── 4. Compute columns ──
     joined = joined.with_columns(
-        pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit('NoVIN')).alias("_pk_vin"),
-        pl.when(pl.col("vin").is_not_null()).then(pl.col("repairStartDate"))
-          .when(pl.col("claimNo").is_not_null()).then(pl.col("claimNo"))
-          .otherwise(pl.col("debit_note_number")).alias("_pk_id"),
-    )
-    joined = joined.with_columns(
         (pl.col("wage_origin") * pl.col("_labor_ratio")).fill_nan(None).alias("labor_cost"),
         (pl.col("cor_labor_calcTuWoSublabo").cast(pl.Float64) / 60.0).alias("labor_hours"),
         (pl.col("wage_sum") * pl.col("_labor_ratio")).fill_nan(None).alias("labor_cost_tf"),
@@ -127,15 +119,10 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
         if src in joined.columns:
             joined = joined.rename({src: dst})
 
-    # PK: PAG-{vin or NoVIN}-{claimNo}-{debit_note_number}-{labor_code}
+    # PK — 규칙은 _pk 모듈이 소유한다. vin이 null이면 null이 그대로 전파된다.
     joined = joined.with_columns(
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-")
-         + pl.col("claimNo").fill_null("") + pl.lit("-")
-         + pl.col("debit_note_number").fill_null("") + pl.lit("-")
-         + pl.col("labor_code").fill_null("")).alias("claim_labor_item_pk"),
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_pk_vin") + pl.lit("-")
-         + pl.col("claimNo").fill_null("") + pl.lit("-")
-         + pl.col("debit_note_number").fill_null("")).alias("claim_pk"),
+        pag_claim_labor_item_pk_expr().alias("claim_labor_item_pk"),
+        pag_claim_pk_expr().alias("claim_pk"),
     )
 
     # ── 5. USD conversions + cost_per_hour ──

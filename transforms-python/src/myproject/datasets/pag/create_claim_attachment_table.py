@@ -2,7 +2,7 @@
 import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.claim_attachment import ClaimAttachment
-from ...schemas.customer import Customer
+from ._pk import pag_claim_pk_expr, pag_repair_date_expr, pag_repair_event_pk_expr
 
 
 @transform.using(
@@ -23,36 +23,19 @@ def compute(output_dataset, pdf_invoice, common):
     #    (common table is already grouped by vin/claimNo/debit_note_number)
     claims = common.polars().select("debit_note_number", "vin", "claimNo", "repairStartDate")
 
-    # Build vin part: vin if not null, else "NoVIN"
+    # PK 규칙은 _pk 모듈이 소유한다. 이전 구현은 claim_pk에서 debit_note_number를
+    # 빠뜨려 Warranty Claim의 claim_pk와 한 건도 매칭되지 않았다.
+    claims = claims.with_columns(pag_repair_date_expr().alias("repair_date"))
     claims = claims.with_columns(
-        pl.when(pl.col("vin").is_not_null())
-          .then(pl.col("vin"))
-          .otherwise(pl.lit("NoVIN"))
-          .alias("_vin_part"),
-    )
-
-    # Build claim_pk: PAG-{vin or NoVIN}-{claimNo}
-    claims = claims.with_columns(
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_vin_part")
-         + pl.lit("-") + pl.col("claimNo").fill_null("")
-        ).alias("_claim_pk"),
-    )
-
-    # Build repair_event_pk: PAG-{vin or NoVIN}-{repair_date or claimNo}
-    claims = claims.with_columns(
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("_vin_part")
-         + pl.lit("-")
-         + pl.coalesce(
-               pl.col("repairStartDate").str.to_date("%Y-%m-%d", strict=False).cast(pl.Utf8),
-               pl.col("claimNo"),
-           )
-        ).alias("_repair_pk"),
+        pag_claim_pk_expr().alias("_claim_pk"),
+        pag_repair_event_pk_expr().alias("_repair_pk"),
     )
 
     # Collect unique claim_pk and repair_event_pk per debit_note_number
+    # (vin이 null이면 PK도 null이므로 링크 배열에서 제외한다)
     claim_pks = claims.select("debit_note_number", pl.col("_claim_pk").alias("_pk")).unique()
     repair_pks = claims.select("debit_note_number", pl.col("_repair_pk").alias("_pk")).unique()
-    all_pks = pl.concat([claim_pks, repair_pks]).unique()
+    all_pks = pl.concat([claim_pks, repair_pks]).unique().filter(pl.col("_pk").is_not_null())
 
     pk_map = all_pks.group_by("debit_note_number").agg(
         pl.col("_pk").unique().alias("linked_pks"),

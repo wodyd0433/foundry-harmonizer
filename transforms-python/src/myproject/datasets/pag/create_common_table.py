@@ -3,6 +3,7 @@ from datetime import timedelta
 import polars as pl
 from transforms.api import transform, Input, Output
 from ..shared import prepare_country_lookup
+from ._pk import pag_vin_expr
 
 _SHARED_COLS = [
     "supplierNo", "debit_note_number", "vin", "claimNo",
@@ -34,9 +35,12 @@ _MONTH_MAP = {
     '6': '06', '7': '07', '8': '08', '9': '09', 'A': '10',
     'B': '11', 'C': '12',
 }
+# 연도 코드는 혼동 문자(I, O, Q, U)를 건너뛰는 규칙을 따른다. 2026년 이후
+# 생산분이 들어와도 조용히 변환 실패하지 않도록 미리 확장해 둔다.
 _YEAR_MAP = {
     '7': '17', '8': '18', '9': '19', 'A': '20', 'B': '21',
-    'C': '22', 'D': '23', 'E': '24', 'F': '25',
+    'C': '22', 'D': '23', 'E': '24', 'F': '25', 'G': '26',
+    'H': '27', 'J': '28', 'K': '29', 'L': '30',
 }
 _NM_MAP = {'1': 'PNF', '2': 'PMF'}
 _LINE_MAP = {'4': 'F', '6': 'S', '8': 'E', '9': 'Q', '0': 'R'}
@@ -46,6 +50,9 @@ def _transform_serial(sn):
     """Transform a single serial number to module_id format."""
     if sn is None:
         return None
+    # 원본에 공백/소문자가 섞여 들어오는 경우가 있어 먼저 정규화한다.
+    # (정규화 전에는 소문자 시리얼이 매핑 실패로 원본 그대로 남았다.)
+    sn = sn.strip().upper()
     if not sn.startswith("09"):
         return sn
     if len(sn) != 24:
@@ -303,9 +310,11 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer, country
         sn_12v.polars().select("vin", "claimNo", "debit_note_number", "partNumber", "removedSerialNumber"),
     ], how="vertical_relaxed")
     sn = sn.unique(subset=["vin", "claimNo", "debit_note_number", "partNumber", "removedSerialNumber"])
+    # 같은 시리얼이 partNumber만 다르게 여러 번 실려 오므로 claim 단위로 한 번 더
+    # 중복을 제거한다. null 원소도 함께 걷어내고, cnt는 중복 제거 후 기준으로 센다.
     sn_agg = sn.group_by(["vin", "claimNo", "debit_note_number"]).agg(
-        pl.col("removedSerialNumber").alias("removed_serial"),
-        pl.col("removedSerialNumber").count().alias("removed_serial_cnt"),
+        pl.col("removedSerialNumber").drop_nulls().unique(maintain_order=True).alias("removed_serial"),
+        pl.col("removedSerialNumber").drop_nulls().n_unique().alias("removed_serial_cnt"),
     )
     combined = combined.join(sn_agg, on=["vin", "claimNo", "debit_note_number"], how="left")
     # Convert [null] removed_serial to null
@@ -414,7 +423,10 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer, country
 
     result = combined.select(
         "customer_id", "project", "type",
-        "vin", "claimNo", "debit_note_number", "transaction_number", "service_date", "warranty_costs_month",
+        # vin을 알 수 없는 행은 자리 표시자 VIN(X * 17)으로 채운다. 다운스트림 PK가
+        # 이 값을 그대로 사용하므로 null이 PK로 새어 나가지 않는다.
+        pag_vin_expr().alias("vin"),
+        "claimNo", "debit_note_number", "transaction_number", "service_date", "warranty_costs_month",
         "customerComplaintDate", "vehicleAcceptanceDate",
         "repairStartDate", "dateOfManufacture", "dateOfSale", "customerDeliveryDate",
         "currency", "exchange_rate_to_usd",

@@ -5,6 +5,8 @@ from transforms.api import transform, Input, Output
 
 from myproject.schemas.dtc import Dtc
 
+from ._pk import pag_claim_pk_expr, pag_dtc_pk_expr
+
 
 @transform.using(
     common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
@@ -23,16 +25,9 @@ def compute(common, output):
         .filter(pl.col("dtc").is_not_null())
     )
 
-    # 2. Generate claim_pk (same pattern as PAG Warranty Claim)
+    # 2. Generate claim_pk — 규칙은 _pk 모듈이 소유한다 (PAG Warranty Claim과 동일)
     df = df.with_columns(
-        (
-            pl.lit("PAG-")
-            + pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN"))
-            + pl.lit("-")
-            + pl.col("claimNo").fill_null("")
-            + pl.lit("-")
-            + pl.col("debit_note_number").fill_null("")
-        ).alias(Dtc.claim_pk),
+        pag_claim_pk_expr().alias(Dtc.claim_pk),
         pl.col("claimNo").alias(Dtc.claim_id),
     )
 
@@ -41,13 +36,7 @@ def compute(common, output):
     df = df.with_columns(
         pl.cum_count("dtc").over(Dtc.claim_pk).cast(pl.Utf8).alias("_seq"),
     ).with_columns(
-        (
-            pl.col(Dtc.claim_pk)
-            + pl.lit("-")
-            + pl.col("dtc").fill_null("")
-            + pl.lit("-")
-            + pl.col("_seq")
-        ).alias(Dtc.dtc_pk),
+        pag_dtc_pk_expr(claim_pk_col=Dtc.claim_pk).alias(Dtc.dtc_pk),
     )
 
     # 4. Select final schema

@@ -4,6 +4,7 @@ import polars as pl
 from transforms.api import transform, Input, Output
 from ...schemas.claim_extra_item import ClaimExtraItem
 from ...schemas.customer import Customer
+from ._pk import pag_claim_extra_item_pk_expr, pag_claim_pk_expr
 
 
 @transform.using(
@@ -168,32 +169,12 @@ def compute(output, common, mob_j1, mob_12v):
     )
 
     # ══════════════════════════════════════════════════════════════
-    # 4. Build PKs
+    # 4. Build PKs — 규칙은 _pk 모듈이 소유한다.
+    #    vin이 null이면 null이 그대로 전파된다.
     # ══════════════════════════════════════════════════════════════
-    _ZERO_VIN = "0" * 17
     cm = cm.with_columns(
-        pl.when(pl.col("vin").is_not_null()).then(pl.col("vin")).otherwise(pl.lit("NoVIN")).alias("_pk_vin"),
-        pl.coalesce(pl.col("repairStartDate"), pl.col("claimNo"), pl.col("debit_note_number")).alias("_pk_id"),
-    )
-    cm = cm.with_columns(
-        (
-            pl.lit("PAG-")
-            + pl.col("_pk_vin")
-            + pl.lit("-")
-            + pl.col("claimNo").fill_null("")
-            + pl.lit("-")
-            + pl.col("debit_note_number").fill_null("")
-            + pl.lit("-")
-            + pl.col("extra_code")
-        ).alias("claim_extra_item_pk"),
-        (
-            pl.lit("PAG-")
-            + pl.col("_pk_vin")
-            + pl.lit("-")
-            + pl.col("claimNo").fill_null("")
-            + pl.lit("-")
-            + pl.col("debit_note_number").fill_null("")
-        ).alias("claim_pk"),
+        pag_claim_extra_item_pk_expr().alias("claim_extra_item_pk"),
+        pag_claim_pk_expr().alias("claim_pk"),
     )
 
     # ══════════════════════════════════════════════════════════════

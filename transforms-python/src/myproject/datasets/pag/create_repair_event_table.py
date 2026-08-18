@@ -3,9 +3,9 @@
 import polars as pl
 from transforms.api import transform, Input, Output
 
-from ...schemas.customer import Customer
 from ...schemas.repair_event import RepairEvent
 from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
+from ._pk import is_unknown_vin, pag_project_pk_expr, pag_repair_event_pk_expr
 
 _AGG_EXPRS = [
     pl.col("repair_date").first(),
@@ -43,9 +43,11 @@ def compute(output_dataset, common):
         pl.col("repairStartDate").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
     )
 
-    # ── 2. Split: vin-present → group by (vin, repairStartDate); vin-null → each row stays separate ──
-    has_vin = cm.filter(pl.col("vin").is_not_null())
-    no_vin = cm.filter(pl.col("vin").is_null())
+    # ── 2. Split: vin-present → group by (vin, repairStartDate); vin-unknown → each row stays separate ──
+    #    vin을 알 수 없는 행은 Common Table에서 자리 표시자 VIN으로 채워져 있으므로
+    #    is_unknown_vin()으로 판별한다. 하나로 뭉치지 않도록 claimNo를 키에 넣는다.
+    has_vin = cm.filter(~is_unknown_vin())
+    no_vin = cm.filter(is_unknown_vin())
 
     # Group vin-present rows by vin + repairStartDate (original logic)
     agg_vin = has_vin.group_by(["vin", "repairStartDate"]).agg(*_AGG_EXPRS)
@@ -85,17 +87,10 @@ def compute(output_dataset, common):
         pl.col("mileage").cast(pl.Int64, strict=False),
     )
 
-    # ── 4. PK: vin present → PAG-{vin}-{repair_date}, vin null → PAG-NoVIN-{claimNo} ──
+    # ── 4. PK — 규칙은 _pk 모듈이 소유한다.
+    #    vin이 null이면 "NoVIN"으로 가짜 키를 만들지 않고 null을 그대로 전파한다.
     agg = agg.with_columns(
-        pl.when(pl.col("vin").is_not_null())
-        .then(
-            pl.lit("PAG-")
-            + pl.col("vin")
-            + pl.lit("-")
-            + pl.coalesce(pl.col("repair_date").cast(pl.Utf8), pl.col("claimNo"))
-        )
-        .otherwise(pl.lit("PAG-NoVIN-") + pl.col("claimNo"))
-        .alias("repair_event_pk"),
+        pag_repair_event_pk_expr().alias("repair_event_pk"),
     )
 
     # ── 5. USD conversions ──
@@ -132,9 +127,9 @@ def compute(output_dataset, common):
 
     # ── 7. Title ──
     agg = agg.with_columns(
-        pl.when(pl.col("vin").is_not_null())
-        .then(pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")"))
-        .otherwise(pl.lit("NoVIN (") + pl.col("claimNo").fill_null("") + pl.lit(")"))
+        pl.when(is_unknown_vin())
+        .then(pl.lit("NoVIN (") + pl.col("claimNo").fill_null("") + pl.lit(")"))
+        .otherwise(pl.col("vin") + pl.lit(" (") + pl.col("repair_date").cast(pl.Utf8) + pl.lit(")"))
         .alias("title"),
     )
 
@@ -145,7 +140,7 @@ def compute(output_dataset, common):
         "customer_id",
         pl.lit("General").alias("claim_category"),
         "project",
-        (pl.col("customer_id") + pl.lit("-") + pl.col("project")).alias("project_pk"),
+        pag_project_pk_expr().alias("project_pk"),
         "received_date",
         "repair_date",
         pl.col("mileage").cast(pl.Int64),

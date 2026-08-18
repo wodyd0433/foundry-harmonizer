@@ -4,6 +4,7 @@ import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 from ...schemas.customer import Customer
+from ._pk import pag_invoice_pk_expr, pag_project_pk_expr
 
 
 @transform.using(
@@ -30,8 +31,9 @@ def compute(
     claims_df = pag_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_id").is_not_null())
 
+    # PK 규칙은 _pk 모듈이 소유한다.
     claims_with_pk = claims_df.with_columns(
-        (pl.lit(Customer.PAG) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8) + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8)).alias("invoice_pk"),
+        pag_invoice_pk_expr().alias("invoice_pk"),
     )
 
     link_df = claims_with_pk.select(
@@ -46,7 +48,7 @@ def compute(
         claims_with_pk
         .select(
             pl.col("invoice_pk"),
-            (Customer.PAG + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
+            pag_project_pk_expr().alias("project_pk"),
         )
         .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
         .unique()
@@ -78,7 +80,7 @@ def compute(
         .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
         .alias(Invoice.project),
         pl.when(pl.col("project").is_not_null())
-        .then(pl.concat_list(pl.lit(Customer.PAG) + pl.lit("-") + pl.col("project")))
+        .then(pl.concat_list(pag_project_pk_expr()))
         .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
         .alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),

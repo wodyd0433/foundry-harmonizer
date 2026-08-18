@@ -2,6 +2,7 @@
 import polars as pl
 from transforms.api import transform, Input, Output, LightweightInput, LightweightOutput
 from ...schemas.vehicle_repair_history import VehicleRepairHistory
+from ._pk import pag_vehicle_repair_history_pk_expr
 
 
 @transform.using(
@@ -35,19 +36,9 @@ def compute(output_dataset: LightweightOutput, source_df: LightweightInput) -> N
 
     unpivoted = pl.concat(frames)
 
-    # ── 2. Select final columns and build PK ──
+    # ── 2. Select final columns and build PK (규칙은 _pk 모듈이 소유한다) ──
     result = unpivoted.select(
-        (
-            pl.lit("PAG")
-            + pl.lit("-")
-            + pl.col("vin")
-            + pl.lit("-")
-            + pl.col("debit_note_number")
-            + pl.lit("_")
-            + pl.col("customerStatementId")
-            + pl.lit("-")
-            + pl.col("report_id")
-        ).alias(VehicleRepairHistory.vehicle_repair_history_pk),
+        pag_vehicle_repair_history_pk_expr().alias(VehicleRepairHistory.vehicle_repair_history_pk),
         pl.col("vin").alias(VehicleRepairHistory.vin),
         pl.col("report_id").alias(VehicleRepairHistory.report_id),
         pl.lit(None).cast(pl.Int64).alias(VehicleRepairHistory.mileage),
