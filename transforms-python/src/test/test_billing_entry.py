@@ -26,7 +26,9 @@ def test_billing_entry_schema_defines_operational_contract():
     assert not hasattr(BillingEntry, "BILLING_ROUNDS")
     assert "input_source" not in BillingEntry.SCHEMA
     assert "status" not in BillingEntry.SCHEMA
-    assert BillingEntry.SCHEMA.names()[:11] == [
+    # 데이터셋 컬럼은 객체 타입에 매핑된 속성과 정확히 일치해야 한다.
+    # 객체 타입 속성 17개 - edit-only(validation_rule_pk) - status = 15개.
+    assert BillingEntry.SCHEMA.names() == [
         "billing_pk",
         "billing_title",
         "claim_pk",
@@ -38,7 +40,19 @@ def test_billing_entry_schema_defines_operational_contract():
         "entry_type",
         "created_at",
         "created_by",
+        "currency_code",
+        "exchange_rate_to_usd",
+        "total_cost_tf",
+        "total_cost_tf_usd",
     ]
+    # 비용 세부 항목은 객체 타입에 없으므로 데이터셋에도 두지 않는다.
+    for base_name in ("labor", "part", "extra", "total"):
+        for suffix in ("", "_usd", "_tf", "_tf_usd"):
+            column = f"{base_name}_cost{suffix}"
+            if column == "total_cost_tf" or column == "total_cost_tf_usd":
+                continue
+            assert column not in BillingEntry.SCHEMA
+            assert not hasattr(BillingEntry, column)
 
 
 def test_volvo_billing_checks_require_non_null_invoice_pk():
@@ -154,13 +168,6 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         "created_by",
         "currency_code",
         "exchange_rate_to_usd",
-        "labor_cost",
-        "part_cost",
-        "extra_cost",
-        "total_cost",
-        "labor_cost_tf",
-        "part_cost_tf",
-        "extra_cost_tf",
         "total_cost_tf",
         "total_cost_tf_usd",
     ).to_dicts() == [
@@ -177,13 +184,6 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
-            "labor_cost": 30.0,
-            "part_cost": 300.0,
-            "extra_cost": 12.0,
-            "total_cost": 342.0,
-            "labor_cost_tf": 15.0,
-            "part_cost_tf": 150.0,
-            "extra_cost_tf": 6.0,
             "total_cost_tf": 171.0,
             "total_cost_tf_usd": 171.0,
         },
@@ -201,25 +201,15 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
-            "labor_cost": 30.0,
-            "part_cost": 300.0,
-            "extra_cost": 9.0,
-            "total_cost": 339.0,
-            "labor_cost_tf": 15.0,
-            "part_cost_tf": 150.0,
-            "extra_cost_tf": 4.5,
             "total_cost_tf": 169.5,
             "total_cost_tf_usd": 169.5,
         },
     ]
 
-    for base_name in ("labor", "part", "extra", "total"):
-        assert actual.get_column(f"{base_name}_cost_usd").equals(
-            actual.get_column(f"{base_name}_cost")
-        )
-        assert actual.get_column(f"{base_name}_cost_tf_usd").equals(
-            actual.get_column(f"{base_name}_cost_tf")
-        )
+    # 환율이 1.0이므로 USD 환산액은 원금액과 같아야 한다.
+    assert actual.get_column("total_cost_tf_usd").equals(
+        actual.get_column("total_cost_tf")
+    )
 
 
 def test_billing_entry_invoice_pk_uses_pdf_site_and_segment():
@@ -418,4 +408,4 @@ def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
     actual = output.write_table.call_args.args[0]
 
     assert actual.schema == BillingEntry.SCHEMA
-    assert actual.get_column("labor_cost").item() is None
+    assert actual.get_column("total_cost_tf").item() is None

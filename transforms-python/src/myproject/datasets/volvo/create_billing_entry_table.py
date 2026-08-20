@@ -4,8 +4,12 @@
 `created_by = "Pipeline"`을 기록하고 `created_at`은 KST 현재 시각으로 생성한다.
 Draft/Confirmed 상태 개념은 제거되었으므로 생성 즉시 유효한 청구 내역으로
 취급하며, 감액은 상태 전이가 아니라 Reversal/Settlement 엔트리 추가로 표현한다.
-`claim_id`, `vin`, `invoice_id`와 사용자용 title을 함께 기록한다. 비용과 TF
-계산은 Volvo Warranty Claim 계약과 동일하다.
+`claim_id`, `vin`, `invoice_id`와 사용자용 title을 함께 기록한다.
+
+금액은 자사 분담 금액인 `total_cost_tf`와 그 USD 환산액만 남긴다. 비용 세부
+항목(labor/part/extra, TF 이전 금액)은 Billing Entry 객체 타입에 노출되지 않아
+데이터셋에서도 제외하며, 비용 구성은 Volvo Warranty Claim에서 조회한다. TF
+계산 자체는 Volvo Warranty Claim 계약과 동일하다.
 
 모든 PK는 _pk 모듈의 공통 헬퍼로 생성한다. 특히 invoice_pk는 Volvo Invoice와
 반드시 같아야 하므로 create_invoice_table과 동일하게 PDF Invoice를 join한 뒤
@@ -71,23 +75,8 @@ def compute(
             pl.first("document_number"),
             pl.first("invoiceDate"),
             pl.first("currency"),
-            pl.col("labor_cost").sum(),
-            pl.col("material_cost").sum().alias("part_cost"),
-            (
-                pl.col("markup_cost").fill_null(0.0)
-                + pl.col("handling_cost").fill_null(0.0)
-            )
-            .sum()
-            .alias("extra_cost"),
-            pl.col("total_cost_source").sum().alias("total_cost"),
-            pl.col("labor_cost_tf").sum(),
-            pl.col("material_cost_tf").sum().alias("part_cost_tf"),
-            (
-                pl.col("markup_cost_tf").fill_null(0.0)
-                + pl.col("handling_cost_tf").fill_null(0.0)
-            )
-            .sum()
-            .alias("extra_cost_tf"),
+            # Billing Entry는 자사 분담 금액만 보관하므로 비용 세부 항목은
+            # 집계하지 않는다. 비용 구성은 Warranty Claim 계층에서 조회한다.
             pl.col("total_cost_source_tf").sum().alias("total_cost_tf"),
         )
         .with_columns(
@@ -133,22 +122,10 @@ def compute(
             pl.lit("Pipeline").alias(BillingEntry.created_by),
             pl.col("currency").alias(BillingEntry.currency_code),
             exchange_rate.alias(BillingEntry.exchange_rate_to_usd),
-            pl.col("labor_cost").alias(BillingEntry.labor_cost),
-            pl.col("part_cost").alias(BillingEntry.part_cost),
-            pl.col("extra_cost").alias(BillingEntry.extra_cost),
-            pl.col("total_cost").alias(BillingEntry.total_cost),
-            (pl.col("labor_cost") * exchange_rate).alias(BillingEntry.labor_cost_usd),
-            (pl.col("part_cost") * exchange_rate).alias(BillingEntry.part_cost_usd),
-            (pl.col("extra_cost") * exchange_rate).alias(BillingEntry.extra_cost_usd),
-            (pl.col("total_cost") * exchange_rate).alias(BillingEntry.total_cost_usd),
-            pl.col("labor_cost_tf").alias(BillingEntry.labor_cost_tf),
-            pl.col("part_cost_tf").alias(BillingEntry.part_cost_tf),
-            pl.col("extra_cost_tf").alias(BillingEntry.extra_cost_tf),
             pl.col("total_cost_tf").alias(BillingEntry.total_cost_tf),
-            (pl.col("labor_cost_tf") * exchange_rate).alias(BillingEntry.labor_cost_tf_usd),
-            (pl.col("part_cost_tf") * exchange_rate).alias(BillingEntry.part_cost_tf_usd),
-            (pl.col("extra_cost_tf") * exchange_rate).alias(BillingEntry.extra_cost_tf_usd),
-            (pl.col("total_cost_tf") * exchange_rate).alias(BillingEntry.total_cost_tf_usd),
+            (pl.col("total_cost_tf") * exchange_rate).alias(
+                BillingEntry.total_cost_tf_usd
+            ),
         )
         .with_columns(pl.col("^.*cost.*$").round(2))
         .collect()
