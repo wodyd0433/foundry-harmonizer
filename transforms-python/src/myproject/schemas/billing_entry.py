@@ -6,15 +6,14 @@
 - Revised: 최초 Invoice 금액을 취소하고 수정된 금액으로 재발행하며 플러스 금액이어야 한다.
 - Settlement: 최초 Invoice 금액에서 일부 금액만큼 감액하며 마이너스 금액이어야 한다.
 
-`status` 의미:
-- Draft: 파이프라인을 통해 Original이 생성된 상태, 또는 ClaimGuard에서 Draft
-  Save된 데이터. 아직 정산이 확정되지 않았다.
-- Confirmed: ClaimGuard에서 Confirm Billing Entries를 실행했거나, 파이프라인을
-  통해 Final Invoice가 확정된 상태.
+Draft/Confirmed 상태 개념은 제거되었다. 생성된 Billing Entry는 모두 유효한
+청구·조정 내역으로 간주하며, 취소는 상태 전이가 아니라 Reversal 또는 Settlement
+엔트리를 추가하거나 해당 엔트리를 삭제하는 방식으로 표현한다. 따라서 Settlement
+집계도 상태와 무관하게 active Billing Entry 전량을 합산한다.
 
 `created_by` 의미:
 - Pipeline: 파이프라인에서 생성된 데이터.
-- user_id: ClaimGuard에서 Settlement Confirm을 누른 사용자의 ID.
+- user_id: ClaimGuard에서 Billing Entry를 생성한 사용자의 ID.
 
 `billing_round`는 0보다 큰 정수이며 협상 과정의 수정 차수를 나타낸다.
 """
@@ -28,9 +27,6 @@ from myproject.schemas._checks import check_label, required_is_in
 
 class BillingEntry:
     ENTRY_TYPES = ("Original", "Reversal", "Revised", "Settlement")
-    CONFIRMED = "Confirmed"
-    DRAFT = "Draft"
-    STATUSES = (CONFIRMED, DRAFT)
 
     SCHEMA = pl.Schema(
         {
@@ -43,7 +39,6 @@ class BillingEntry:
             "invoice_id": pl.Utf8,
             "billing_round": pl.Int64,
             "entry_type": pl.Utf8,
-            "status": pl.Utf8,
             "created_at": pl.Datetime("us"),
             "created_by": pl.Utf8,
             "currency_code": pl.Utf8,
@@ -79,7 +74,6 @@ class BillingEntry:
         invoice_id,
         billing_round,
         entry_type,
-        status,
         created_at,
         created_by,
         currency_code,
@@ -119,11 +113,6 @@ class BillingEntry:
             Check(
                 required_is_in(cls.entry_type, cls.ENTRY_TYPES),
                 f"{label}Entry type must be valid",
-                on_error="FAIL",
-            ),
-            Check(
-                required_is_in(cls.status, cls.STATUSES),
-                f"{label}Status must be valid",
                 on_error="FAIL",
             ),
             Check(

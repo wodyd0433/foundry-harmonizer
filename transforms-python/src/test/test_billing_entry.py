@@ -19,11 +19,14 @@ def test_billing_entry_modules_exist():
 def test_billing_entry_schema_defines_operational_contract():
     from myproject.schemas.billing_entry import BillingEntry
 
-    assert BillingEntry.STATUSES == ("Confirmed", "Draft")
+    assert not hasattr(BillingEntry, "STATUSES")
+    assert not hasattr(BillingEntry, "CONFIRMED")
+    assert not hasattr(BillingEntry, "DRAFT")
     assert not hasattr(BillingEntry, "INPUT_SOURCES")
     assert not hasattr(BillingEntry, "BILLING_ROUNDS")
     assert "input_source" not in BillingEntry.SCHEMA
-    assert BillingEntry.SCHEMA.names()[:12] == [
+    assert "status" not in BillingEntry.SCHEMA
+    assert BillingEntry.SCHEMA.names()[:11] == [
         "billing_pk",
         "billing_title",
         "claim_pk",
@@ -33,7 +36,6 @@ def test_billing_entry_schema_defines_operational_contract():
         "invoice_id",
         "billing_round",
         "entry_type",
-        "status",
         "created_at",
         "created_by",
     ]
@@ -149,7 +151,6 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
         "invoice_id",
         "billing_round",
         "entry_type",
-        "status",
         "created_by",
         "currency_code",
         "exchange_rate_to_usd",
@@ -173,7 +174,6 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "invoice_id": "DOC-1",
             "billing_round": 1,
             "entry_type": "Original",
-            "status": "Draft",
             "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,
@@ -198,7 +198,6 @@ def test_volvo_billing_entry_matches_claim_invoice_and_cost_contracts():
             "invoice_id": "OC-2601-PHEV",
             "billing_round": 1,
             "entry_type": "Original",
-            "status": "Draft",
             "created_by": "Pipeline",
             "currency_code": "USD",
             "exchange_rate_to_usd": 1.0,

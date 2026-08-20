@@ -1,11 +1,11 @@
 """Volvo Billing Entry — EV/PHEV 통합 청구 데이터를 part-grain으로 집계한다.
 
 최초 Invoice 입력이므로 `billing_round = 1`, `entry_type = "Original"`,
-`status = "Draft"`, `created_by = "Pipeline"`을 기록하고 `created_at`은
-KST 현재 시각으로 생성한다. 파이프라인이 만든 Original은 아직 정산이 확정되지
-않은 상태이므로 Draft로 두고, ClaimGuard에서 Confirm Billing Entries를 실행할
-때 Confirmed로 전이된다. `claim_id`, `vin`, `invoice_id`와 사용자용 title을
-함께 기록한다. 비용과 TF 계산은 Volvo Warranty Claim 계약과 동일하다.
+`created_by = "Pipeline"`을 기록하고 `created_at`은 KST 현재 시각으로 생성한다.
+Draft/Confirmed 상태 개념은 제거되었으므로 생성 즉시 유효한 청구 내역으로
+취급하며, 감액은 상태 전이가 아니라 Reversal/Settlement 엔트리 추가로 표현한다.
+`claim_id`, `vin`, `invoice_id`와 사용자용 title을 함께 기록한다. 비용과 TF
+계산은 Volvo Warranty Claim 계약과 동일하다.
 
 모든 PK는 _pk 모듈의 공통 헬퍼로 생성한다. 특히 invoice_pk는 Volvo Invoice와
 반드시 같아야 하므로 create_invoice_table과 동일하게 PDF Invoice를 join한 뒤
@@ -127,7 +127,6 @@ def compute(
             pl.col("invoice_id").alias(BillingEntry.invoice_id),
             billing_round.alias(BillingEntry.billing_round),
             pl.lit("Original").alias(BillingEntry.entry_type),
-            pl.lit(BillingEntry.DRAFT).alias(BillingEntry.status),
             pl.lit(created_at, dtype=pl.Datetime("us")).alias(
                 BillingEntry.created_at
             ),
