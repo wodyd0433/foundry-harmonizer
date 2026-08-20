@@ -137,6 +137,21 @@ def _safe_date(col_name: str, alias: str) -> pl.Expr:
 # ---------------------------------------------------------------------------
 # General Claims (Bolt / VITM Invoice)
 # ---------------------------------------------------------------------------
+def _general_repair_event_pk() -> pl.Expr:
+    """Build the shared BOLT/VITM General event key from job-card date."""
+    job_card_date = (
+        pl.col("job_card_date").cast(pl.Utf8).fill_null(pl.lit(""))
+        .str.slice(0, 10)
+    )
+    return (
+        pl.lit("GM-")
+        + pl.col("vin").fill_null(pl.lit("UNKNOWN"))
+        + pl.lit("-")
+        + job_card_date
+        + pl.lit("-General")
+    )
+
+
 def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Harmonize a single GM invoice source into standard WarrantyClaim schema."""
 
@@ -223,9 +238,6 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
     else:
         serial_expr = pl.lit(None).cast(pl.List(pl.Utf8)).alias("serial_number")
 
-    # job_card_date를 문자열로 (PK 생성용)
-    jcd_str = pl.col("job_card_date").cast(pl.Utf8).fill_null(pl.lit("")).str.slice(0, 10)
-
     # 표준 스키마 매핑
     result = df.select(
         (pl.lit("GM-") + pl.col("invoice_id") + pl.lit("-") + pl.col("transaction_number").cast(pl.Int64).cast(pl.Utf8) + pl.lit("-General")).alias("claim_pk"),
@@ -233,7 +245,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("vin"),
         pl.lit(Customer.GM).alias("customer_id"),
         pl.lit("General").alias("claim_category"),
-        (pl.lit("GM-") + pl.col("vin").fill_null(pl.lit("UNKNOWN")) + pl.lit("-") + jcd_str + pl.lit("-General")).alias("repair_event_pk"),
+        _general_repair_event_pk().alias("repair_event_pk"),
         pl.col("_mileage").alias("mileage"),
         pl.lit("mile").alias("mileage_type"),
         pl.col("repair_date_parsed").alias("repair_date"),
@@ -466,6 +478,18 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
 # ---------------------------------------------------------------------------
 # E101A General Claims
 # ---------------------------------------------------------------------------
+def _with_e101a_occurrence_date_fallback(df: pl.DataFrame) -> pl.DataFrame:
+    """Use invoice job-card date when QDAP did not supply occurrence date."""
+    if "job_card_date" not in df.columns:
+        return df
+    if "occurrence_date" not in df.columns:
+        return df.with_columns(pl.col("job_card_date").alias("occurrence_date"))
+    return df.with_columns(
+        pl.coalesce(pl.col("occurrence_date"), pl.col("job_card_date"))
+        .alias("occurrence_date")
+    )
+
+
 def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
     """Harmonize E101A Invoice-QDAP Join into standard WarrantyClaim schema.
 
@@ -553,12 +577,17 @@ def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
         df = df.with_columns(pl.lit(None).cast(pl.Utf8).alias("_voc"))
 
     # 날짜 파싱 — E101A Join은 이미 Date 타입이므로 safe_date로 한 번 더 보정
-    for date_col in ["occurrence_date", "received_date", "repair_date", "invoice_date"]:
+    for date_col in ["job_card_date", "occurrence_date", "received_date", "repair_date", "invoice_date"]:
         if date_col in df.columns:
             df = df.with_columns(
                 pl.col(date_col).cast(pl.Utf8).str.slice(0, 10)
                 .str.to_date("%Y-%m-%d", strict=False).alias(date_col)
             )
+
+    # QDAP가 매칭되지 않으면 occurrence_date가 null일 수 있지만 Invoice의
+    # job_card_date는 남아 있다. GM General repair-event identity는
+    # occurrence date (= job-card date)를 사용하므로 이를 canonical fallback으로 쓴다.
+    df = _with_e101a_occurrence_date_fallback(df)
 
     # serial_number: battery_bin → Array[Utf8]
     if "battery_bin" in df.columns:
