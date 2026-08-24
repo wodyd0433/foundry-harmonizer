@@ -76,6 +76,41 @@ def compute(
         index_col="_group_idx",
     )
 
+    # Prepare technical factor lookups from cost recovery
+    cost_recovery_df = lop_cost_recovery.polars()
+
+    # Count distinct Supplier_Resp__%_ per invoice
+    resp_count = (
+        cost_recovery_df
+        .group_by("case_number", "invoice_date")
+        .agg(pl.col("Supplier_Resp__%_").n_unique().alias("_resp_count"))
+    )
+
+    # Single TF: one Supplier_Resp__%_ per invoice
+    single_tf = (
+        cost_recovery_df
+        .join(resp_count.filter(pl.col("_resp_count") == 1), on=["case_number", "invoice_date"])
+        .select(
+            "case_number",
+            "invoice_date",
+            (pl.col("Supplier_Resp__%_") / 100.0).alias(ClaimLaborItem.technical_factor),
+        )
+        .unique(subset=["case_number", "invoice_date"])
+    )
+
+    # Multi TF: multiple Supplier_Resp__%_ per invoice → join on Supplier_Resp_ID
+    multi_tf = (
+        cost_recovery_df
+        .join(resp_count.filter(pl.col("_resp_count") > 1), on=["case_number", "invoice_date"])
+        .select(
+            "case_number",
+            "invoice_date",
+            pl.col("Supplier_Resp_ID").cast(pl.Int64).alias("_supplier_resp_id"),
+            (pl.col("Supplier_Resp__%_") / 100.0).alias("_tf_multi"),
+        )
+        .unique(subset=["case_number", "invoice_date", "_supplier_resp_id"])
+    )
+
     result = (
         item_rows.select(
             (
@@ -103,20 +138,19 @@ def compute(
             pl.col("project").alias(ClaimLaborItem.project),
             pl.col("case_number"),
             pl.col("invoice_date"),
+            pl.col("Supplier_Resp_ID").cast(pl.Int64).alias("_supplier_resp_id"),
             pl.col("_resolved_invoice_id").alias("source_invoice_id"),
             pl.col("path").alias("source_file_name"),
         )
-        .join(
-            lop_cost_recovery.polars()
-            .select(
-                "case_number",
-                "invoice_date",
-                (pl.col("Supplier_Resp__%_") / 100.0).alias(ClaimLaborItem.technical_factor),
-            )
-            .unique(subset=["case_number", "invoice_date"]),
-            on=["case_number", "invoice_date"],
-            how="left",
+        # Join single-resp TF (case_number + invoice_date only)
+        .join(single_tf, on=["case_number", "invoice_date"], how="left")
+        # Join multi-resp TF (case_number + invoice_date + Supplier_Resp_ID)
+        .join(multi_tf, on=["case_number", "invoice_date", "_supplier_resp_id"], how="left")
+        # Coalesce: prefer multi-resp TF when available, otherwise use single-resp TF
+        .with_columns(
+            pl.coalesce(pl.col("_tf_multi"), pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.technical_factor),
         )
+        .drop("_tf_multi", "_supplier_resp_id")
         .with_columns(
             (pl.col(ClaimLaborItem.labor_cost) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_tf),
             (pl.col(ClaimLaborItem.labor_cost_usd) * pl.col(ClaimLaborItem.technical_factor)).alias(ClaimLaborItem.labor_cost_usd_tf),
