@@ -12,6 +12,9 @@ def test_billing_entry_modules_exist():
         "myproject.datasets.volvo.create_billing_entry_table"
     ) is not None
     assert importlib.util.find_spec(
+        "myproject.datasets.pag.create_billing_entry"
+    ) is not None
+    assert importlib.util.find_spec(
         "myproject.datasets.merge.merge_billing_entry_table"
     ) is not None
 
@@ -381,18 +384,15 @@ def test_volvo_billing_entry_preserves_exact_schema_for_empty_input():
     assert actual.schema == BillingEntry.SCHEMA
 
 
-def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
-    from myproject.datasets.merge.merge_billing_entry_table import (
-        compute as merge_compute,
-    )
+def _synthetic_billing_row(prefix: str) -> pl.DataFrame:
     from myproject.schemas.billing_entry import BillingEntry
 
-    source = pl.DataFrame(
+    return pl.DataFrame(
         {
             name: [
                 1
                 if dtype == pl.Int64
-                else "SYNTH"
+                else f"{prefix}-SYNTH"
                 if dtype == pl.Utf8
                 else datetime(2026, 1, 1)
                 if isinstance(dtype, pl.Datetime)
@@ -402,10 +402,44 @@ def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
         },
         schema=BillingEntry.SCHEMA,
     )
+
+
+def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
+    from myproject.datasets.merge.merge_billing_entry_table import (
+        compute as merge_compute,
+    )
+    from myproject.schemas.billing_entry import BillingEntry
+
     output = MagicMock()
 
-    merge_compute._compute_func(output, _Input(source))
+    merge_compute._compute_func(
+        output,
+        _Input(_synthetic_billing_row("VOLVO")),
+        _Input(_synthetic_billing_row("PAG")),
+    )
     actual = output.write_table.call_args.args[0]
 
     assert actual.schema == BillingEntry.SCHEMA
-    assert actual.get_column("total_cost_tf").item() is None
+    assert actual.get_column("total_cost_tf").to_list() == [None, None]
+
+
+def test_merge_billing_entry_keeps_every_customer_input():
+    """고객 데이터셋이 하나라도 누락되면 Ontology에서 조용히 사라진다."""
+    from myproject.datasets.merge.merge_billing_entry_table import (
+        compute as merge_compute,
+    )
+
+    output = MagicMock()
+
+    merge_compute._compute_func(
+        output,
+        _Input(_synthetic_billing_row("VOLVO")),
+        _Input(_synthetic_billing_row("PAG")),
+    )
+    actual = output.write_table.call_args.args[0]
+
+    assert actual.height == 2
+    assert actual.get_column("billing_pk").to_list() == [
+        "VOLVO-SYNTH",
+        "PAG-SYNTH",
+    ]
