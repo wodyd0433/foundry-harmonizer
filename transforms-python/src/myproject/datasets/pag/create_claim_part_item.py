@@ -16,14 +16,13 @@ def _build_doc_parts(doc_j1, doc_12v, parts_j1, parts_12v):
     ).select("debit_note_number", "customerStatementId").unique()
 
     parts = pl.concat([
-        parts_j1.polars().select("vin", "claimNo", "debit_note_number", "customerStatementId", "cor_part_partNo", "cor_part_name", "cor_part_amount"),
-        parts_12v.polars().select("vin", "claimNo", "debit_note_number", "customerStatementId", "cor_part_partNo", "cor_part_name", "cor_part_amount"),
+        parts_j1.polars().select("vin", "claimNo", "debit_note_number", "customerStatementId", "cor_part_partNo", "cor_part_name"),
+        parts_12v.polars().select("vin", "claimNo", "debit_note_number", "customerStatementId", "cor_part_partNo", "cor_part_name"),
     ])
 
     dp = parts.join(doc, on=["debit_note_number", "customerStatementId"], how="inner")
     return dp.group_by(["vin", "claimNo", "cor_part_partNo", "debit_note_number"]).agg(
         pl.col("cor_part_name").first(),
-        pl.col("cor_part_amount").sum(),
     )
 
 
@@ -33,7 +32,7 @@ def _join_doc_parts(source_df, doc_parts):
         pl.col("vin").alias("_dp_vin"), pl.col("claimNo").alias("_dp_claimNo"),
         pl.col("cor_part_partNo").alias("_dp_cor_part_partNo"),
         pl.col("debit_note_number").alias("_dp_dbn"),
-        pl.col("cor_part_partNo"), pl.col("cor_part_name"), pl.col("cor_part_amount"),
+        pl.col("cor_part_partNo"), pl.col("cor_part_name"),
     )
     return source_df.join(
         dp,

@@ -52,9 +52,9 @@ def compute(output_dataset, common):
     # Group vin-present rows by vin + repairStartDate (original logic)
     agg_vin = has_vin.group_by(["vin", "repairStartDate"]).agg(*_AGG_EXPRS)
 
-    # No-vin rows: each row is its own "group" — use claimNo as unique key
-    # Remove claimNo from agg since it's already a groupby key
-    _novin_agg = [e for e in _AGG_EXPRS if not (hasattr(e, "_pyexpr") and "claimNo" in str(e))]
+    # No-vin rows: each row is its own "group" — use claimNo as unique key.
+    # claimNo가 group key이므로 _AGG_EXPRS를 그대로 쓰지 않고 claimNo를 뺀
+    # 집계식을 아래에 직접 나열한다.
     agg_novin = no_vin.group_by(["vin", "repairStartDate", "claimNo"]).agg(
         pl.col("repair_date").first(),
         pl.col("project").first(),

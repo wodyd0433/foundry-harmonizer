@@ -287,8 +287,9 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer, country
     doc_job = doc.join(parts, on=["vin", "claimNo", "debit_note_number", "customerStatementId"], how="inner") \
         .group_by(["vin", "claimNo", "debit_note_number", "cor_part_partNo"]) \
         .agg(pl.col("cor_part_amount").sum().alias("job_parts_cnt"))
-    # Explode part_installed list to join, then re-aggregate
-    _list_cols = {"part_installed", "barcode", "deliveryOrderNo", "part_removed", "share", "factorOfAcceptance"}
+    # Explode part_installed list to join, then re-aggregate.
+    # explode 대상인 part_installed만 unique()로 다시 리스트화하고, 나머지
+    # 컬럼은 _idx(원본 행) 단위로 값이 동일하므로 first()로 복원한다.
     comb_exp = combined.with_row_index("_idx").explode("part_installed")
     comb_exp = comb_exp.join(doc_job, left_on=["vin", "claimNo", "debit_note_number", "part_installed"],
                              right_on=["vin", "claimNo", "debit_note_number", "cor_part_partNo"], how="left")
@@ -298,8 +299,6 @@ def compute(output, nr_j1, nr_12v, an_j1, an_12v, exchange_rate, dealer, country
             continue
         if c == "part_installed":
             _reagg.append(pl.col(c).unique())
-        elif c in _list_cols:
-            _reagg.append(pl.col(c).first())
         else:
             _reagg.append(pl.col(c).first())
     combined = comb_exp.group_by("_idx").agg(_reagg).drop("_idx")
