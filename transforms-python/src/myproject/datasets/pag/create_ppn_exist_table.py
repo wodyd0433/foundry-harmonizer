@@ -20,9 +20,9 @@ def compute(output_dataset, pdf_invoice, common):
     ).select("deliveryOrderNo")
     delivery_order_nos = analysed_common.explode("deliveryOrderNo").get_column("deliveryOrderNo").unique().to_list()
 
-    # ── Rule 2 (Nonrequested): Group Common by (dbn, part_installed, part_removed) → sum(result_parts_cnt) ──
+    # ── Rule 2 (Nonrequested): Group Common by (dbn, part_installed, part_removed) → sum(invoiced_module_qty) ──
     nr_common = common_df.filter(pl.col("type") == "Nonrequested").select(
-        "debit_note_number", "part_installed", "part_removed", "result_parts_cnt"
+        "debit_note_number", "part_installed", "part_removed", "invoiced_module_qty"
     ).filter(
         pl.col("part_installed").is_not_null() & pl.col("part_removed").is_not_null()
     )
@@ -30,7 +30,7 @@ def compute(output_dataset, pdf_invoice, common):
     nr_grouped = nr_exploded.group_by(
         ["debit_note_number", "part_installed", "part_removed"]
     ).agg(
-        pl.col("result_parts_cnt").sum().alias("common_qty_sum")
+        pl.col("invoiced_module_qty").sum().alias("common_qty_sum")
     )
 
     # ── Join PDF (Nonrequested) with grouped Common to get common_qty_sum ──

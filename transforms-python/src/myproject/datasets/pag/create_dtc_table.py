@@ -17,12 +17,22 @@ from ._pk import pag_claim_pk_expr, pag_dtc_pk_expr
 )
 def compute(common, output):
     # 1. Load and filter rows with DTC data, then explode arrays
+    # Common Table의 dtc_code / ecu / dtc_description은 원소 인덱스가 맞물린
+    # 병렬 배열이므로 반드시 함께 explode해야 짝이 유지된다.
+    # 이 데이터셋의 스키마 필드명은 Dtc.dtc이므로 읽자마자 이름을 맞춰 둔다.
     df = (
         common.polars(lazy=True)
-        .select("vin", "claimNo", "debit_note_number", "dtc", "ecu", "dtc_description")
-        .filter(pl.col("dtc").is_not_null())
-        .explode("dtc", "ecu", "dtc_description")
-        .filter(pl.col("dtc").is_not_null())
+        .select(
+            "vin",
+            "claimNo",
+            "debit_note_number",
+            pl.col("dtc_code").alias(Dtc.dtc),
+            "ecu",
+            "dtc_description",
+        )
+        .filter(pl.col(Dtc.dtc).is_not_null())
+        .explode(Dtc.dtc, "ecu", "dtc_description")
+        .filter(pl.col(Dtc.dtc).is_not_null())
     )
 
     # 2. Generate claim_pk — 규칙은 _pk 모듈이 소유한다 (PAG Warranty Claim과 동일)

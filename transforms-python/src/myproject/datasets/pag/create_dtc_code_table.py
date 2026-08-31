@@ -15,11 +15,11 @@ def compute(common, output):
     # 1. Extract aligned dtc/description/ecu arrays from common table, then explode
     df = (
         common.polars(lazy=True)
-        .select("dtc", "dtc_description", "ecu")
-        .filter(pl.col("dtc").is_not_null())
-        .explode("dtc", "dtc_description", "ecu")
+        .select("dtc_code", "dtc_description", "ecu")
+        .filter(pl.col("dtc_code").is_not_null())
+        .explode("dtc_code", "dtc_description", "ecu")
         .select(
-            pl.col("dtc").alias(DtcCode.code_short),
+            pl.col("dtc_code").alias(DtcCode.code_short),
             pl.col("dtc_description").alias(DtcCode.description),
             pl.col("ecu").alias(DtcCode.ecu),
         )

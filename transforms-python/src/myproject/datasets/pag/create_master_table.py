@@ -23,8 +23,9 @@ Column mapping:
     project               ← project
     part_number           ← part_installed        (List → first element)
     serial_number         ← removed_serial        (List(Utf8))
-    dtc                   ← dtc                   (List(Utf8))
-    voc                   ← voc
+    dtc                   ← dtc_code               (List(Utf8))
+    voc_code              ← voc_code               (현재 null)
+    voc                   ← tech_comment           (실제 VOC 확보 전까지의 임시 매핑)
     comment               ← null (미제공)
     city                  ← city
     state                 ← null (미제공)
@@ -84,10 +85,14 @@ def compute(
         pl.col("project").alias(MasterTable.project),
         pl.col("part_installed").list.first().alias(MasterTable.part_number),
         pl.col("removed_serial").alias(MasterTable.serial_number),
-        pl.col("dtc").alias(MasterTable.dtc),
-        # voc_code: PAG 원본에 VOC 코드 없음 → null
-        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
-        pl.col("voc").alias(MasterTable.voc),
+        pl.col("dtc_code").alias(MasterTable.dtc),
+        # voc_code: PAG 원본에 아직 VOC 코드가 없어 Common Table에서도 null이다.
+        pl.col("voc_code").alias(MasterTable.voc_code),
+        # voc: Common Table의 voc는 아직 비어 있으므로, 기존 동작을 유지하기 위해
+        # tech_comment(딜러가 남긴 고장 위치/증상 텍스트)를 그대로 내보낸다.
+        # Common Table의 voc에 실제 고객 진술이 채워지면 이 매핑을 voc로 바꾸고
+        # tech_comment는 MasterTable.comment로 옮긴다.
+        pl.col("tech_comment").alias(MasterTable.voc),
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
         pl.col("city").alias(MasterTable.city),
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.state),

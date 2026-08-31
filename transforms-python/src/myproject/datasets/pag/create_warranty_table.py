@@ -52,8 +52,9 @@ def compute(output, common, doc_j1, doc_12v):
         (pl.col("handling_sum") + pl.col("landing_sum")).sum().alias("extra_cost_tf"),
         pl.col("total_sum").sum().alias("total_cost_tf"),
         # serial numbers / dtc from common
+        # Common Table은 dtc_code로 바뀌었지만 이 데이터셋의 스키마 필드명은 dtc다.
         pl.col("serial_number").first(),
-        pl.col("dtc").first(),
+        pl.col("dtc_code").first().alias("dtc"),
         # city from common table
         pl.col("city").first(),
         # invoice filename from PDF invoice (via common table)
@@ -61,6 +62,9 @@ def compute(output, common, doc_j1, doc_12v):
     )
 
     # ── 3. VOC from Job Documentation ──
+    # Common Table에서는 같은 텍스트를 tech_comment로 부른다(고객 진술이 아니라
+    # 딜러의 고장 위치/증상 기록이기 때문). 여기서는 WarrantyClaim 스키마 필드명이
+    # voc라서 기존 이름을 유지한다. 실제 VOC가 확보되면 함께 정리한다.
     _voc_cols = [
         "vin",
         "claimNo",

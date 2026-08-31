@@ -11,7 +11,7 @@ def compute(output, common):
     cm = common.polars().select(
         "project", "type", "debit_note_number", "vin", "claimNo",
         "currency", "dealId", "country_name", "country_ISO_alpha2", "region",
-        "wage_origin", "wage_sum", "technical_factor", "result_parts_cnt",
+        "wage_origin", "wage_sum", "technical_factor", "invoiced_module_qty",
     )
 
     cm = cm.with_columns(
@@ -35,7 +35,7 @@ def compute(output, common):
         "project", "type", "debit_note_number", "vin", "claimNo",
         "currency", "dealId", "country_name", "country_ISO_alpha2", "region",
         "wage_origin", "technical_factor", "wage_calculated", "wage_sum",
-        "result_parts_cnt", "diff_percent",
+        "invoiced_module_qty", "diff_percent",
     ).sort(["vin", "claimNo", "debit_note_number"])
 
     output.write_table(result)
