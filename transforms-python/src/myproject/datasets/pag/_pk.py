@@ -18,6 +18,8 @@ repair_event_pk            PAG-{vin}-{repair_date | claimNo}
 project_pk                 PAG-{project}
 invoice_pk                 PAG-{project}-{invoice_id}-{invoice_date}
 vehicle_repair_history_pk  PAG-{vin}-{debit_note_number}_{customerStatementId}-{report_id}
+repair_shop_pk             PAG-{dealId}
+repair_shop_yearly_cost_pk PAG-{dealId}-{repair_year}
 
 VIN 자리 표시자
 --------------
@@ -54,6 +56,9 @@ DEBIT_NOTE_NUMBER = "debit_note_number"
 REPAIR_DATE = "repair_date"
 REPAIR_START_DATE = "repairStartDate"
 PROJECT = "project"
+# Common Table에서 정비소(딜러)를 식별하는 컬럼. 실측상 null이 없다.
+REPAIR_SHOP_ID = "dealId"
+REPAIR_YEAR = "repair_year"
 
 # vin을 알 수 없는 행에 채우는 자리 표시자. 실제 VIN과 길이(17자)를 맞춘다.
 PLACEHOLDER_VIN = "X" * 17
@@ -221,6 +226,41 @@ def pag_invoice_pk_expr(
             pl.col(project_col).fill_null(""),
             pl.col(invoice_id_col).cast(pl.Utf8),
             pl.col(invoice_date_col).cast(pl.Utf8),
+        ],
+        separator="-",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Repair shop PK
+# ---------------------------------------------------------------------------
+def pag_repair_shop_pk_expr(repair_shop_id_col: str = REPAIR_SHOP_ID) -> pl.Expr:
+    """Repair Shop PK.
+
+    정비소 코드는 OEM마다 독립적으로 발급되어 서로 충돌하므로 customer_id를
+    접두어로 붙인다. Warranty Claim 계열과 달리 vin이 들어가지 않는다.
+    """
+    return pl.concat_str(
+        [pl.lit(Customer.PAG), pl.col(repair_shop_id_col)],
+        separator="-",
+    )
+
+
+def pag_repair_shop_yearly_cost_pk_expr(
+    *,
+    repair_shop_id_col: str = REPAIR_SHOP_ID,
+    repair_year_col: str = REPAIR_YEAR,
+) -> pl.Expr:
+    """Repair Shop Yearly Cost PK.
+
+    repair_year가 null이면 concat_str가 null을 전파해 primary key expectation이
+    실패한다. 연도를 모르는 행은 upstream에서 걸러야 한다.
+    """
+    return pl.concat_str(
+        [
+            pl.lit(Customer.PAG),
+            pl.col(repair_shop_id_col),
+            pl.col(repair_year_col).cast(pl.Utf8),
         ],
         separator="-",
     )

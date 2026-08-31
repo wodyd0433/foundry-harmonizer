@@ -48,6 +48,20 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.0fb6de01-edc2-4de8-b446-cf0ecfdf928f"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PAG/6.\
+    \ Harmonize/PAG Repair Shop"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.f7074d72-d688-4744-abc9-155b814b7335"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PAG/6.\
+    \ Harmonize/PAG Repair Shop Yearly Cost"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.4f363f5e-0445-46e6-afc2-e976d98f861b"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
     \ Claim Extra Item"
   modes:
@@ -114,6 +128,18 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.d74fafc6-a441-43db-9309-bea4887e683d"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Repair\
+    \ Shop"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.13a390ff-21d1-4127-827b-1b3fce6731ad"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Repair\
+    \ Shop Yearly Cost"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.71c71b22-06fb-4ff9-b62d-b47adb0436e3"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Validations/Claim\
     \ Validation Summary"
   modes:
