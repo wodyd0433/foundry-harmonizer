@@ -36,8 +36,12 @@ class RepairShopYearlyCost:
             "repair_shop_name": pl.Utf8,
             "customer_id": pl.Utf8,
             "repair_year": pl.Int32,
-            "year_start_date": pl.Date,
-            "year_end_date": pl.Date,
+            # Date가 아니라 Datetime이다. 온톨로지의 Event start/end time capability는
+            # Timestamp 속성만 받아서, Date로 두면 Ontology Manager의 dropdown에
+            # 아예 나타나지 않는다. 이 두 컬럼을 Event 기간으로 지정하면 지도
+            # 타임라인을 끌어 연도별 비용 추이를 애니메이션으로 볼 수 있다.
+            "year_start_date": pl.Datetime("us"),
+            "year_end_date": pl.Datetime("us"),
             # 객체 타입의 title. Map 라벨과 Search Around 결과에서 정비소 이름만
             # 보이면 연도를 구분할 수 없어 '{정비소} ({연도})' 형태로 만든다.
             # Repair Event의 title 컬럼과 같은 역할이다.

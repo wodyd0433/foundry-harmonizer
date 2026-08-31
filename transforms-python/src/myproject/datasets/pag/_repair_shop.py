@@ -71,12 +71,18 @@ def measure_exprs() -> list[pl.Expr]:
 
 
 def year_boundary_exprs() -> list[pl.Expr]:
-    """온톨로지 Event 기간으로 쓸 연도 시작/종료일.
+    """온톨로지 Event 기간으로 쓸 연도 시작/종료 시각.
 
-    pl.date(expr, ...)는 polars 버전에 따라 동작이 달라 문자열 조립으로 만든다.
+    Date가 아니라 Timestamp다. Event start/end time capability는 Timestamp 속성만
+    받아서, Date로 두면 Ontology Manager의 dropdown에 아예 나타나지 않는다.
+    종료 시각은 해당 연도의 마지막 순간(12/31 23:59:59)으로 두어, 타임라인 커서가
+    그 해 안에 있는 동안 계속 활성으로 보이게 한다.
+
+    pl.datetime(expr, ...)은 polars 버전에 따라 동작이 달라 문자열 조립으로 만든다.
     """
     year = pl.col(REPAIR_YEAR).cast(pl.Utf8)
+    fmt = "%Y-%m-%d %H:%M:%S"
     return [
-        pl.concat_str([year, pl.lit("-01-01")]).str.to_date("%Y-%m-%d").alias("year_start_date"),
-        pl.concat_str([year, pl.lit("-12-31")]).str.to_date("%Y-%m-%d").alias("year_end_date"),
+        pl.concat_str([year, pl.lit("-01-01 00:00:00")]).str.to_datetime(fmt).alias("year_start_date"),
+        pl.concat_str([year, pl.lit("-12-31 23:59:59")]).str.to_datetime(fmt).alias("year_end_date"),
     ]
