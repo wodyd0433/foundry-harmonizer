@@ -1251,7 +1251,6 @@ mappings:
   rid: "ri.foundry.main.dataset.b37c44e9-67a7-40a2-81e9-06f83613b118"
 - alias: "ri.foundry.main.dataset.b3a8ff86-4d1d-4fef-8412-84a924071fff"
   modes:
-  - "BUILD"
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.b3a8ff86-4d1d-4fef-8412-84a924071fff"
@@ -1713,11 +1712,6 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.fd4b29a7-a492-4eae-99c0-9977a96ead0a"
-- alias: "ri.language-model-service..language-model.gpt-5-4-nano"
-  modes:
-  - "READ"
-  path: "/deprecated-field"
-  rid: "ri.language-model-service..language-model.gpt-5-4-nano"
 - alias: "ri.mio.main.media-set.25b7700a-c752-442d-aa01-74fc38696a2c"
   modes:
   - "READ"
