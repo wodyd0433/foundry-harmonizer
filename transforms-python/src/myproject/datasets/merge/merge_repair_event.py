@@ -16,6 +16,7 @@ from ...schemas.customer import Customer
     pag_dataset=Input("ri.foundry.main.dataset.1ba08e29-6127-4af3-a798-b1285ff4f13c", checks=RepairEvent.checks(prefix=Customer.PAG)),
     bmw_dataset=Input("ri.foundry.main.dataset.deaedd33-c40d-4a6f-b3e8-59cc6b178a6b", checks=RepairEvent.checks(prefix=Customer.BMW)),
     gm_dataset=Input("ri.foundry.main.dataset.e8e8f8aa-b68c-4194-b46d-bfd307f458fb", checks=RepairEvent.checks(prefix=Customer.GM)),
+    bolt_recall_vins=Input("ri.foundry.main.dataset.62de1503-b1c9-4603-9d10-1e868a73fa12"),
     hkmc_dataset=Input("ri.foundry.main.dataset.e3867dcf-e2fc-4e16-9d05-820d4ef6ce47", checks=RepairEvent.checks(prefix=Customer.HKMC)),
     psa_dataset=Input("ri.foundry.main.dataset.8f0666b9-ab7e-4cf1-8c27-c7db42a2acdf", checks=RepairEvent.checks(prefix=Customer.PSA)),
     volvo_dataset=Input("ri.foundry.main.dataset.051a36d2-cfb4-4a3e-bc12-91a109054973", checks=RepairEvent.checks(prefix=Customer.VOLVO)),
@@ -34,6 +35,7 @@ def compute(
     pag_dataset: LightweightInput,
     bmw_dataset: LightweightInput,
     gm_dataset: LightweightInput,
+    bolt_recall_vins: LightweightInput,
     hkmc_dataset: LightweightInput,
     psa_dataset: LightweightInput,
     volvo_dataset: LightweightInput,
@@ -64,4 +66,42 @@ def compute(
         how="diagonal",
     )
     result = result.select(RepairEvent.SCHEMA.names()).cast(RepairEvent.SCHEMA)
+
+    # Enrich GM BOLT repair events with the N2.2 recall program category.
+    # The source also contains N2.1 rows whose category is null; only the two
+    # explicitly classified N2.2 populations are user-facing in ClaimGuard.
+    recall_lookup = (
+        bolt_recall_vins.polars(lazy=True)
+        .filter(pl.col("category").is_in(["팩교체리콜", "진단SW리콜"]))
+        .select(
+            pl.col("vin")
+            .cast(pl.String)
+            .str.strip_chars()
+            .str.to_uppercase()
+            .alias("_recall_vin"),
+            pl.col("category").cast(pl.String).alias("_matched_recall_category"),
+        )
+        .unique(subset=["_recall_vin"])
+        .collect()
+    )
+    result = (
+        result.with_columns(
+            pl.col("vin")
+            .cast(pl.String)
+            .str.strip_chars()
+            .str.to_uppercase()
+            .alias("_recall_vin")
+        )
+        .join(recall_lookup, on="_recall_vin", how="left")
+        .with_columns(
+            pl.when(
+                (pl.col("customer_id") == "GM")
+                & (pl.col("project") == "BOLT")
+            )
+            .then(pl.col("_matched_recall_category"))
+            .otherwise(pl.lit(None, dtype=pl.String))
+            .alias("recall_category")
+        )
+        .drop("_recall_vin", "_matched_recall_category")
+    )
     output_dataset.write_table(sanitize_nan(result))
