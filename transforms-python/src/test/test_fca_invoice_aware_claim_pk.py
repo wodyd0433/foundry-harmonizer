@@ -4,7 +4,13 @@ import unittest
 
 import polars as pl
 
-from myproject.datasets.fca import create_invoice_table, create_warranty_table, utils
+from myproject.datasets.fca import (
+    create_invoice_table,
+    create_warranty_table,
+    detailed_lop_expense_add_pk,
+    detailed_part_expense_add_pk,
+    utils,
+)
 
 
 class FcaInvoiceAwareClaimPkTest(unittest.TestCase):
@@ -129,6 +135,65 @@ class FcaInvoiceAwareClaimPkTest(unittest.TestCase):
         self.assertEqual(actual.height, 2)
         self.assertEqual(actual["claim_pk"].to_list(), ["CLAIM-1", "CLAIM-2"])
 
+
+    def test_lop_add_pk_uses_invoice_aware_claim_identity(self):
+        source = pl.DataFrame({
+            "Vin#": ["VIN-1", "VIN-1"],
+            "Claim#": ["CLAIM-1", "CLAIM-1"],
+            "project": ["OLD", "OLD"],
+            "Debit_#": ["INV-A", "INV-B"],
+            "path": ["A_202601.xlsx", "B_202602.xlsx"],
+            "invoice_date": [date(2026, 1, 1), date(2026, 2, 1)],
+            "case_number": ["CASE-A", "CASE-B"],
+            "LOP": ["LOP-1", "LOP-1"],
+            "LOP__Hours_": [1.0, 1.0],
+            "Claim_Paid_Date/Chargeback_Date": [date(2026, 1, 2), date(2026, 2, 2)],
+            "Total_Adj_LOP_Expense__$_": [100.0, 200.0],
+            "Claim_Labor_Expense__$_": [100.0, 200.0],
+            "Supplier_Resp_ID": [1, 1],
+        })
+        project_lookup = pl.DataFrame({
+            "case_number": ["CASE-A", "CASE-B"],
+            "_authoritative_project": ["RU", "DT"],
+        })
+
+        actual = detailed_lop_expense_add_pk._add_item_pks(source, project_lookup)
+
+        self.assertEqual(actual["project"].to_list(), ["RU", "DT"])
+        self.assertEqual(actual["claim_labor_item_pk"].to_list(), [
+            "FCA-VIN-1-CLAIM-1-RU-INV-A-2026-01-01-LOP-1-1",
+            "FCA-VIN-1-CLAIM-1-DT-INV-B-2026-02-01-LOP-1-1",
+        ])
+        self.assertEqual(actual["claim_extra_item_pk"].to_list(), [None, None])
+
+    def test_part_add_pk_uses_invoice_aware_claim_identity(self):
+        source = pl.DataFrame({
+            "Vin#": ["VIN-1", "VIN-1"],
+            "Claim#": ["CLAIM-1", "CLAIM-1"],
+            "project": ["OLD", "OLD"],
+            "Debit#": ["INV-A", "INV-B"],
+            "path": ["A_202601.xlsx", "B_202602.xlsx"],
+            "invoice_date": [date(2026, 1, 1), date(2026, 2, 1)],
+            "case_number": ["CASE-A", "CASE-B"],
+            "Failed_Part_#": ["PART-1", "PART-1"],
+            "Other_Part_#": [None, None],
+            "Claim_Paid_Date/Chargeback_Date": [date(2026, 1, 2), date(2026, 2, 2)],
+            "Part_Quantity": [1, 1],
+            "Total_Adj_Part_Expense_$_": [100.0, 200.0],
+            "Supplier_Resp_ID": [1, 1],
+        })
+        project_lookup = pl.DataFrame({
+            "case_number": ["CASE-A", "CASE-B"],
+            "_authoritative_project": ["RU", "DT"],
+        })
+
+        actual = detailed_part_expense_add_pk._add_item_pk(source, project_lookup)
+
+        self.assertEqual(actual["project"].to_list(), ["RU", "DT"])
+        self.assertEqual(actual["claim_part_item_pk"].to_list(), [
+            "FCA-VIN-1-CLAIM-1-RU-INV-A-2026-01-01-PART-1-1",
+            "FCA-VIN-1-CLAIM-1-DT-INV-B-2026-02-01-PART-1-1",
+        ])
 
     def test_legacy_three_component_claim_pk_contract_remains_available(self):
         source = pl.DataFrame({
