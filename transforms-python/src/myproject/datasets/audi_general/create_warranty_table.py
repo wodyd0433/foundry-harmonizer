@@ -169,6 +169,16 @@ def compute(
     part_df = part_item.polars()
     extra_df = extra_item.polars()
 
+    partial_voc_pair = df.filter(
+        pl.col("harmonizer_voc_code").is_null()
+        != pl.col("harmonizer_voc").is_null()
+    )
+    if partial_voc_pair.height > 0:
+        raise ValueError(
+            "harmonizer_voc_code and harmonizer_voc must both be populated "
+            "or both be null"
+        )
+
     # ══════════════════════════════════════════════════════════════════
     # PART A: Base Claims (6,580 rows from Excel HR)
     # ══════════════════════════════════════════════════════════════════
@@ -211,7 +221,10 @@ def compute(
         pl.col("harmonizer_exchange_rate_to_usd").alias(WarrantyClaim.exchange_rate_to_usd),
         pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.serial_number),
         pl.lit(None).cast(pl.List(pl.Utf8)).alias(WarrantyClaim.dtc),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
+        pl.col("harmonizer_voc_code")
+        .cast(pl.Utf8)
+        .alias(WarrantyClaim.voc_code),
+        pl.col("harmonizer_voc").cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
         pl.col("harmonizer_source_file_name").alias(WarrantyClaim.invoice_filename),
@@ -305,8 +318,6 @@ def compute(
     # PART C: CONCAT + Final output
     # ══════════════════════════════════════════════════════════════════
     result = pl.concat([base, extra_claims], how="diagonal")
-    # voc_code: Audi FG 원천에 VOC 코드 없음 → null
-    result = result.with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code))
     result = result.select(WarrantyClaim.SCHEMA.names())
 
     output_dataset.write_table(result)

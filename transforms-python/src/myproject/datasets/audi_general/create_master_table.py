@@ -125,9 +125,9 @@ def compute(
         pl.col(MasterTable.serial_number),
         # (20) dtc (NULL List)
         pl.col(MasterTable.dtc),
-        # (21a) voc_code (NULL — Audi 원본에 VOC 코드 없음)
-        pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
-        # (21) voc (NULL)
+        # (21a) voc_code
+        pl.col(MasterTable.voc_code),
+        # (21) voc
         pl.col(MasterTable.voc),
         # (22) comment (NULL — no comment source for Audi)
         pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
