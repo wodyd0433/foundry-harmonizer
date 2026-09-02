@@ -3,8 +3,8 @@
   "childTemplatesByPath" : {
     "transforms-python" : "python"
   },
-  "parentTemplateVersion" : "10.159.0",
+  "parentTemplateVersion" : "10.160.0",
   "childTemplateVersionsByPath" : {
-    "transforms-python" : "1.1179.1"
+    "transforms-python" : "1.1182.0"
   }
 }
