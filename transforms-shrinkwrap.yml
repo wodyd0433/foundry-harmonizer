@@ -36,6 +36,18 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.01946f65-3cc1-4daa-b9de-2aa245bdfc89"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/1)\
+    \ Bolt/Rebilling History/Bolt Action Battery Invoice History"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.288fd71b-307c-43cf-aa42-c23d621cfa7c"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/GM/1)\
+    \ Bolt/Rebilling History/Bolt Action Dealer Invoice History"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.38a4cd82-2a18-4c7f-85f7-b9e964c61ac2"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/HKMC/Harmonized/HKMC\
     \ DTC Code"
   modes:

@@ -13,6 +13,13 @@ E101A uses invoice-revision outcome semantics:
 Until a version later than v1 is uploaded, no E101A outcome rows are emitted.
 Every intermediate version remains in invoice history and automatically becomes the
 comparison version while it is the highest available version.
+
+BOLT_ACTION reuses E101A's invoice-revision outcome semantics (whole quarterly
+Exhibit A-D resubmission = a new invoice_version), but has two independent claim
+populations per quarter — Battery (Exhibit B, keyed by vin + job_card_date) and
+Dealer (Exhibit D, keyed by transaction_number) — each with a single amount
+metric (no claim/logistics/crate/pack sub-split). No technical factor applies;
+the full latest amount is the payable/shareable basis.
 """
 
 import logging
@@ -26,6 +33,7 @@ logger = logging.getLogger(__name__)
 OUTPUT_RID = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
 E101A_BASELINE_VERSION = 1
 E101A_LEGACY_BASELINE_VERSION = 0
+BOLT_ACTION_BASELINE_VERSION = 1
 AMOUNT_TOLERANCE = 0.01
 
 # Columns to select from the existing BOLT/VITM settlement sources.
@@ -570,25 +578,274 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
     return result
 
 
+def _build_bolt_action_category_settlement(
+    history: pl.DataFrame,
+    amount_col: str,
+    key_col: str,
+    date_col: str | None,
+    claim_category: str,
+) -> pl.DataFrame:
+    """Compare BOLT Action v1 baseline vs latest quarterly revision, one claim
+    population (Battery or Dealer) at a time.
+
+    Mirrors `_build_e101a_revision_settlement`'s v1-vs-latest-version outcome
+    semantics, but BOLT Action has a single amount metric per claim (no
+    claim/logistics/crate/pack sub-split) and two independent claim
+    populations per quarter: Battery (Exhibit B, keyed by vin + job_card_date)
+    and Dealer (Exhibit D, keyed by transaction_number).
+    """
+    if history.is_empty():
+        return pl.DataFrame()
+
+    df = history.with_columns(
+        pl.col("invoice_id").cast(pl.Utf8),
+        pl.col("invoice_version").cast(pl.Int64, strict=False),
+        pl.col(amount_col).cast(pl.Float64, strict=False).alias("_amount"),
+        pl.col("vin").cast(pl.Utf8),
+        pl.col("source_file").cast(pl.Utf8),
+    )
+
+    if date_col is not None:
+        df = df.with_columns(
+            pl.col(date_col).cast(pl.Utf8).fill_null("").str.slice(0, 10).alias("_date_key"),
+            pl.col(key_col).fill_null("UNKNOWN").alias("_key_value"),
+        )
+    else:
+        df = df.with_columns(
+            pl.col(key_col)
+            .cast(pl.Int64, strict=False)
+            .cast(pl.Utf8)
+            .fill_null("UNKNOWN")
+            .alias("_key_value"),
+            pl.lit("").alias("_date_key"),
+        )
+
+    df = df.with_row_index("_row_idx")
+    df = df.with_columns(
+        (
+            pl.col("_row_idx")
+            - pl.col("_row_idx")
+            .min()
+            .over(["invoice_id", "invoice_version", "_key_value", "_date_key"])
+            + 1
+        )
+        .cast(pl.Int64)
+        .alias("_seq")
+    )
+    df = df.drop("_row_idx")
+
+    df = df.with_columns(
+        pl.col("invoice_version").max().over("invoice_id").alias("_latest_version"),
+        (pl.col("invoice_version") == BOLT_ACTION_BASELINE_VERSION)
+        .any()
+        .over("invoice_id")
+        .alias("_has_baseline"),
+    )
+
+    selected = df.filter(
+        pl.col("_has_baseline")
+        & (pl.col("_latest_version") > BOLT_ACTION_BASELINE_VERSION)
+        & (
+            (pl.col("invoice_version") == BOLT_ACTION_BASELINE_VERSION)
+            | (pl.col("invoice_version") == pl.col("_latest_version"))
+        )
+    )
+    if selected.is_empty():
+        return pl.DataFrame()
+
+    join_keys = ["invoice_id", "_key_value", "_date_key", "_seq"]
+
+    baseline = selected.filter(pl.col("invoice_version") == BOLT_ACTION_BASELINE_VERSION).select(
+        *join_keys,
+        pl.col("_latest_version").alias("_comparison_version"),
+        pl.col("source_file").alias("baseline_source_file"),
+        pl.col("_amount").fill_null(0.0).alias("baseline_amount"),
+    )
+    latest = selected.filter(pl.col("invoice_version") == pl.col("_latest_version")).select(
+        *join_keys,
+        pl.col("invoice_version").alias("latest_version"),
+        pl.lit(True).alias("_latest_present"),
+        pl.col("source_file").alias("latest_source_file"),
+        pl.col("_amount").fill_null(0.0).alias("latest_amount_raw"),
+    )
+
+    duplicate_baseline = baseline.height - baseline.select(join_keys).unique().height
+    duplicate_latest = latest.height - latest.select(join_keys).unique().height
+    if duplicate_baseline or duplicate_latest:
+        raise ValueError(
+            f"BOLT Action {claim_category} comparison keys are not unique: "
+            f"v1 duplicates={duplicate_baseline}, latest duplicates={duplicate_latest}"
+        )
+
+    baseline_comparison = baseline.join(latest, on=join_keys, how="left").with_columns(
+        pl.lit(False).alias("_is_added")
+    )
+
+    latest_only = latest.join(baseline.select(join_keys), on=join_keys, how="anti").with_columns(
+        _typed_null(pl.Utf8, "baseline_source_file"),
+        pl.lit(0.0).alias("baseline_amount"),
+        pl.lit(True).alias("_is_added"),
+    )
+
+    result = pl.concat([baseline_comparison, latest_only], how="diagonal_relaxed")
+    result = result.with_columns(
+        pl.col("_latest_present").fill_null(False).alias("_latest_present"),
+        pl.coalesce(pl.col("latest_version"), pl.col("_comparison_version"))
+        .cast(pl.Int64)
+        .alias("latest_version"),
+        pl.col("latest_amount_raw").fill_null(0.0).alias("latest_amount"),
+    )
+    result = result.with_columns(
+        pl.when(pl.col("_is_added"))
+        .then(pl.lit("ADDED"))
+        .when(~pl.col("_latest_present"))
+        .then(pl.lit("REMOVED"))
+        .when(pl.col("latest_amount") < pl.col("baseline_amount") - AMOUNT_TOLERANCE)
+        .then(pl.lit("REDUCED"))
+        .when(pl.col("latest_amount") > pl.col("baseline_amount") + AMOUNT_TOLERANCE)
+        .then(pl.lit("INCREASED"))
+        .otherwise(pl.lit("UNCHANGED"))
+        .alias("revision_status"),
+        (pl.col("latest_amount") - pl.col("baseline_amount")).alias("adjustment"),
+        (pl.col("baseline_amount") - pl.col("latest_amount"))
+        .clip(lower_bound=0.0)
+        .alias("gross_reduction"),
+    )
+
+    seq_suffix = (
+        pl.when(pl.col("_seq") > 1)
+        .then(pl.lit("-") + pl.col("_seq").cast(pl.Utf8))
+        .otherwise(pl.lit(""))
+    )
+    if date_col is not None:
+        claim_pk_expr = (
+            pl.lit("GM-")
+            + pl.col("_key_value")
+            + pl.lit("-")
+            + pl.col("_date_key")
+            + pl.lit(f"-{claim_category}")
+            + seq_suffix
+        )
+    else:
+        claim_pk_expr = (
+            pl.lit("GM-")
+            + pl.col("_key_value")
+            + pl.lit(f"-{claim_category}")
+            + seq_suffix
+        )
+
+    result = result.with_columns(
+        claim_pk_expr.alias("claim_pk"),
+        pl.col("_key_value").alias("transaction_number"),
+        _typed_null(pl.Utf8, "transaction_id"),
+        pl.lit("BOLT_ACTION").alias("project"),
+        pl.col("invoice_id"),
+        pl.lit(BOLT_ACTION_BASELINE_VERSION).cast(pl.Int64).alias("baseline_version"),
+        pl.col("latest_version").cast(pl.Int64).alias("latest_version"),
+        pl.col("revision_status").alias("bill_status"),
+        _typed_null(pl.Date, "bill_approval_date"),
+        (
+            pl.lit(f"BOLT Action {claim_category} v1 to v")
+            + pl.col("latest_version").cast(pl.Utf8)
+            + pl.lit(" comparison: ")
+            + pl.col("revision_status")
+        ).alias("adjustment_reason"),
+        pl.col("baseline_amount").alias("total_cost_usd"),
+        pl.col("baseline_amount").alias("owt_claim_total"),
+        pl.col("latest_amount").alias("owt_adjusted_claim_total"),
+        pl.col("latest_amount").alias("shareable_amount"),
+        _typed_null(pl.Float64, "supplier_allocation_50pct"),
+        pl.col("gross_reduction").alias("reduction_after_tf"),
+        pl.lit("FULL_AMOUNT_NO_TF").alias("allocation_method"),
+        pl.col("baseline_amount").alias("baseline_claim_amount"),
+        pl.lit(0.0).alias("baseline_logistics"),
+        pl.lit(0.0).alias("baseline_crate"),
+        pl.lit(0.0).alias("baseline_pack"),
+        pl.col("latest_amount").alias("latest_claim_amount"),
+        pl.lit(0.0).alias("latest_logistics"),
+        pl.lit(0.0).alias("latest_crate"),
+        pl.lit(0.0).alias("latest_pack"),
+        pl.col("gross_reduction").alias("claim_amount_reduction"),
+        pl.lit(0.0).alias("logistics_reduction"),
+        pl.lit(0.0).alias("crate_cost_reduction"),
+        pl.lit(0.0).alias("pack_cost_reduction"),
+        pl.lit("KEY_MATCH").alias("match_method"),
+    )
+
+    matched = result.filter(pl.col("_latest_present") & ~pl.col("_is_added")).height
+    removed = result.filter(pl.col("revision_status") == "REMOVED").height
+    reduced = result.filter(pl.col("revision_status") == "REDUCED").height
+    added = result.filter(pl.col("revision_status") == "ADDED").height
+    logger.info(
+        "BOLT Action %s v1->latest outcome: rows=%s matched=%s removed=%s reduced=%s added=%s gross_reduction=%s",
+        claim_category,
+        result.height,
+        matched,
+        removed,
+        reduced,
+        added,
+        result["gross_reduction"].sum(),
+    )
+    return result
+
+
+def _build_bolt_action_revision_settlement(
+    battery_history: pl.DataFrame, dealer_history: pl.DataFrame
+) -> pl.DataFrame:
+    battery = _build_bolt_action_category_settlement(
+        battery_history,
+        amount_col="total_costs",
+        key_col="vin",
+        date_col="job_card_date",
+        claim_category="Action-Battery",
+    )
+    dealer = _build_bolt_action_category_settlement(
+        dealer_history,
+        amount_col="totalcost",
+        key_col="src_txn_id",
+        date_col=None,
+        claim_category="Action-Dealer",
+    )
+    frames = [frame for frame in (battery, dealer) if frame.height > 0]
+    if not frames:
+        return pl.DataFrame()
+    return pl.concat(frames, how="diagonal_relaxed")
+
+
 @transform.using(
     output_dataset=Output(OUTPUT_RID),
     bolt_invoice=Input("ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"),
     vitm_invoice=Input("ri.foundry.main.dataset.a8b4f52c-9124-4d65-80e6-f8250d8c3fd7"),
     e101a_invoice_history=Input("ri.foundry.main.dataset.7ccf7fd6-dacf-43e5-9971-ecdac0996a7e"),
+    bolt_action_battery_history=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+        "Datasets/Customers/GM/1) Bolt/Rebilling History/Bolt Action Battery Invoice History"
+    ),
+    bolt_action_dealer_history=Input(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
+        "Datasets/Customers/GM/1) Bolt/Rebilling History/Bolt Action Dealer Invoice History"
+    ),
 )
 def compute(
     output_dataset: LightweightOutput,
     bolt_invoice: LightweightInput,
     vitm_invoice: LightweightInput,
     e101a_invoice_history: LightweightInput,
+    bolt_action_battery_history: LightweightInput,
+    bolt_action_dealer_history: LightweightInput,
 ) -> None:
     bolt = _prepare_regular_settlement(bolt_invoice, "BOLT")
     vitm = _prepare_regular_settlement(vitm_invoice, "VITM")
     e101a = _build_e101a_revision_settlement(e101a_invoice_history.polars())
+    bolt_action = _build_bolt_action_revision_settlement(
+        bolt_action_battery_history.polars(), bolt_action_dealer_history.polars()
+    )
 
     frames = [bolt, vitm]
     if e101a.width > 0:
         frames.append(e101a)
+    if bolt_action.width > 0:
+        frames.append(bolt_action)
     combined = pl.concat(frames, how="diagonal_relaxed")
 
     for column in NUMERIC_COLS:
