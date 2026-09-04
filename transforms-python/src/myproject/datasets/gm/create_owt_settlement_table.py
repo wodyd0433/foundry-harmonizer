@@ -392,6 +392,9 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
         pl.col("transaction_id"),
         pl.col("transaction_number"),
         pl.col("transaction_seq"),
+        # Kept so an unmatched outcome (ADDED/REMOVED lines that have no
+        # Warranty Claim record) can still show which vehicle it belongs to.
+        pl.col("vin"),
         pl.col("source_file").alias("baseline_source_file"),
         pl.col("claim_total_global_amt").fill_null(0.0).alias("baseline_claim_amount"),
         pl.col("logistics_inbound").fill_null(0.0).alias("baseline_logistics"),
@@ -410,6 +413,7 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
         pl.col("transaction_id").alias("latest_transaction_id"),
         pl.col("transaction_number").alias("latest_transaction_number"),
         pl.col("transaction_seq").alias("latest_transaction_seq"),
+        pl.col("vin").alias("latest_vin"),
         pl.lit(True).alias("_latest_present"),
         pl.col("source_file").alias("latest_source_file"),
         pl.col("claim_total_global_amt").fill_null(0.0).alias("latest_claim_amount"),
@@ -447,6 +451,7 @@ def _build_e101a_revision_settlement(history: pl.DataFrame) -> pl.DataFrame:
         pl.col("latest_transaction_id").alias("transaction_id"),
         pl.col("latest_transaction_number").alias("transaction_number"),
         pl.col("latest_transaction_seq").alias("transaction_seq"),
+        pl.col("latest_vin").alias("vin"),
         _typed_null(pl.Utf8, "baseline_source_file"),
         pl.lit(0.0).alias("baseline_claim_amount"),
         pl.lit(0.0).alias("baseline_logistics"),
@@ -660,6 +665,10 @@ def _build_bolt_action_category_settlement(
         pl.col("_latest_version").alias("_comparison_version"),
         pl.col("source_file").alias("baseline_source_file"),
         pl.col("_amount").fill_null(0.0).alias("baseline_amount"),
+        # A line that exists only in v1 (REMOVED) has no Warranty Claim record to
+        # borrow identity from, so the invoice's own VIN is the only place a
+        # reviewer can see which vehicle the removed line belonged to.
+        pl.col("vin").alias("_baseline_vin"),
     )
     latest = selected.filter(pl.col("invoice_version") == pl.col("_latest_version")).select(
         *join_keys,
@@ -667,6 +676,7 @@ def _build_bolt_action_category_settlement(
         pl.lit(True).alias("_latest_present"),
         pl.col("source_file").alias("latest_source_file"),
         pl.col("_amount").fill_null(0.0).alias("latest_amount_raw"),
+        pl.col("vin").alias("_latest_vin"),
     )
 
     duplicate_baseline = baseline.height - baseline.select(join_keys).unique().height
@@ -694,6 +704,7 @@ def _build_bolt_action_category_settlement(
         .cast(pl.Int64)
         .alias("latest_version"),
         pl.col("latest_amount_raw").fill_null(0.0).alias("latest_amount"),
+        pl.coalesce(pl.col("_baseline_vin"), pl.col("_latest_vin")).cast(pl.Utf8).alias("vin"),
     )
     result = result.with_columns(
         pl.when(pl.col("_is_added"))
@@ -737,7 +748,18 @@ def _build_bolt_action_category_settlement(
     result = result.with_columns(
         claim_pk_expr.alias("claim_pk"),
         pl.col("_key_value").alias("transaction_number"),
-        _typed_null(pl.Utf8, "transaction_id"),
+        # Exhibit D's transaction number is GM's Claim ID (it equals
+        # Warranty Claim.claim_id for every line that still exists in the
+        # current invoice), so publish it as transaction_id. The adapter maps
+        # transaction_id to source_item_id, which is what ClaimGuard shows as
+        # the Claim ID; without it a REMOVED line falls back to printing the
+        # internal claim_pk. Battery lines are keyed by VIN + job card date and
+        # carry no claim id in the exhibit, so they stay null.
+        (
+            _typed_null(pl.Utf8, "transaction_id")
+            if date_col is not None
+            else pl.col("_key_value").cast(pl.Utf8).alias("transaction_id")
+        ),
         pl.lit("BOLT_ACTION").alias("project"),
         pl.col("invoice_id"),
         pl.lit(BOLT_ACTION_BASELINE_VERSION).cast(pl.Int64).alias("baseline_version"),
@@ -859,6 +881,9 @@ def compute(
     final_cols = [
         "claim_pk",
         "transaction_id",
+        # Carried so ClaimGuard can identify an outcome whose Warranty Claim no
+        # longer exists (REMOVED lines) or does not exist yet (ADDED lines).
+        "vin",
         "project",
         "invoice_id",
         "bill_status",
