@@ -589,6 +589,7 @@ def _build_bolt_action_category_settlement(
     key_col: str,
     date_col: str | None,
     claim_category: str,
+    source_item_category: str,
 ) -> pl.DataFrame:
     """Compare BOLT Action v1 baseline vs latest quarterly revision, one claim
     population (Battery or Dealer) at a time.
@@ -761,6 +762,10 @@ def _build_bolt_action_category_settlement(
             else pl.col("_key_value").cast(pl.Utf8).alias("transaction_id")
         ),
         pl.lit("BOLT_ACTION").alias("project"),
+        # Explicit Adapter-facing classification. This is the Item's business
+        # population within the Settlement, not an amount component such as
+        # E101A's QDAP/LOGISTICS/CRATE/PACK categories.
+        pl.lit(source_item_category).alias("source_item_category"),
         pl.col("invoice_id"),
         pl.lit(BOLT_ACTION_BASELINE_VERSION).cast(pl.Int64).alias("baseline_version"),
         pl.col("latest_version").cast(pl.Int64).alias("latest_version"),
@@ -820,6 +825,7 @@ def _build_bolt_action_revision_settlement(
         key_col="vin",
         date_col="job_card_date",
         claim_category="Action-Battery",
+        source_item_category="BATTERY",
     )
     dealer = _build_bolt_action_category_settlement(
         dealer_history,
@@ -827,6 +833,7 @@ def _build_bolt_action_revision_settlement(
         key_col="src_txn_id",
         date_col=None,
         claim_category="Action-Dealer",
+        source_item_category="DEALER",
     )
     frames = [frame for frame in (battery, dealer) if frame.height > 0]
     if not frames:
@@ -885,6 +892,7 @@ def compute(
         # longer exists (REMOVED lines) or does not exist yet (ADDED lines).
         "vin",
         "project",
+        "source_item_category",
         "invoice_id",
         "bill_status",
         "bill_approval_date",
