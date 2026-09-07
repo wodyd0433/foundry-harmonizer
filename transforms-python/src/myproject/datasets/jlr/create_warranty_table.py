@@ -164,13 +164,19 @@ def compute(
             pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
             pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
             pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
-            (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(
+            # v3: fill_null(0.0) 추가 — labor/part/extra_cost_tf 중 하나라도 null이면
+            # (Polars null 전파로) 합계 전체가 null이 되고, 이게 다시 인보이스 레벨
+            # group_by 집계에서 0으로 뭉개져 실제 비용이 있는데도 인보이스 총액이
+            # 조용히 £0으로 표시되는 버그가 있었음(MRMASM241231/MRMASM260604에서
+            # 실측 확인 — Labor_Cost 소스 컬럼이 없는 파일에서 재현). 이미 total_cost
+            # (non-TF)에 적용된 것과 동일한 null 방어 패턴을 total_cost_tf에도 적용.
+            (pl.col("labor_cost_tf").fill_null(0.0) + pl.col("part_cost_tf").fill_null(0.0) + pl.col("extra_cost_tf").fill_null(0.0)).alias(
                 WarrantyClaim.total_cost_tf
             ),
             (pl.col("labor_cost_tf") * 1.30).alias(WarrantyClaim.labor_cost_usd_tf),
             (pl.col("part_cost_tf") * 1.30).alias(WarrantyClaim.part_cost_usd_tf),
             (pl.col("extra_cost_tf") * 1.30).alias(WarrantyClaim.extra_cost_usd_tf),
-            ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * 1.30).alias(
+            ((pl.col("labor_cost_tf").fill_null(0.0) + pl.col("part_cost_tf").fill_null(0.0) + pl.col("extra_cost_tf").fill_null(0.0)) * 1.30).alias(
                 WarrantyClaim.total_cost_usd_tf
             ),
             pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
@@ -275,13 +281,15 @@ def compute(
             pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
             pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
             pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
-            (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(
+            # v3: fill_null(0.0) 추가 (QTR 섹션과 동일 사유 — 위 total_cost 필드에
+            # 이미 적용된 null 방어 패턴을 total_cost_tf에도 동일 적용).
+            (pl.col("labor_cost_tf").fill_null(0.0) + pl.col("part_cost_tf").fill_null(0.0) + pl.col("extra_cost_tf").fill_null(0.0)).alias(
                 WarrantyClaim.total_cost_tf
             ),
             (pl.col("labor_cost_tf") * 1.30).alias(WarrantyClaim.labor_cost_usd_tf),
             (pl.col("part_cost_tf") * 1.30).alias(WarrantyClaim.part_cost_usd_tf),
             (pl.col("extra_cost_tf") * 1.30).alias(WarrantyClaim.extra_cost_usd_tf),
-            ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * 1.30).alias(
+            ((pl.col("labor_cost_tf").fill_null(0.0) + pl.col("part_cost_tf").fill_null(0.0) + pl.col("extra_cost_tf").fill_null(0.0)) * 1.30).alias(
                 WarrantyClaim.total_cost_usd_tf
             ),
             pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
@@ -397,13 +405,14 @@ def compute(
             pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
             pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
             pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),
-            (pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")).alias(
+            # v3: fill_null(0.0) 추가 (QTR 섹션과 동일 사유).
+            (pl.col("labor_cost_tf").fill_null(0.0) + pl.col("part_cost_tf").fill_null(0.0) + pl.col("extra_cost_tf").fill_null(0.0)).alias(
                 WarrantyClaim.total_cost_tf
             ),
             (pl.col("labor_cost_tf") * 1.30).alias(WarrantyClaim.labor_cost_usd_tf),
             (pl.col("part_cost_tf") * 1.30).alias(WarrantyClaim.part_cost_usd_tf),
             (pl.col("extra_cost_tf") * 1.30).alias(WarrantyClaim.extra_cost_usd_tf),
-            ((pl.col("labor_cost_tf") + pl.col("part_cost_tf") + pl.col("extra_cost_tf")) * 1.30).alias(
+            ((pl.col("labor_cost_tf").fill_null(0.0) + pl.col("part_cost_tf").fill_null(0.0) + pl.col("extra_cost_tf").fill_null(0.0)) * 1.30).alias(
                 WarrantyClaim.total_cost_usd_tf
             ),
             pl.col("serial_number_list").alias(WarrantyClaim.serial_number),
