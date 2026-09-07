@@ -1,13 +1,14 @@
-"""HKMC Invoice — Groups warranty claims by invoice_id + project to produce Invoice objects.
+"""HKMC Invoice — Groups warranty claims by invoice_id to produce Invoice objects.
 
 HKMC structure:
   - 2 sites (HQ / WA), monthly invoicing
-  - Multiple projects in 1 month/site → one Invoice per project per month per site
-  - invoice_pk = HKMC-{invoice_id}-{project}  (e.g., HKMC-HQ_202604-HQ_2604_001)
+  - Multiple projects in 1 month/site → one Invoice per site per month
+  - invoice_pk = HKMC-{invoice_id}  (e.g., HKMC-HQ_202604)
+  - project column is an array of all projects in that invoice
 
 Also produces:
   - Invoice-Claim link table (one row per claim)
-  - Invoice-Project link table (1:1, one invoice → one project)
+  - Invoice-Project link table (N:M, one invoice → multiple projects)
 """
 
 import polars as pl
@@ -40,12 +41,11 @@ def compute(
     claims_df = hkmc_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null() & pl.col("invoice_id").is_not_null())
 
-    # invoice_pk: one per project per site per month (e.g., HKMC-HQ_202604-HQ_2604_001)
+    # invoice_pk: one per site per month (e.g., HKMC-HQ_202604)
     claims_with_pk = claims_df.with_columns(
         (
             pl.lit(Customer.HKMC) + pl.lit("-")
-            + pl.col("invoice_id").cast(pl.Utf8) + pl.lit("-")
-            + pl.col("project").fill_null("").cast(pl.Utf8)
+            + pl.col("invoice_id").cast(pl.Utf8)
         ).alias("invoice_pk"),
     )
 
@@ -57,7 +57,7 @@ def compute(
     )
     output_link.write_table(link_df)
 
-    # Invoice-Project Link (1:1 — each invoice maps to exactly one project)
+    # Invoice-Project Link (N:M — one invoice can map to multiple projects)
     inv_proj_link = (
         claims_with_pk
         .select(
@@ -72,15 +72,17 @@ def compute(
     # ---------- Exclude refund / rebill claims from cost aggregation ----------
     # For "not_lges_product" projects: exclude only negative (refund) claims,
     #   keeping WA rebill claims in cost sums (재청구 금액은 유지).
-    # For all other projects: if ANY claim in the (invoice_id, project,
+    # For all other projects: if ANY claim in the (invoice_id,
     #   repair_event_pk) group has negative total_cost_tf, exclude the entire
     #   group (both refund and rebill) → "original first-charge only" totals.
+    # Note: refund/rebill pairs never cross project boundaries, so removing
+    #   project from the window produces identical results.
     _is_not_lges = pl.col("project").str.contains("not_lges_product")
     _is_refund = pl.col("total_cost_tf") < 0
     _has_refund_in_group = (
         _is_refund
         .any()
-        .over(["invoice_id", "project", "repair_event_pk"])
+        .over(["invoice_id", "repair_event_pk"])
     )
 
     claims_with_pk = claims_with_pk.with_columns(
@@ -92,8 +94,11 @@ def compute(
 
     _no_refund = ~pl.col("_exclude_from_cost")
 
-    # Invoice aggregation — group by invoice_id + project
-    invoices = claims_with_pk.group_by("invoice_id", "invoice_pk", "project").agg(
+    # Invoice aggregation — group by invoice_id only (projects collected as array)
+    invoices = claims_with_pk.group_by("invoice_id", "invoice_pk").agg(
+        pl.col("project").drop_nulls().unique().sort().alias("project"),
+        pl.concat_str([pl.lit(Customer.HKMC), pl.col("project")], separator="-")
+        .drop_nulls().unique().sort().alias("project_pk"),
         pl.col("invoice_date").first().alias("invoice_date"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").filter(_no_refund).sum().alias("labor_cost"),
@@ -113,14 +118,8 @@ def compute(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.lit(Customer.HKMC).alias(Invoice.customer_id),
-        pl.when(pl.col("project").is_not_null())
-        .then(pl.concat_list(pl.col("project")))
-        .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
-        .alias(Invoice.project),
-        pl.when(pl.col("project").is_not_null())
-        .then(pl.concat_list(pl.lit(Customer.HKMC) + pl.lit("-") + pl.col("project")))
-        .otherwise(pl.lit([], dtype=pl.List(pl.Utf8)))
-        .alias(Invoice.project_pk),
+        pl.col("project").alias(Invoice.project),
+        pl.col("project_pk").alias(Invoice.project_pk),
         pl.col("invoice_date").alias(Invoice.invoice_date),
         pl.col("claim_count").alias(Invoice.claim_count),
         pl.col("labor_cost").alias(Invoice.labor_cost),
@@ -134,7 +133,7 @@ def compute(
         pl.col("extra_cost_usd").alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd").alias(Invoice.total_cost_usd),
         pl.col("claim_categories").alias(Invoice.claim_categories),
-        (pl.lit(Customer.HKMC) + pl.lit(" Invoice ") + pl.col("invoice_id").cast(pl.Utf8) + pl.lit(" ") + pl.col("project").fill_null("").cast(pl.Utf8)).alias(Invoice.title),
+        (pl.lit(Customer.HKMC) + pl.lit(" · ") + pl.col("invoice_id").cast(pl.Utf8)).alias(Invoice.title),
     )
 
     output_dataset.write_table(
