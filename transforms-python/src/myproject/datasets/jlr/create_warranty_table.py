@@ -344,6 +344,9 @@ def compute(
             pl.first("path").alias("invoice_filename"),
             pl.first("inv_invoice_id"),
             pl.first("inv_country"),
+            # 2026-09: JLR 귀책 미확정 건(Cost_category 미분류/Rejected) 여부.
+            # pack_enriched.py에서 status='Pending Liability'인 건에 False로 표시됨.
+            pl.first("_liability_confirmed"),
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -391,7 +394,17 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]).alias(WarrantyClaim.project),  # X590 fallback (미등록 VIN 대비)
+            # 2026-09: JLR 귀책 미확정 건(_liability_confirmed=False)은 project를
+            # "X590-PENDING"으로 분리 표시. 기존 CVR 검증 규칙은 전부
+            # customer_id="JLR" AND project="X590" 기준으로 구독되어 있어
+            # project="X590-PENDING"인 건은 공식 CRITICAL/WARNING 계산에서
+            # 자동으로 제외되면서도 Warranty Claim에는 존재해 참조 가능(예:
+            # JLR Claim Liability Analyzer). JLR 판정이 확정되면 project를
+            # "X590"으로 되돌려 정식 편입.
+            pl.when(pl.col("_liability_confirmed") == False)  # noqa: E712
+            .then(pl.lit("X590-PENDING"))
+            .otherwise(pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]))
+            .alias(WarrantyClaim.project),
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
