@@ -139,12 +139,17 @@ def compute(
             .alias(ClaimLaborItem.labor_code),
         )
         .select(
+            # 2026-09: Phase 4(claim_pk에 claim_category suffix 추가)가 Quarterly/Pack
+            # 분기에만 적용되고 SM 분기는 누락되어 있었음 — Warranty Claim의 claim_pk
+            # (JLR-VIN-Wr_Label-category)와 불일치해 JOIN이 항상 실패, SM 클레임의
+            # labor item이 labor_time_mismatch_jlr/total_labor_cost_outlier_jlr 등
+            # 모든 하류 검증에서 완전히 누락되고 있었음. category suffix 추가로 수정.
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col(ClaimLaborItem.labor_code)],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col("claim_category"), pl.col(ClaimLaborItem.labor_code)],
                 separator="-",
             ).alias(ClaimLaborItem.claim_labor_item_pk),
             pl.concat_str(
-                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label")],
+                [pl.lit(Customer.JLR), pl.col("VIN"), pl.col("Wr_Label"), pl.col("claim_category")],
                 separator="-",
             ).alias(ClaimLaborItem.claim_pk),
             pl.col("VIN").alias(ClaimLaborItem.vin),
