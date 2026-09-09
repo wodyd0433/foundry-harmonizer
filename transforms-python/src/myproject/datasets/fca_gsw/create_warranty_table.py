@@ -57,7 +57,7 @@ import polars as pl
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..fca.utils import assign_repair_event_groups
-from ..shared import MILEAGE_TYPE_MAP
+from ..shared import MILEAGE_TYPE_MAP, repair_shop_id_expr, repair_shop_pk_expr
 
 
 # ---------------------------------------------------------------------------
@@ -150,6 +150,10 @@ def compute(
         pl.col("city_pamir").alias(WarrantyClaim.city),
         # (30) state: null 고정 — GSW는 유럽 인보이스, 미국 주 코드 없음
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # (30a) repair_shop_id: dealer_id_number (GSW 인보이스 100% 보유, 464개 코드).
+        #       정비소명은 repair_workshop 컬럼에 있으나 Warranty Claim 스키마에는
+        #       코드만 싣고 이름/좌표는 Repair Shop 마스터에서 조회한다.
+        repair_shop_id_expr("dealer_id_number").alias(WarrantyClaim.repair_shop_id),
         # (31) invoice_filename: 원본 Excel 파일명
         pl.col("path").alias(WarrantyClaim.invoice_filename),
     )
@@ -304,6 +308,8 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.col(WarrantyClaim.city),
         pl.col(WarrantyClaim.state),
+        pl.col(WarrantyClaim.repair_shop_id),
+        repair_shop_pk_expr(Customer.FCA).alias(WarrantyClaim.repair_shop_pk),
         pl.col(WarrantyClaim.invoice_filename),
     )
 

@@ -26,6 +26,7 @@ from transforms.api import LightweightInput, LightweightOutput, transform, Input
 import polars as pl
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
+from ..shared import repair_shop_id_expr, repair_shop_pk_expr
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -227,6 +228,8 @@ def compute(
         pl.col("harmonizer_voc").cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소 코드(haendler_nr). Excel 원천 100% 보유, 1,711개 코드.
+        repair_shop_id_expr("haendler_nr").alias(WarrantyClaim.repair_shop_id),
         pl.col("harmonizer_source_file_name").alias(WarrantyClaim.invoice_filename),
     )
 
@@ -318,6 +321,11 @@ def compute(
     # PART C: CONCAT + Final output
     # ══════════════════════════════════════════════════════════════════
     result = pl.concat([base, extra_claims], how="diagonal")
+    # Repair Shop FK. Extra 클레임(인보이스 단위, NoVIN)은 repair_shop_id 가 null 이므로
+    # concat_str 가 null 을 전파해 FK 도 null 이 된다.
+    result = result.with_columns(
+        repair_shop_pk_expr(Customer.AUDI).alias(WarrantyClaim.repair_shop_pk),
+    )
     result = result.select(WarrantyClaim.SCHEMA.names())
 
     output_dataset.write_table(result)

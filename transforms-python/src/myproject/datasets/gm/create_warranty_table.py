@@ -12,6 +12,7 @@ import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
+from ..shared import repair_shop_id_expr, repair_shop_pk_expr
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +54,23 @@ def _optional_utf8(df: pl.DataFrame, col_name: str, alias: str | None = None) ->
     if col_name in df.columns:
         return pl.col(col_name).cast(pl.Utf8, strict=False).alias(output_name)
     return pl.lit(None).cast(pl.Utf8).alias(output_name)
+
+
+def _gm_repair_shop_id(df: pl.DataFrame, col_name: str) -> pl.Expr:
+    """GM 정비소 식별자 = BAC(Business Associate Code).
+
+    VITM/BOLT 인보이스의 repairing_dealer_code는 '{region}-{dealer}/{BAC}' 복합값이고
+    E101A는 repair_dealer_bac로 BAC만 제공한다. 두 소스가 같은 정비소를 같은 키로
+    가리키도록 '/' 뒤의 BAC만 남긴다. (실측: VITM 1,830개 코드 → BAC 1,830개로 1:1,
+    E101A BAC 1,106개 중 636개가 VITM과 공유)
+    """
+    if col_name not in df.columns:
+        return pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id)
+    return (
+        repair_shop_id_expr(col_name)
+        .str.replace(r"^.*/", "")
+        .alias(WarrantyClaim.repair_shop_id)
+    )
 
 
 def _optional_iso_alpha2(df: pl.DataFrame, col_name: str) -> pl.Expr:
@@ -280,6 +298,7 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_voc").alias("voc"),
         pl.col("repair_dealer_city").alias("city"),
         pl.col("repair_dealer_state").alias("state"),
+        _gm_repair_shop_id(df, "repairing_dealer_code"),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
 
@@ -374,6 +393,8 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.lit(None).cast(pl.Utf8).alias("voc"),
         pl.lit(None).cast(pl.Utf8).alias("city"),
         pl.lit(None).cast(pl.Utf8).alias("state"),
+        # Battery Replacement(Field Action) 원천에는 정비소 식별자가 없다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
         pl.col("source_file").alias("invoice_filename"),
     )
 
@@ -469,6 +490,8 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.lit(None).cast(pl.Utf8).alias("voc"),
         pl.lit(None).cast(pl.Utf8).alias("city"),
         pl.lit(None).cast(pl.Utf8).alias("state"),
+        # Exhibit D(Dealership Costs)는 집계 리콜 비용이라 정비소 식별자가 없다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
         pl.col("source_file").alias("invoice_filename"),
     )
 
@@ -651,6 +674,7 @@ def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("_voc").alias("voc"),
         _optional_utf8(df, "city"),
         _optional_utf8(df, "state"),
+        _gm_repair_shop_id(df, "repair_dealer_bac"),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
     )
 
@@ -677,7 +701,11 @@ def compute(output_dataset, bolt_source, vitm_source, bolt_battery, bolt_dealer,
 
     result = pl.concat([bolt_df, vitm_df, battery_df, dealer_df, e101a_df], how="diagonal")
     # voc_code: GM 원본에 VOC 코드 없음 → null (voc는 verbatim 합성 텍스트)
-    result = result.with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code))
+    result = result.with_columns(
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
+        # Repair Shop FK. repair_shop_id가 null인 Field Action claim은 FK도 null이 된다.
+        repair_shop_pk_expr(Customer.GM).alias(WarrantyClaim.repair_shop_pk),
+    )
     # Dedup on claim_pk: defensive against any remaining duplicates
     result = result.unique(subset=["claim_pk"], keep="first")
     output_dataset.write_table(result)

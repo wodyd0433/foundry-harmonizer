@@ -355,6 +355,11 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.col(WarrantyClaim.city),
         pl.col(WarrantyClaim.state),
+        # 정비소: GCS Dealer Parsed 는 dealerName/dealerCity/dealerState 만 제공하고
+        # 안정적인 딜러 코드가 없다(딜러명 2,200개). 이름 기반 surrogate ID 발급은
+        # 표기 정규화 품질 검증이 필요해 후속 단계로 미룬다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
         pl.col(WarrantyClaim.invoice_filename),
     )
 

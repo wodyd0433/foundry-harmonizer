@@ -194,6 +194,9 @@ def compute(
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소: VAATZ 인보이스에는 정비 오더 번호(ro_number)만 있고 정비소 식별자가 없다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
 
     )

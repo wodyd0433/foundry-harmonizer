@@ -460,7 +460,13 @@ def compute(
     result = pl.concat(frames) if len(frames) > 1 else frames[0]
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
     # voc_code: JLR 원본(QTR/SM/Pack)에 VOC 코드 없음 → null (voc 텍스트만 존재)
-    result = result.with_columns(pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code))
+    # repair_shop_*: JLR 인보이스의 Supplier_Site_Code 는 자사(LG Energy Solution
+    # Wroclaw) 코드라 정비소가 아니고, 별도 정비소 식별자도 제공되지 않는다.
+    result = result.with_columns(
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
+    )
 
     # ── 환율 적용: invoice_date 기준 GBP_USD asof join → USD 컬럼 재계산 ──
     # 1.30 하드코딩을 일별 실제 환율로 대체. null invoice_date는 1.30 fallback.

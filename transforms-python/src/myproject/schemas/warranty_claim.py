@@ -53,6 +53,12 @@ class WarrantyClaim:
             "voc": pl.Utf8,
             "city": pl.Utf8,
             "state": pl.Utf8,
+            # repair_shop_id: 고객사가 발급한 정비소(딜러) 코드 원본. 고객사 간 코드
+            # 체계가 독립적이라 이 값만으로는 전역 유일하지 않다.
+            "repair_shop_id": pl.Utf8,
+            # repair_shop_pk: Repair Shop 객체를 가리키는 FK("{customer_id}-{repair_shop_id}").
+            # 정비소 정보를 제공하지 않는 고객사의 claim은 두 컬럼 모두 null이다.
+            "repair_shop_pk": pl.Utf8,
             "invoice_filename": pl.Utf8,
         }
     )
@@ -101,6 +107,8 @@ class WarrantyClaim:
         voc,
         city,
         state,
+        repair_shop_id,
+        repair_shop_pk,
         invoice_filename,
     ) = SCHEMA.names()
 

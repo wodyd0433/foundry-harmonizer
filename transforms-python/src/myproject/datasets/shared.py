@@ -48,6 +48,47 @@ def sanitize_nan(df: pl.DataFrame) -> pl.DataFrame:
         pl.when(pl.col(c).is_nan()).then(None).otherwise(pl.col(c)).alias(c) for c in float_cols
     )
 
+# Repair shop(정비소/딜러) 코드에서 "값 없음"을 뜻하는 자리 표시자들.
+# Excel/CSV 파싱 단계에서 빈 셀이 문자열로 남는 경우가 많아 null로 되돌린다.
+REPAIR_SHOP_ID_NULL_TOKENS = ("", "NAN", "NA", "N/A", "NONE", "NULL", "-", "--")
+
+
+def repair_shop_id_expr(col: str) -> pl.Expr:
+    """원천 정비소 코드를 Warranty Claim의 repair_shop_id 형태로 정규화한다.
+
+    공백을 제거하고 자리 표시자 값은 null로 만든다. Excel 파싱에서 숫자 코드가
+    "36443.0"처럼 실수로 읽히는 경우가 있어 소수부도 떼어낸다.
+    """
+    normalized = (
+        pl.col(col)
+        .cast(pl.Utf8, strict=False)
+        .str.strip_chars()
+        .str.replace(r"\.0+$", "")
+    )
+    return (
+        pl.when(normalized.str.to_uppercase().is_in(REPAIR_SHOP_ID_NULL_TOKENS))
+        .then(pl.lit(None, dtype=pl.Utf8))
+        .otherwise(normalized)
+    )
+
+
+def repair_shop_pk_expr(
+    customer_id: "str | pl.Expr",
+    repair_shop_id_col: str = "repair_shop_id",
+) -> pl.Expr:
+    """Repair Shop 객체를 가리키는 FK: "{customer_id}-{repair_shop_id}".
+
+    정비소 코드는 OEM마다 독립적으로 발급되어 서로 충돌하므로 customer_id를 접두어로
+    붙인다. PAG(`pag/_pk.pag_repair_shop_pk_expr`)가 먼저 쓰던 규약과 동일하다.
+
+    customer_id가 행마다 다른 고객사(VW 그룹의 브랜드별 customer_id 등)는 문자열 대신
+    컬럼 식을 넘긴다. 정비소 코드가 null이면 concat_str가 null을 전파해 FK도 null이
+    되고, 정비소를 알 수 없는 claim은 링크되지 않는다.
+    """
+    prefix = pl.lit(customer_id) if isinstance(customer_id, str) else customer_id
+    return pl.concat_str([prefix, pl.col(repair_shop_id_col)], separator="-")
+
+
 # Maps raw mileage type codes from source systems to ECMA-402 unit identifiers.
 # These values are used by the Mileage property's unitsPropertyId display formatting
 # on the Repair Event and Warranty Claim object types.

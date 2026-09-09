@@ -30,6 +30,7 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ...schemas.warranty_claim import WarrantyClaim
+from ..shared import repair_shop_id_expr, repair_shop_pk_expr
 from . import _constants as C
 
 
@@ -100,6 +101,10 @@ def compute(
         pl.first("country_ISO_alpha2").alias("country_ISO_alpha2"),
         pl.first("country_code").alias("country_code"),
         pl.first("project").alias("project"),
+        # 정비소 코드. 한 claim 의 라인들은 같은 대리점에서 나온다. dealer_number 가
+        # 아예 없는 원천(BatterieModule, SEAT_SDD 등)이 섞여 있어 first() 대신
+        # 첫 non-null 을 쓴다.
+        pl.col("dealer_number").drop_nulls().first().alias("dealer_number"),
         # 협의 TF율 조회 키 (brand) + 보증연차 산출용 warranty_start_date. claim 단위 대표값.
         pl.first("brand").alias("brand"),
         pl.first("warranty_start_date").alias("warranty_start_date"),
@@ -141,6 +146,9 @@ def compute(
         _eff_tf_cost("part").alias("_part_cost_tf"),
         _eff_tf_cost("extra").alias("_extra_cost_tf"),
         _eff_tf_cost("total").alias("_total_cost_tf"),
+        # 정비소 코드는 VW 그룹 공통 체계지만 claim 의 customer_id 가 브랜드별이라
+        # Repair Shop FK 도 브랜드별로 갈린다(VW_VW-... / VW_SKODA-...).
+        repair_shop_id_expr("dealer_number").alias(WarrantyClaim.repair_shop_id),
     )
 
     result = priced.select(
@@ -197,6 +205,8 @@ def compute(
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
+        pl.col(WarrantyClaim.repair_shop_id),
+        repair_shop_pk_expr(pl.col("customer_id")).alias(WarrantyClaim.repair_shop_pk),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_filename),
         # ── VW 전용 추가 컬럼 (표준 WarrantyClaim 스키마 외) ──────────────────
         # 원천 authoritative 보증 경과 일수(일). detect_vw_warranty_out 이 claim_pk 로

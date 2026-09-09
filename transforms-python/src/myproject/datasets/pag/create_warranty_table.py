@@ -5,7 +5,7 @@ from transforms.api import transform, Input, Output
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 from ..shared import MILEAGE_TYPE_MAP, DEFAULT_MILEAGE_TYPE
-from ._pk import pag_claim_pk_expr, pag_repair_event_pk_expr
+from ._pk import pag_claim_pk_expr, pag_repair_event_pk_expr, pag_repair_shop_pk_expr
 
 
 @transform.using(
@@ -212,6 +212,10 @@ def compute(output, common, doc_j1, doc_12v):
         "voc",
         "city",
         "state",
+        # 정비소: Common Table의 dealId를 그대로 쓴다. PAG Repair Shop 테이블도 같은
+        # 값으로 repair_shop_pk를 만들므로 정규화를 끼우면 FK가 어긋난다.
+        pl.col("dealId").alias(WarrantyClaim.repair_shop_id),
+        pag_repair_shop_pk_expr().alias(WarrantyClaim.repair_shop_pk),
         "invoice_filename",
     ).sort("claim_pk")
 

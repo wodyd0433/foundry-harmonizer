@@ -22,7 +22,7 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
-from ..shared import MILEAGE_TYPE_MAP
+from ..shared import MILEAGE_TYPE_MAP, repair_shop_id_expr, repair_shop_pk_expr
 
 
 def _build_warranty_claim(
@@ -211,10 +211,15 @@ def _build_warranty_claim(
         pl.col("Defect_description").alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소: BMW는 코드(Dealer_number)만 제공하고 이름/주소는 인보이스에 없다.
+        repair_shop_id_expr("Dealer_number").alias(WarrantyClaim.repair_shop_id),
         pl.col("_source_filename").alias(WarrantyClaim.invoice_filename),
     )
 
-    result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
+    result = result.with_columns(
+        pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP),
+        repair_shop_pk_expr(Customer.BMW).alias(WarrantyClaim.repair_shop_pk),
+    )
     return result.filter(pl.col(WarrantyClaim.total_cost) != 0.0)
 
 

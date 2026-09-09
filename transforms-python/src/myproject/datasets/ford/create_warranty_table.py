@@ -292,6 +292,10 @@ def compute(
         pl.col(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소: enriched claims 에 Repair_Dealer_Code 가 있으나 실측 커버리지가 46%
+        # (395/850)에 불과해 이번 단계에서는 채우지 않는다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
         pl.col("source_filename").alias(WarrantyClaim.invoice_filename),
         # ─── TF Rate 추적 컬럼 (enrich 에서 산정) ─────────────────
         pl.col("tf_rate_confirmed"),       # Ford 협의 확정 TF율 (미확정 시 null)

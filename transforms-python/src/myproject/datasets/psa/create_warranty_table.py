@@ -19,7 +19,7 @@ from ...schemas.warranty_claim import WarrantyClaim
 
 @transform.using(
     output_dataset=Output(
-        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA Warranty Claim",
+        "ri.foundry.main.dataset.f32582a0-5dbd-4ea4-b3c3-7ff9c1481726",
         checks=WarrantyClaim.checks(),
     ),
     psa_unified=Input("ri.foundry.main.dataset.c067f526-567a-4ef9-b8fd-b7cc9197213f"),
@@ -149,6 +149,10 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
         pl.col("city").alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소: PSA 원천의 partner_id 는 distinct 7건짜리 파트너 계정이라 정비소
+        # 식별자로 쓸 수 없고, city 도 445,876행 중 129행만 채워져 있다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
         pl.col("source_file").alias(WarrantyClaim.invoice_filename),
 
     )

@@ -10,18 +10,8 @@ from ...schemas.customer import Customer
 from ...schemas.repair_shop_yearly_cost import RepairShopYearlyCost
 from ..shared import sanitize_nan
 
-PAG_REPAIR_SHOP_YEARLY_COST = (
-    "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-    "/Datasets/Customers/PAG/6. Harmonize/PAG Repair Shop Yearly Cost"
-)
-REPAIR_SHOP_YEARLY_COST = (
-    "/LG Energy Solution-33d359/[application] Agentic Claim Processing"
-    "/Datasets/Ontology/Repair Shop Yearly Cost"
-)
-
-
-def _standardize(df: pl.DataFrame) -> pl.DataFrame:
-    return df.select(RepairShopYearlyCost.SCHEMA.names()).cast(RepairShopYearlyCost.SCHEMA)
+PAG_REPAIR_SHOP_YEARLY_COST = "ri.foundry.main.dataset.4f363f5e-0445-46e6-afc2-e976d98f861b"
+REPAIR_SHOP_YEARLY_COST = "ri.foundry.main.dataset.71c71b22-06fb-4ff9-b62d-b47adb0436e3"
 
 
 @transform.using(
@@ -41,3 +31,7 @@ def compute(
     standardized = [_standardize(df) for df in frames]
     result = pl.concat(standardized, how="vertical")
     output_dataset.write_table(sanitize_nan(result))
+
+
+def _standardize(df: pl.DataFrame) -> pl.DataFrame:
+    return df.select(RepairShopYearlyCost.SCHEMA.names()).cast(RepairShopYearlyCost.SCHEMA)

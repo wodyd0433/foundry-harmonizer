@@ -129,6 +129,9 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("voc").alias(WarrantyClaim.voc),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소: Volvo 원천의 supplier_* 는 자사(LGES) 코드이고 정비소 식별자는 없다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
         pl.col("filename_invoice").alias(WarrantyClaim.invoice_filename),
     ).collect()
 

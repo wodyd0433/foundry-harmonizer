@@ -313,6 +313,11 @@ def compute(
         .alias(WarrantyClaim.invoice_date),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.state),
+        # 정비소: 원천에 Dealer_Account 가 있으나 코드가 국가별로 재사용되어
+        # (예: 00491/GB vs 004400/FR) Repair_Country 를 포함한 복합 키가 필요하다.
+        # 이번 단계에서는 채우지 않는다.
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
     )
 
     # -----------------------------------------------------------

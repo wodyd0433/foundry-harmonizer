@@ -9,6 +9,7 @@ Common_Freightcost 합성 클레임 포함 (AUDI FG 방식과 동일):
 import polars as pl
 from transforms.api import transform, Input, Output
 
+from myproject.datasets.shared import repair_shop_id_expr, repair_shop_pk_expr
 from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.warranty_claim import WarrantyClaim
 
@@ -38,6 +39,8 @@ def compute(source, output):
     base_result = base_df.with_columns(
         C.claim_pk_expr().alias(WarrantyClaim.claim_pk),
         C.repair_event_pk_expr().alias(WarrantyClaim.repair_event_pk),
+        # 정비소 코드(Händlernummer). customer_id 가 브랜드별이라 FK 도 브랜드별로 갈린다.
+        repair_shop_id_expr("dealer_number").alias(WarrantyClaim.repair_shop_id),
     )
 
     # 표준 WarrantyClaim 스키마 매핑
@@ -94,6 +97,8 @@ def compute(source, output):
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
+        pl.col(WarrantyClaim.repair_shop_id),
+        repair_shop_pk_expr(pl.col("customer_id")).alias(WarrantyClaim.repair_shop_pk),
         pl.col("source_file_name").alias(WarrantyClaim.invoice_filename),
     )
 
@@ -171,6 +176,9 @@ def compute(source, output):
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
+        # freight 합성 클레임은 인보이스 단위라 정비소가 특정되지 않는다.
+        pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.repair_shop_id),
+        pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.repair_shop_pk),
         pl.col("_source_file_name").alias(WarrantyClaim.invoice_filename),
     )
 

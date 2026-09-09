@@ -11,6 +11,7 @@ import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ....schemas.warranty_claim import WarrantyClaim
+from ...shared import repair_shop_id_expr, repair_shop_pk_expr
 from . import _constants as C
 
 
@@ -56,6 +57,9 @@ def compute(
         pl.first("country_ISO_alpha2").alias("country_ISO_alpha2"),
         pl.first("country_code").alias("country_code"),
         pl.first("project").alias("project"),
+        # 정비소 코드. FS 와 동일하게 dealer_number 가 없는 원천이 섞일 수 있어
+        # first() 대신 첫 non-null 을 쓴다.
+        pl.col("dealer_number").drop_nulls().first().alias("dealer_number"),
         pl.first("brand").alias("brand"),
         pl.first("warranty_start_date").alias("warranty_start_date"),
         pl.first("invoice_id").alias("invoice_id"),
@@ -88,6 +92,8 @@ def compute(
         _eff_tf_cost("part").alias("_part_cost_tf"),
         _eff_tf_cost("extra").alias("_extra_cost_tf"),
         _eff_tf_cost("total").alias("_total_cost_tf"),
+        # FS 와 동일 규약: Repair Shop FK 는 claim 의 브랜드별 customer_id 를 접두어로 쓴다.
+        repair_shop_id_expr("dealer_number").alias(WarrantyClaim.repair_shop_id),
     )
 
     result = priced.select(
@@ -137,6 +143,8 @@ def compute(
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.voc),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.city),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
+        pl.col(WarrantyClaim.repair_shop_id),
+        repair_shop_pk_expr(pl.col("customer_id")).alias(WarrantyClaim.repair_shop_pk),
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_filename),
         # NOTE: 원천 warranty_duration_days(LAUFZEIT) 는 표준 WarrantyClaim 스키마 외
         # 컬럼이므로 FA WC 출력에서는 제외한다. (위 협의 TF 버킷 계산은 aggregated 의
