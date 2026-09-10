@@ -40,16 +40,28 @@ def compute(output, common, doc_j1, doc_12v):
         pl.col("customerComplaintDate").first().alias("occurrence_date"),
         pl.col("vehicleAcceptanceDate").first().alias("received_date"),
         # costs: origin → labor/part/extra/total_cost
+        # Extra Cost = handling + landing + third party(외주) 비용.
         pl.col("wage_origin").sum().alias("labor_cost"),
         pl.col("material_origin").sum().alias("part_cost"),
-        (pl.col("handling_origin") + pl.col("landing_origin")).sum().alias("extra_cost"),
-        (pl.col("wage_origin") + pl.col("material_origin") + pl.col("handling_origin") + pl.col("landing_origin"))
+        (pl.col("handling_origin") + pl.col("landing_origin") + pl.col("third_party_origin"))
+        .sum()
+        .alias("extra_cost"),
+        (
+            pl.col("wage_origin")
+            + pl.col("material_origin")
+            + pl.col("handling_origin")
+            + pl.col("landing_origin")
+            + pl.col("third_party_origin")
+        )
         .sum()
         .alias("total_cost"),
         # costs: sum → _tf columns
+        # total_cost_tf는 PPN 원본 total(고객 청구 총액)을 그대로 쓴다.
         pl.col("wage_sum").sum().alias("labor_cost_tf"),
         pl.col("material_sum").sum().alias("part_cost_tf"),
-        (pl.col("handling_sum") + pl.col("landing_sum")).sum().alias("extra_cost_tf"),
+        (pl.col("handling_sum") + pl.col("landing_sum") + pl.col("third_party_sum"))
+        .sum()
+        .alias("extra_cost_tf"),
         pl.col("total_sum").sum().alias("total_cost_tf"),
         # serial numbers / dtc from common
         # Common Table은 dtc_code로 바뀌었지만 이 데이터셋의 스키마 필드명은 dtc다.

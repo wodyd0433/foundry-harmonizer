@@ -6,6 +6,11 @@ from ...schemas.claim_extra_item import ClaimExtraItem
 from ...schemas.customer import Customer
 from ._pk import pag_claim_extra_item_pk_expr, pag_claim_pk_expr
 
+# extra_code 값. PK(claim_pk + extra_code)의 일부이므로 변경하면 기존 PK가 바뀐다.
+LANDING_EXTRA_CODE = "Landing"
+HANDLING_EXTRA_CODE = "Handling"
+THIRD_PARTY_EXTRA_CODE = "Third Party"
+
 
 @transform.using(
     output=Output(
@@ -32,8 +37,10 @@ def compute(output, common, mob_j1, mob_12v):
             "exchange_rate_to_usd",
             "handling_origin",
             "landing_origin",
+            "third_party_origin",
             "handling_sum",
             "landing_sum",
+            "third_party_sum",
             "technical_factor",
             "project",
             "customer_id",
@@ -46,16 +53,25 @@ def compute(output, common, mob_j1, mob_12v):
     # 2. Split into Landing and Handling rows
     # ══════════════════════════════════════════════════════════════
     landing = cm.with_columns(
-        pl.lit("Landing").alias("extra_code"),
+        pl.lit(LANDING_EXTRA_CODE).alias("extra_code"),
         pl.col("landing_origin").fill_nan(None).alias("extra_cost"),
         pl.col("landing_sum").fill_nan(None).alias("extra_cost_tf"),
     )
     handling = cm.with_columns(
-        pl.lit("Handling").alias("extra_code"),
+        pl.lit(HANDLING_EXTRA_CODE).alias("extra_code"),
         pl.col("handling_origin").fill_nan(None).alias("extra_cost"),
         pl.col("handling_sum").fill_nan(None).alias("extra_cost_tf"),
     )
-    cm = pl.concat([landing, handling])
+    # Third Party(외주) 비용은 PPN이 항상 청구하는 항목이 아니다. 값이 없는 claim까지
+    # 0원짜리 항목을 만들면 Extra Item이 두 배로 불어나므로 실제 금액이 있는 행만 남긴다.
+    third_party = cm.with_columns(
+        pl.lit(THIRD_PARTY_EXTRA_CODE).alias("extra_code"),
+        pl.col("third_party_origin").fill_nan(None).alias("extra_cost"),
+        pl.col("third_party_sum").fill_nan(None).alias("extra_cost_tf"),
+    ).filter(
+        (pl.col("extra_cost").fill_null(0) != 0) | (pl.col("extra_cost_tf").fill_null(0) != 0)
+    )
+    cm = pl.concat([landing, handling, third_party])
     cm = cm.with_columns(
         (pl.col("extra_cost") * pl.col("exchange_rate_to_usd")).fill_nan(None).alias("extra_cost_usd"),
         (pl.col("extra_cost_tf") * pl.col("exchange_rate_to_usd")).fill_nan(None).alias("extra_cost_usd_tf"),
@@ -162,7 +178,7 @@ def compute(output, common, mob_j1, mob_12v):
         how="left",
     )
     cm = cm.with_columns(
-        pl.when((pl.col("extra_description") == "") | (pl.col("extra_code") == "Landing"))
+        pl.when((pl.col("extra_description") == "") | (pl.col("extra_code") != HANDLING_EXTRA_CODE))
         .then(None)
         .otherwise(pl.col("extra_description"))
         .alias("extra_description"),
