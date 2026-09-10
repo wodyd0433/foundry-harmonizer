@@ -12,7 +12,8 @@ import polars as pl
 from transforms.api import Input, Output, transform
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
-from ..shared import repair_shop_id_expr, repair_shop_pk_expr
+from ..shared import repair_shop_pk_expr
+from ._repair_shop import gm_repair_shop_id_expr
 
 
 # ---------------------------------------------------------------------------
@@ -57,20 +58,13 @@ def _optional_utf8(df: pl.DataFrame, col_name: str, alias: str | None = None) ->
 
 
 def _gm_repair_shop_id(df: pl.DataFrame, col_name: str) -> pl.Expr:
-    """GM 정비소 식별자 = BAC(Business Associate Code).
+    """GM 정비소 식별자 = BAC. 소스에 코드 컬럼이 없으면 null이다.
 
-    VITM/BOLT 인보이스의 repairing_dealer_code는 '{region}-{dealer}/{BAC}' 복합값이고
-    E101A는 repair_dealer_bac로 BAC만 제공한다. 두 소스가 같은 정비소를 같은 키로
-    가리키도록 '/' 뒤의 BAC만 남긴다. (실측: VITM 1,830개 코드 → BAC 1,830개로 1:1,
-    E101A BAC 1,106개 중 636개가 VITM과 공유)
+    BAC 추출 규칙은 gm/_repair_shop.py가 소유한다(정비소 마스터도 같은 규칙을 쓴다).
     """
     if col_name not in df.columns:
         return pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.repair_shop_id)
-    return (
-        repair_shop_id_expr(col_name)
-        .str.replace(r"^.*/", "")
-        .alias(WarrantyClaim.repair_shop_id)
-    )
+    return gm_repair_shop_id_expr(col_name).alias(WarrantyClaim.repair_shop_id)
 
 
 def _optional_iso_alpha2(df: pl.DataFrame, col_name: str) -> pl.Expr:

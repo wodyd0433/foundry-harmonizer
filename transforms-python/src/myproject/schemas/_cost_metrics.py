@@ -131,6 +131,51 @@ def aggregation_exprs() -> list[pl.Expr]:
     return exprs
 
 
+# ---------------------------------------------------------------------------
+# Warranty Claim(온톨로지 테이블) 원본 매핑
+# ---------------------------------------------------------------------------
+# Common Table 같은 상세 원천이 없는 고객사는 Warranty Claim에서 정비소 지표를
+# 집계한다. Warranty Claim은 handling/landing을 extra_cost 하나로 합쳐 들고 있어
+# 두 base는 채울 수 없고(total에는 포함되어 있다), 교체 모듈 수량이 없어 per_part
+# 지표도 채울 수 없다. 채우지 못하는 컬럼은 null로 두어 "값이 0"과 구분한다.
+CLAIM_SOURCE_COLUMNS: dict[tuple[str, str], str] = {
+    ("part", "usd"): "part_cost_usd",
+    ("part", "usd_tf"): "part_cost_usd_tf",
+    ("labor", "usd"): "labor_cost_usd",
+    ("labor", "usd_tf"): "labor_cost_usd_tf",
+    ("total", "usd"): "total_cost_usd",
+    ("total", "usd_tf"): "total_cost_usd_tf",
+}
+
+
+def claim_aggregation_exprs() -> list[pl.Expr]:
+    """Warranty Claim에서 채울 수 있는 비용 지표만 집계한다.
+
+    group_by(...).agg(*claim_aggregation_exprs()) 형태로 사용하고, 나머지 컬럼은
+    claim_null_cost_columns()로 이어서 붙인다.
+    """
+    exprs: list[pl.Expr] = []
+    for (base, scale), column in CLAIM_SOURCE_COLUMNS.items():
+        exprs.append(pl.col(column).mean().alias(avg_name(base, scale)))
+        exprs.append(pl.col(column).sum().alias(sum_name(base, scale)))
+    return exprs
+
+
+def claim_null_cost_columns() -> list[pl.Expr]:
+    """Warranty Claim으로 채울 수 없는 비용 지표를 null 컬럼으로 만든다.
+
+    집계 컨텍스트에서 리터럴을 쓰지 않도록 group_by 이후 with_columns에서 붙인다.
+    """
+    filled = {avg_name(base, scale) for base, scale in CLAIM_SOURCE_COLUMNS} | {
+        sum_name(base, scale) for base, scale in CLAIM_SOURCE_COLUMNS
+    }
+    return [
+        pl.lit(None, dtype=pl.Float64).alias(name)
+        for name in COST_COLUMN_NAMES
+        if name not in filled
+    ]
+
+
 def round_cost_columns(df: pl.DataFrame, decimals: int = 4) -> pl.DataFrame:
     """부동소수 잡음을 제거한다. 기존 transform들과 같은 자릿수를 쓴다."""
     return df.with_columns([pl.col(c).round(decimals) for c in COST_COLUMN_NAMES])

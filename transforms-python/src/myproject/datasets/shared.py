@@ -74,7 +74,7 @@ def repair_shop_id_expr(col: str) -> pl.Expr:
 
 def repair_shop_pk_expr(
     customer_id: "str | pl.Expr",
-    repair_shop_id_col: str = "repair_shop_id",
+    repair_shop_id: "str | pl.Expr" = "repair_shop_id",
 ) -> pl.Expr:
     """Repair Shop 객체를 가리키는 FK: "{customer_id}-{repair_shop_id}".
 
@@ -82,11 +82,15 @@ def repair_shop_pk_expr(
     붙인다. PAG(`pag/_pk.pag_repair_shop_pk_expr`)가 먼저 쓰던 규약과 동일하다.
 
     customer_id가 행마다 다른 고객사(VW 그룹의 브랜드별 customer_id 등)는 문자열 대신
-    컬럼 식을 넘긴다. 정비소 코드가 null이면 concat_str가 null을 전파해 FK도 null이
-    되고, 정비소를 알 수 없는 claim은 링크되지 않는다.
+    컬럼 식을 넘긴다. repair_shop_id도 컬럼 이름 대신 식을 넘길 수 있어, 원본 코드를
+    가공해야 하는 고객사(GM의 BAC 추출 등)가 같은 규약을 그대로 쓸 수 있다.
+
+    정비소 코드가 null이면 concat_str가 null을 전파해 FK도 null이 되고, 정비소를 알 수
+    없는 claim은 링크되지 않는다.
     """
     prefix = pl.lit(customer_id) if isinstance(customer_id, str) else customer_id
-    return pl.concat_str([prefix, pl.col(repair_shop_id_col)], separator="-")
+    shop_id = pl.col(repair_shop_id) if isinstance(repair_shop_id, str) else repair_shop_id
+    return pl.concat_str([prefix, shop_id], separator="-")
 
 
 # Maps raw mileage type codes from source systems to ECMA-402 unit identifiers.
