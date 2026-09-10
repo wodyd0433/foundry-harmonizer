@@ -32,7 +32,7 @@ Confirmed mapping (2026-04-07):
   (10) received_date        = null 고정            (GSW에 없음)
   (11) country              = harmonizer_market    (Finland typo 수정 포함)
   (12) market               = market_code
-  (13) invoice_id           = null 고정            (pre-invoice 단계, GSW에 없음)
+  (13) invoice_id           = path 파일명에서 월/월 범위 파싱
   (14) invoice_date         = harmonizer_invoice_date (월초 기준일, 100% non-null)
   (15) project              = project              ("GSW")
   (16) labor_cost           = SUM(labor_cost)      from FCA GSW Claim Labor Item
@@ -70,6 +70,11 @@ from ..shared import MILEAGE_TYPE_MAP, repair_shop_id_expr, repair_shop_pk_expr
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
 REPAIR_EVENT_MILEAGE_TOLERANCE = 80  # km 단위 (DT/RU 50 miles ≈ 80 km)
+INVOICE_ID_PATTERN = r"_([A-Za-z]+(?:[-_][A-Za-z]+)* \d{4})(?:_|\.xlsx$)"
+
+
+def _invoice_id_from_path(path_column: str = "path") -> pl.Expr:
+    return pl.col(path_column).cast(pl.Utf8).str.extract(INVOICE_ID_PATTERN, 1)
 
 
 @transform.using(
@@ -127,7 +132,7 @@ def compute(
         pl.col("market_code").alias(WarrantyClaim.market),
         # (13) invoice_id: parse from invoice_filename (path)
         #      e.g. "LG ES _Batteries HV_May 2026_SV.xlsx" → "May 2026"
-        pl.col("path").cast(pl.Utf8).str.extract(r"_([A-Za-z]+ \d{4})_[^_]*\.xlsx", 1).alias(WarrantyClaim.invoice_id),
+        _invoice_id_from_path("path").alias(WarrantyClaim.invoice_id),
         # (14) invoice_date: 전처리에서 월초로 정규화한 기준일
         #      - harmonizer_invoice_date: accounting_date와 같은 연월의 1일
         pl.col("harmonizer_invoice_date").alias(WarrantyClaim.invoice_date),
