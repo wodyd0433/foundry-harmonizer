@@ -251,8 +251,16 @@ def compute(
             pl.col("repair_date").alias(WarrantyClaim.repair_date),
             pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.country_name),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.country_ISO_alpha2),
+            # 2026-09: SM은 원본에 별도 Country 컬럼이 없어 country_codes JOIN을
+            # 적용할 수 없지만, market 필드 자체가 이미 "Name (XX)" 형식(예:
+            # "United Kingdom (GB)")이라 위에서 괄호를 뗀 "country" 컬럼(국가명)이
+            # 이미 계산되어 있었음에도 아래에서 계속 null로 버려지고 있었음
+            # (2026-07-26 전체 고객사 country→country_name/country_ISO_alpha2
+            # 스키마 마이그레이션 시 SM/Pack만 후속 lookup 미비로 임시 null 처리된 채
+            # 방치된 기술 부채). country 컬럼을 country_name으로, market의 괄호 안
+            # 코드를 country_ISO_alpha2로 연결.
+            pl.col("country").alias(WarrantyClaim.country_name),
+            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.country_ISO_alpha2),
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
@@ -327,6 +335,8 @@ def compute(
             pl.first("repair_date"),
             pl.first("occurrence_date"),
             pl.first("market"),
+            pl.first("country_name"),
+            pl.first("country_ISO_alpha2"),
             pl.first("invoice_date"),
             pl.first("vehicle_name"),
             pl.first("mileage"),
@@ -389,9 +399,15 @@ def compute(
             pl.col("repair_date").alias(WarrantyClaim.repair_date),
             pl.col("occurrence_date").alias(WarrantyClaim.occurrence_date),
             pl.lit(None).cast(pl.Date).alias(WarrantyClaim.received_date),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.country_name),
-            pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.country_ISO_alpha2),
-            pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
+            # 2026-09: pack_enriched.py에 country_codes JOIN 추가로 country_name/
+            # country_ISO_alpha2가 채워짐(이전엔 Pack만 무조건 null 처리되어
+            # Handling Cost Reduction Pack JLR(USA 클레임 대상) 규칙이 실제 USA
+            # 클레임이 있어도 전혀 발동하지 못했음). Pack의 market은 이미 순수
+            # ISO alpha2 코드(예: "US")이고 QTR처럼 "Name (XX)" 포맷이 아니므로
+            # regex 추출 없이 직접 alias.
+            pl.col("country_name").alias(WarrantyClaim.country_name),
+            pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
+            pl.col("market").alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
             # 2026-09: JLR 귀책 미확정 건(_liability_confirmed=False)은 project를
