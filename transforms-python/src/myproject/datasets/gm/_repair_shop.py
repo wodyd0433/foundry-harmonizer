@@ -20,6 +20,7 @@ import polars as pl
 
 from ...schemas.customer import Customer
 from ...schemas.repair_shop import RepairShop
+from ..repair_shop_from_claims import DEALER_MASTER_SCHEMA
 from ..shared import repair_shop_id_expr, repair_shop_pk_expr
 
 # 소스별 정비소 코드 컬럼
@@ -68,6 +69,8 @@ def gm_dealer_master(frames: list[pl.DataFrame]) -> pl.DataFrame:
             pl.col(RepairShop.region).drop_nulls().first(),
             pl.col(RepairShop.country_iso_alpha2).drop_nulls().first(),
         )
+        .select(DEALER_MASTER_SCHEMA.names())
+        .cast(DEALER_MASTER_SCHEMA)
     )
 
 
