@@ -23,7 +23,7 @@ from ...schemas.customer import Customer
     vw_dataset=Input("ri.foundry.main.dataset.3bb78af6-eca1-41c8-b6f4-eac9b3dff0f7", checks=Invoice.checks(prefix=Customer.VW)),
     vw_fg_dataset=Input("ri.foundry.main.dataset.294d8a3e-1e9d-4796-ae9c-f5af1e6e145c", checks=Invoice.checks(prefix=Customer.VW + " FG")),
     audi_fg_dataset=Input("ri.foundry.main.dataset.f7210aa8-fdb6-458f-aee4-2128329e08e2", checks=Invoice.checks(prefix=Customer.AUDI + " FG")),
-    #vw_fa_dataset=Input("ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6", checks=Invoice.checks(prefix=Customer.VW + " FA")),
+    vw_fa_dataset=Input("ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6", checks=Invoice.checks(prefix=Customer.VW + " FA")),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -41,7 +41,7 @@ def compute(
     vw_dataset: LightweightInput,
     vw_fg_dataset: LightweightInput,
     audi_fg_dataset: LightweightInput,
-    #vw_fa_dataset: LightweightInput,
+    vw_fa_dataset: LightweightInput,
 ) -> None:
     result = pl.concat(
         [
@@ -59,7 +59,7 @@ def compute(
             vw_dataset.polars(),
             vw_fg_dataset.polars(),
             audi_fg_dataset.polars(),
-            #vw_fa_dataset.polars(),
+            vw_fa_dataset.polars(),
         ],
         how="diagonal",
     )

@@ -1,12 +1,9 @@
-"""VW FA Harmonized — VW_FA_Combined → Harmonizer 전처리 (category="Action").
+"""VW FA Harmonized — VW_FA_Combined → Harmonizer preprocessing.
 
-FS ``vw/create_harmonized_table`` 와 동일 로직:
-  1. PK 생성용 필수 키(vin/repair_date) null 행 제거
-  2. customer_id = VW_{brand}
-  3. TF=100 역산 cost (*_cost_tf100 = cost / (abs(tf)/100); tf null/0 → 100 간주)
-  4. repair_event_pk = {customer_id}-{vin}-{repair_date}-Action
-  5. demounted_pjt / mounted_pjt (PN→PJT 마스터 line 단위 조회)
-차이: category="Action", 실제 전표번호(invoice_id) 통과 보존.
+The Downloader owns the atomic FA invoice provenance contract. This transform validates
+and preserves that contract without deriving invoice or source identities. Technical
+provenance is retained only in this harmonized dataset; ontology-shaped outputs do not
+expose it.
 """
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
@@ -14,10 +11,76 @@ from transforms.api import Input, LightweightInput, LightweightOutput, Output, t
 from . import _constants as C
 
 _DEFAULT_TF_PERCENT = 100.0
+_REQUIRED_INVOICE_PROVENANCE = (
+    "source_file_id",
+    "invoice_group_key",
+    "invoice_id_source",
+)
+
+
+def _clean_string(column: str) -> pl.Expr:
+    value = pl.col(column).cast(pl.Utf8, strict=False).str.strip_chars()
+    return pl.when(value == "").then(pl.lit(None, dtype=pl.Utf8)).otherwise(value)
+
+
+def _normalized_invoice_id(column: str = "invoice_id") -> pl.Expr:
+    """Return the Downloader-compatible comparison identity for an actual invoice ID."""
+    return _clean_string(column).str.replace_all(r"\s+", "").str.to_uppercase()
+
+
+def require_invoice_technical_fields(df: pl.LazyFrame) -> pl.LazyFrame:
+    """Atomically require and validate the upstream FA invoice provenance contract.
+
+    No fallback is permitted. In particular, raw invoice IDs and source file identities
+    must never be promoted into ``invoice_group_key`` in this repository.
+    """
+    columns = set(df.collect_schema().names())
+    missing = [column for column in _REQUIRED_INVOICE_PROVENANCE if column not in columns]
+    if missing:
+        raise ValueError(
+            "VW FA invoice provenance contract is missing required upstream columns: "
+            + ", ".join(missing)
+        )
+    if "invoice_id" not in columns:
+        raise ValueError(
+            "VW FA invoice provenance contract is missing business column: invoice_id"
+        )
+
+    normalized = df.with_columns(
+        _clean_string("source_file_id").alias("source_file_id"),
+        _clean_string("invoice_group_key").alias("invoice_group_key"),
+        _clean_string("invoice_id_source").alias("invoice_id_source"),
+        _clean_string("invoice_id").alias("invoice_id"),
+    ).with_columns(_normalized_invoice_id().alias("_normalized_invoice_id"))
+
+    actual_present = pl.col("_normalized_invoice_id").is_not_null()
+    valid_group = pl.when(actual_present).then(
+        pl.col("invoice_group_key")
+        == pl.concat_str([pl.lit("ID-"), pl.col("_normalized_invoice_id")])
+    ).otherwise(
+        pl.col("invoice_group_key").str.contains(r"^FILE-[0-9a-f]{64}$")
+    )
+    valid_source = pl.when(actual_present).then(
+        pl.col("invoice_id_source") == "source_report_metadata"
+    ).otherwise(pl.col("invoice_id_source") == "absent")
+
+    failures = normalized.select(
+        pl.col("source_file_id").is_null().sum().alias("missing_source_file_id"),
+        pl.col("invoice_group_key").is_null().sum().alias("missing_invoice_group_key"),
+        pl.col("invoice_id_source").is_null().sum().alias("missing_invoice_id_source"),
+        (~valid_group.fill_null(False)).sum().alias("invalid_invoice_group_key"),
+        (~valid_source.fill_null(False)).sum().alias("invalid_invoice_id_source"),
+    ).collect().row(0, named=True)
+    invalid = {name: count for name, count in failures.items() if count}
+    if invalid:
+        details = ", ".join(f"{name}={count}" for name, count in invalid.items())
+        raise ValueError(f"Invalid VW FA invoice provenance contract: {details}")
+
+    return normalized.drop("_normalized_invoice_id")
 
 
 def _back_calculate_to_tf100(cost_col: str) -> pl.Expr:
-    """cost(post-TF) → TF=100 기준 역산. reversal 상계를 위해 abs(tf) 사용, tf null/0→100."""
+    """cost(post-TF) → TF=100 baseline; null/zero TF is treated as 100."""
     safe_tf = (
         pl.when(pl.col("tf").is_null() | (pl.col("tf") == 0))
         .then(pl.lit(_DEFAULT_TF_PERCENT))
@@ -36,23 +99,17 @@ def compute(
     module_pn_master: LightweightInput,
     output_dataset: LightweightOutput,
 ) -> None:
-    base = vw_fa_combined.polars(lazy=True).filter(
+    base = require_invoice_technical_fields(vw_fa_combined.polars(lazy=True)).filter(
         pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null()
     )
     df = base.with_columns(
         pl.col("country_ISO_alpha2").cast(pl.Utf8, strict=False).alias("country_ISO_alpha2"),
         pl.col("country_name").cast(pl.Utf8, strict=False).alias("country_name"),
-        # customer_id = VW_{brand}
         C.customer_id_expr(base).alias("customer_id"),
-        # TF=100 역산 cost
         _back_calculate_to_tf100("part_cost").alias("part_cost_tf100"),
         _back_calculate_to_tf100("labor_cost").alias("labor_cost_tf100"),
         _back_calculate_to_tf100("extra_cost").alias("extra_cost_tf100"),
         _back_calculate_to_tf100("total_cost").alias("total_cost_tf100"),
-    ).with_columns(
-        # repair_event_pk = {customer_id}-{vin}-{repair_date}-Action (Option X)
-        C.repair_event_pk_expr().alias("repair_event_pk"),
-    )
-    # demounted_pjt / mounted_pjt (line 단위 PN→PJT)
+    ).with_columns(C.repair_event_pk_expr().alias("repair_event_pk"))
     df = C.add_demounted_mounted_pjt(df, module_pn_master.polars(lazy=True))
     output_dataset.write_table(df)

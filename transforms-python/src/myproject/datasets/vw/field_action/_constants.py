@@ -5,8 +5,10 @@
   repair event). PK 빌더는 FS 함수에 ``category="Action"`` 을 넘겨 재사용.
 - 협의 TF 도 category="Action" 으로 마스터 조회 (FS 는 "Specific"). Negotiated TF 마스터에
   ``category='Action'`` 요율행 추가 필요.
-- invoice: ``invoice_id = Belastungsnummer``(전표번호), ``invoice_pk`` 에 날짜 미포함
-  (invoice_date 는 외부 CS 값 = 후행/가변 → PK 불변성 위해 제외).
+- invoice: ``invoice_id`` 는 실제 Belastungsnummer만 보존(없으면 null), invoice는 full
+  ``invoice_group_key``로 묶는다. ``ID-<normalized-id>``는 기존 actual-ID PK 형식
+  ``{customer_id}-<normalized-id>-Action``을 유지하고, missing-ID 그룹은
+  ``{customer_id}-FILE-<sha256>-Action``을 쓴다. 날짜는 PK에서 제외한다.
 - 헤더 집계 키 = ``claim_key``(Antragsnummer) — FS 대리점 분기 그대로 (KTSL = dealership).
 """
 
@@ -90,18 +92,25 @@ def line_seq_pk_expr(customer_id_col: str = "customer_id") -> pl.Expr:
     return FS.line_seq_pk_expr(customer_id_col, category=CLAIM_CATEGORY)
 
 
-def invoice_pk_expr(customer_id_col: str = "customer_id") -> pl.Expr:
-    """FA invoice_pk = '{customer_id}-{invoice_id(Belastungsnummer)}-Action'.
+def invoice_pk_expr(
+    customer_id_col: str = "customer_id", group_key_col: str = "invoice_group_key"
+) -> pl.Expr:
+    """Return the compatible actual-ID PK or the opaque FILE-hash PK.
 
-    invoice = 차변/대변 전표(Belastungsnummer). invoice_date 는 외부 CS 값(후행·가변)
-    이라 PK 에 포함하지 않는다(불변성 확보 → 나중에 날짜가 채워져도 재키 없음).
-    선결: customer_id / invoice_id 컬럼 존재.
+    Grouping still uses the complete ``invoice_group_key``. Only the PK rendering removes
+    the contract's ``ID-`` discriminator so existing actual-ID invoices are not rekeyed.
+    ``FILE-`` is retained and is validated upstream as a SHA-256 value, preventing a raw
+    or path-like source identity from leaking into an ontology key.
     """
+    group_key = pl.col(group_key_col)
+    pk_identity = pl.when(group_key.str.starts_with("ID-")).then(
+        group_key.str.slice(3)
+    ).otherwise(group_key)
     return pl.concat_str(
         [
             pl.col(customer_id_col),
             pl.lit("-"),
-            pl.col("invoice_id"),
+            pk_identity,
             pl.lit("-" + CLAIM_CATEGORY),
         ]
     )

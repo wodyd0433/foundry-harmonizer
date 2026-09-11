@@ -1,72 +1,231 @@
-"""VW FA Invoice — 전표(Belastungsnummer) 단위 (category="Action").
+"""VW FA Invoice and schema-preserving invoice links.
 
-FA Warranty Claim 을 invoice_pk(= {customer_id}-{invoice_id(Belastungsnummer)}-Action)
-단위로 집계 → 1 invoice(전표) = N claim. ClaimGuard 최상위 진입 그레인.
+Invoices are grouped by the full approved ``invoice_group_key`` from VW_FA_Harmonized.
+Business ``invoice_id`` remains nullable. For compatibility, an ``ID-<normalized-id>``
+group keeps the historical ``{customer_id}-<normalized-id>-Action`` PK; a missing-ID
+group uses ``{customer_id}-FILE-<sha256>-Action``.
 
-FS 대비 차이:
-  - invoice_id = 실제 전표번호(Belastungsnummer). invoice_pk 에 날짜 미포함(불변).
-  - invoice_date = 외부 CS 값(후행) → 현재 null. FS 는 project+합성날짜로 invoice 를 묶었음.
-  - 비용은 Warranty Claim 의 협의 TF 적용액(*_cost_tf)을 합산 (FS 동일).
+A later missing-ID → known-ID enrichment would therefore rekey the invoice. Supporting
+that transition requires an explicit migration and old-to-new key mapping; this transform
+deliberately does not create a stateful mapping.
 """
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
 from ....schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 from . import _constants as C
+from .create_harmonized_table import require_invoice_technical_fields
 
 
-@transform.using(
-    output_dataset=Output(C.OUTPUT_INVOICE, checks=Invoice.checks()),
-    output_link=Output(C.OUTPUT_INVOICE_CLAIM_LINK, checks=InvoiceClaimLink.checks()),
-    output_invoice_project_link=Output(C.OUTPUT_INVOICE_PROJECT_LINK, checks=InvoiceProjectLink.checks()),
-    vw_warranty_claim=Input(C.OUTPUT_WARRANTY_CLAIM),
-)
-def compute(
-    output_dataset: LightweightOutput,
-    output_link: LightweightOutput,
-    output_invoice_project_link: LightweightOutput,
-    vw_warranty_claim: LightweightInput,
-) -> None:
-    claims_df = vw_warranty_claim.polars()
+def _clean_string_expr(column: str) -> pl.Expr:
+    value = pl.col(column).cast(pl.Utf8, strict=False).str.strip_chars()
+    return pl.when(value == "").then(pl.lit(None, dtype=pl.Utf8)).otherwise(value)
 
-    # invoice_pk = {customer_id}-{invoice_id}-Action (날짜 미포함; invoice_date 가 null 이어도 생성)
-    claims_with_pk = claims_df.filter(
-        pl.col("invoice_id").is_not_null() & pl.col("project").is_not_null()
-    ).with_columns(C.invoice_pk_expr().alias("invoice_pk"))
 
-    # ─── Invoice ↔ Claim Link (claim 1건 = 1행) ──────────────────────────
-    link_df = claims_with_pk.select(
-        pl.col("invoice_pk").alias(InvoiceClaimLink.invoice_pk),
-        pl.col("claim_pk").alias(InvoiceClaimLink.claim_pk),
-        pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
+def _normalized_actual_id_expr(column: str = "_actual_invoice_id") -> pl.Expr:
+    return _clean_string_expr(column).str.replace_all(r"\s+", "").str.to_uppercase()
+
+
+def _raise_on_rows(frame: pl.DataFrame, message: str) -> None:
+    if frame.height:
+        raise ValueError(f"{message}; conflicting_rows={frame.height}")
+
+
+def _claim_invoice_lookup(harmonized: pl.DataFrame) -> pl.DataFrame:
+    """Build one validated invoice-group mapping per customer claim."""
+    keyed = (
+        C.add_pk_columns(require_invoice_technical_fields(harmonized.lazy()))
+        .with_columns(C.claim_pk_expr().alias("claim_pk"))
+        .collect()
     )
-    output_link.write_table(link_df)
 
-    # ─── Invoice ↔ Project Link (N:M; 한 전표가 여러 project 포함 가능) ──────
-    inv_proj_link = (
-        claims_with_pk.select(
-            pl.col("invoice_pk"),
-            (pl.col("customer_id") + pl.lit("-") + pl.col("project").fill_null("")).alias("project_pk"),
-        )
-        .filter(pl.col("invoice_pk").is_not_null() & pl.col("project_pk").is_not_null())
+    missing_claim_keys = keyed.filter(
+        pl.col("customer_id").is_null() | pl.col("claim_pk").is_null()
+    )
+    _raise_on_rows(missing_claim_keys, "VW FA harmonized rows have null claim identity")
+
+    claim_groups = keyed.group_by(["customer_id", "claim_pk"]).agg(
+        pl.col("invoice_group_key").n_unique().alias("_group_count")
+    )
+    _raise_on_rows(
+        claim_groups.filter(pl.col("_group_count") != 1),
+        "Each VW FA (customer_id, claim_pk) must map to exactly one invoice_group_key",
+    )
+
+    actual_ids = keyed.with_columns(
+        _normalized_actual_id_expr("invoice_id").alias("_normalized_actual_invoice_id"),
+        _clean_string_expr("invoice_id").alias("_display_invoice_id"),
+    )
+    group_actual_ids = actual_ids.group_by(["customer_id", "invoice_group_key"]).agg(
+        pl.col("_normalized_actual_invoice_id")
+        .drop_nulls()
+        .n_unique()
+        .alias("_normalized_actual_id_count"),
+        pl.col("_display_invoice_id")
+        .drop_nulls()
         .unique()
+        .sort()
+        .first()
+        .alias("_actual_invoice_id"),
     )
-    output_invoice_project_link.write_table(inv_proj_link)
+    _raise_on_rows(
+        group_actual_ids.filter(pl.col("_normalized_actual_id_count") > 1),
+        "Each VW FA invoice_group_key may contain at most one normalized actual invoice ID",
+    )
 
-    # ─── Invoice (전표 단위 집계, 1 invoice = N claim) ───────────────────────
-    invoices = claims_with_pk.group_by("invoice_pk").agg(
-        pl.col("customer_id").first().alias("customer_id"),
-        pl.col("project").drop_nulls().unique().sort().alias("project"),
+    claim_map = keyed.select(
+        "customer_id", "claim_pk", "invoice_group_key"
+    ).unique()
+    return claim_map.join(
+        group_actual_ids.select(
+            "customer_id", "invoice_group_key", "_actual_invoice_id"
+        ),
+        on=["customer_id", "invoice_group_key"],
+        how="left",
+        validate="m:1",
+    )
+
+
+def _validated_claim_mapping(claim_invoice_lookup: pl.DataFrame) -> pl.DataFrame:
+    required = {"claim_pk", "customer_id", "invoice_group_key", "_actual_invoice_id"}
+    missing = sorted(required - set(claim_invoice_lookup.columns))
+    if missing:
+        raise ValueError("Claim invoice lookup is missing columns: " + ", ".join(missing))
+
+    lookup = claim_invoice_lookup.with_columns(
+        _clean_string_expr("invoice_group_key").alias("invoice_group_key"),
+        _clean_string_expr("_actual_invoice_id").alias("_actual_invoice_id"),
+        _normalized_actual_id_expr().alias("_normalized_actual_invoice_id"),
+    )
+    _raise_on_rows(
+        lookup.filter(pl.col("invoice_group_key").is_null()),
+        "All VW FA claims must have an invoice_group_key before joining",
+    )
+    actual_present = pl.col("_normalized_actual_invoice_id").is_not_null()
+    valid_group = pl.when(actual_present).then(
+        pl.col("invoice_group_key")
+        == pl.concat_str([pl.lit("ID-"), pl.col("_normalized_actual_invoice_id")])
+    ).otherwise(
+        pl.col("invoice_group_key").str.contains(r"^FILE-[0-9a-f]{64}$")
+    )
+    _raise_on_rows(
+        lookup.filter(~valid_group.fill_null(False)),
+        "Claim invoice lookup contains an invalid invoice_group_key; raw/path-like source identities are forbidden",
+    )
+
+    claim_groups = lookup.group_by(["customer_id", "claim_pk"]).agg(
+        pl.col("invoice_group_key").n_unique().alias("_group_count")
+    )
+    _raise_on_rows(
+        claim_groups.filter(pl.col("_group_count") != 1),
+        "Each VW FA (customer_id, claim_pk) must map to exactly one invoice_group_key",
+    )
+
+    group_actual = lookup.group_by(["customer_id", "invoice_group_key"]).agg(
+        pl.col("_normalized_actual_invoice_id")
+        .drop_nulls()
+        .n_unique()
+        .alias("_normalized_actual_id_count"),
+        pl.col("_actual_invoice_id")
+        .drop_nulls()
+        .unique()
+        .sort()
+        .first()
+        .alias("_deterministic_invoice_id"),
+    )
+    _raise_on_rows(
+        group_actual.filter(pl.col("_normalized_actual_id_count") > 1),
+        "Each VW FA invoice_group_key may contain at most one normalized actual invoice ID",
+    )
+
+    claim_map = lookup.select(
+        "customer_id", "claim_pk", "invoice_group_key"
+    ).unique()
+    return claim_map.join(
+        group_actual.select(
+            "customer_id", "invoice_group_key", "_deterministic_invoice_id"
+        ).rename({"_deterministic_invoice_id": "_actual_invoice_id"}),
+        on=["customer_id", "invoice_group_key"],
+        how="left",
+        validate="m:1",
+    )
+
+
+def _build_invoice_outputs(
+    claims: pl.DataFrame, claim_invoice_lookup: pl.DataFrame
+) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
+    """Build Invoice, InvoiceClaimLink, and InvoiceProjectLink at group grain."""
+    missing_claim_identity = claims.filter(
+        pl.col("customer_id").is_null() | pl.col("claim_pk").is_null()
+    )
+    _raise_on_rows(missing_claim_identity, "VW FA Warranty Claim has null claim identity")
+
+    duplicate_claims = (
+        claims.group_by(["customer_id", "claim_pk"])
+        .len()
+        .filter(pl.col("len") != 1)
+    )
+    _raise_on_rows(
+        duplicate_claims,
+        "VW FA Warranty Claim must have one row per (customer_id, claim_pk)",
+    )
+    _raise_on_rows(
+        claims.filter(pl.col("project").is_null()),
+        "VW FA Warranty Claim has null project; invoice rows cannot be dropped silently",
+    )
+
+    mapping = _validated_claim_mapping(claim_invoice_lookup)
+    claims_with_pk = claims.join(
+        mapping,
+        on=["claim_pk", "customer_id"],
+        how="left",
+        validate="1:1",
+    )
+    _raise_on_rows(
+        claims_with_pk.filter(pl.col("invoice_group_key").is_null()),
+        "All VW FA claims must have exactly one invoice_group_key before joining",
+    )
+    claims_with_pk = claims_with_pk.with_columns(
+        pl.col("_actual_invoice_id").alias("invoice_id"),
+        C.invoice_pk_expr().alias("invoice_pk"),
+    )
+
+    claim_link = (
+        claims_with_pk.select(
+            pl.col("invoice_pk").alias(InvoiceClaimLink.invoice_pk),
+            pl.col("claim_pk").alias(InvoiceClaimLink.claim_pk),
+            pl.col("repair_event_pk").alias(InvoiceClaimLink.repair_event_pk),
+        )
+        .unique()
+        .select(InvoiceClaimLink.SCHEMA.names())
+        .cast(InvoiceClaimLink.SCHEMA)
+    )
+
+    project_link = (
+        claims_with_pk.select(
+            pl.col("invoice_pk").alias(InvoiceProjectLink.invoice_pk),
+            pl.concat_str([pl.col("customer_id"), pl.col("project")], separator="-")
+            .alias(InvoiceProjectLink.project_pk),
+        )
+        .unique()
+        .select(InvoiceProjectLink.SCHEMA.names())
+        .cast(InvoiceProjectLink.SCHEMA)
+    )
+
+    invoices = claims_with_pk.group_by(
+        ["customer_id", "invoice_group_key", "invoice_pk"]
+    ).agg(
+        pl.col("project").unique().sort().alias("project"),
         pl.concat_str([pl.col("customer_id"), pl.col("project")], separator="-")
-        .drop_nulls().unique().sort().alias("project_pk"),
-        pl.col("invoice_date").first().alias("invoice_date"),  # WC.invoice_date 승계(현재 C.INVOICE_DATE)
-        pl.col("invoice_id").first().alias("invoice_id"),
+        .unique().sort().alias("project_pk"),
+        pl.col("invoice_date").drop_nulls().sort().first().alias("invoice_date"),
+        pl.col("_actual_invoice_id").drop_nulls().unique().sort().first().alias("invoice_id"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
         pl.col("part_cost_tf").sum().alias("part_cost"),
         pl.col("extra_cost_tf").sum().alias("extra_cost"),
         pl.col("total_cost_tf").sum().alias("total_cost"),
-        pl.col("currency_code").drop_nulls().mode().first().alias("currency_code"),
+        pl.col("currency_code").drop_nulls().mode().sort().first().alias("currency_code"),
         pl.col("exchange_rate_to_usd").mean().alias("exchange_rate_to_usd"),
         pl.col("labor_cost_usd_tf").sum().alias("labor_cost_usd"),
         pl.col("part_cost_usd_tf").sum().alias("part_cost_usd"),
@@ -75,7 +234,7 @@ def compute(
         pl.col("claim_category").drop_nulls().unique().sort().alias("claim_categories"),
     )
 
-    result = invoices.select(
+    invoice = invoices.select(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
         pl.col("invoice_id").alias(Invoice.invoice_id),
         pl.col("customer_id").alias(Invoice.customer_id),
@@ -94,8 +253,35 @@ def compute(
         pl.col("extra_cost_usd").alias(Invoice.extra_cost_usd),
         pl.col("total_cost_usd").alias(Invoice.total_cost_usd),
         pl.col("claim_categories").alias(Invoice.claim_categories),
-        (pl.lit("VW FA Invoice ") + pl.col("invoice_id")).alias(Invoice.title),
+        pl.when(pl.col("invoice_id").is_not_null())
+        .then(pl.lit("VW FA Invoice ") + pl.col("invoice_id"))
+        .otherwise(pl.lit("VW FA Invoice"))
+        .alias(Invoice.title),
+    ).select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
+
+    return invoice, claim_link, project_link
+
+
+@transform.using(
+    output_dataset=Output(C.OUTPUT_INVOICE, checks=Invoice.checks()),
+    output_link=Output(C.OUTPUT_INVOICE_CLAIM_LINK, checks=InvoiceClaimLink.checks()),
+    output_invoice_project_link=Output(
+        C.OUTPUT_INVOICE_PROJECT_LINK, checks=InvoiceProjectLink.checks()
+    ),
+    vw_warranty_claim=Input(C.OUTPUT_WARRANTY_CLAIM),
+    vw_harmonized=Input(C.OUTPUT_HARMONIZED),
+)
+def compute(
+    output_dataset: LightweightOutput,
+    output_link: LightweightOutput,
+    output_invoice_project_link: LightweightOutput,
+    vw_warranty_claim: LightweightInput,
+    vw_harmonized: LightweightInput,
+) -> None:
+    lookup = _claim_invoice_lookup(vw_harmonized.polars())
+    invoice, claim_link, project_link = _build_invoice_outputs(
+        vw_warranty_claim.polars(), lookup
     )
-    output_dataset.write_table(
-        result.select(Invoice.SCHEMA.names()).cast(Invoice.SCHEMA)
-    )
+    output_dataset.write_table(invoice)
+    output_link.write_table(claim_link)
+    output_invoice_project_link.write_table(project_link)

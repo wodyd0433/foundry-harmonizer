@@ -6,7 +6,7 @@ import polars as pl
 
 from myproject.datasets.bmw.create_invoice_table import _build_invoice
 from myproject.datasets.vw.create_invoice_table import compute as compute_vw_invoice
-from myproject.datasets.vw.field_action.create_invoice_table import compute as compute_vw_fa_invoice
+from myproject.datasets.vw.field_action.create_invoice_table import _build_invoice_outputs
 from myproject.schemas.invoice import Invoice, InvoiceProjectLink
 
 
@@ -120,19 +120,17 @@ def test_multi_project_invoice_collects_unique_sorted_projects_and_keeps_links()
         },
         schema_overrides={"invoice_date": pl.Date},
     )
-    source = MagicMock()
-    source.polars.return_value = claims
-    invoice_output = MagicMock()
-    claim_link_output = MagicMock()
-    project_link_output = MagicMock()
-
-    compute_vw_fa_invoice._compute_func(
-        invoice_output, claim_link_output, project_link_output, source
+    lookup = pl.DataFrame(
+        {
+            "claim_pk": ["SYNTH-C1", "SYNTH-C2", "SYNTH-C3"],
+            "customer_id": ["VW_VW"] * 3,
+            "invoice_group_key": ["ID-SYNTH-INV"] * 3,
+            "_actual_invoice_id": ["SYNTH-INV"] * 3,
+        }
     )
 
-    invoice = invoice_output.write_table.call_args.args[0]
-    project_link = project_link_output.write_table.call_args.args[0].sort("project_pk")
-    claim_link = claim_link_output.write_table.call_args.args[0]
+    invoice, claim_link, project_link = _build_invoice_outputs(claims, lookup)
+    project_link = project_link.sort("project_pk")
     assert invoice["project"].to_list() == [["A", "B"]]
     assert invoice["project_pk"].to_list() == [["VW_VW-A", "VW_VW-B"]]
     assert project_link["project_pk"].to_list() == ["VW_VW-A", "VW_VW-B"]

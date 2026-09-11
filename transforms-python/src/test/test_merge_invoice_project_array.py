@@ -44,7 +44,7 @@ def _invoice_row(index: int) -> pl.DataFrame:
 def test_merge_invoice_accepts_project_and_project_pk_arrays():
     output = MagicMock()
     inputs = []
-    for index in range(14):
+    for index in range(15):
         input_mock = MagicMock()
         input_mock.polars.return_value = _invoice_row(index)
         inputs.append(input_mock)
@@ -53,8 +53,8 @@ def test_merge_invoice_accepts_project_and_project_pk_arrays():
 
     actual = output.write_table.call_args.args[0]
     assert actual.schema == Invoice.SCHEMA
-    assert actual.height == 14
-    assert actual["invoice_pk"].n_unique() == 14
+    assert actual.height == 15
+    assert actual["invoice_pk"].n_unique() == 15
     assert actual["project"].dtype == pl.List(pl.Utf8)
     assert actual["project_pk"].dtype == pl.List(pl.Utf8)
     first = actual.filter(pl.col("invoice_pk") == "INV-0")
@@ -62,7 +62,7 @@ def test_merge_invoice_accepts_project_and_project_pk_arrays():
     assert first["project_pk"].to_list() == [["SYNTH-A", "SYNTH-B"]]
 
 
-def test_terminal_merge_functions_exclude_vw_fa_inputs():
-    assert "vw_fa_dataset" not in signature(compute._compute_func).parameters
-    assert "vw_fa_link" not in signature(merge_claim_links._compute_func).parameters
-    assert "vw_fa_link" not in signature(merge_project_links._compute_func).parameters
+def test_terminal_merge_functions_include_vw_fa_inputs():
+    assert "vw_fa_dataset" in signature(compute._compute_func).parameters
+    assert "vw_fa_link" in signature(merge_claim_links._compute_func).parameters
+    assert "vw_fa_link" in signature(merge_project_links._compute_func).parameters
