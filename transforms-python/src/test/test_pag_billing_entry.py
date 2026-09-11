@@ -73,7 +73,8 @@ def test_pag_billing_entry_maps_common_table_to_the_billing_contract():
             "claim_pk": "PAG-WP0SYNTHVIN000001-CLAIM-A-9600000001",
             "claim_id": "CLAIM-A",
             "vin": "WP0SYNTHVIN000001",
-            "invoice_pk": "PAG-12V-1608429407-2026-02-01",
+            # project는 invoice_pk에서 제외된다.
+            "invoice_pk": "PAG-1608429407-2026-02-01",
             "invoice_id": "1608429407",
             "billing_round": 1,
             "entry_type": "Original",

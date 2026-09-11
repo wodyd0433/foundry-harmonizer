@@ -16,7 +16,7 @@ claim_extra_item_pk        {claim_pk}-{extra_code}
 dtc_pk                     {claim_pk}-{dtc}-{seq}
 repair_event_pk            PAG-{vin}-{repair_date | claimNo}
 project_pk                 PAG-{project}
-invoice_pk                 PAG-{project}-{invoice_id}-{invoice_date}
+invoice_pk                 PAG-{invoice_id}-{invoice_date}  (invoice_date가 없으면 PAG-{invoice_id})
 vehicle_repair_history_pk  PAG-{vin}-{debit_note_number}_{customerStatementId}-{report_id}
 repair_shop_pk             PAG-{dealId}
 repair_shop_yearly_cost_pk PAG-{dealId}-{repair_year}
@@ -215,19 +215,30 @@ def pag_project_pk_expr(project_col: str = PROJECT) -> pl.Expr:
 
 def pag_invoice_pk_expr(
     *,
-    project_col: str = PROJECT,
     invoice_id_col: str = "invoice_id",
     invoice_date_col: str = "invoice_date",
 ) -> pl.Expr:
-    """Invoice PK. invoice는 project + invoice_id + invoice_date 단위로 묶인다."""
-    return pl.concat_str(
-        [
-            pl.lit(Customer.PAG),
-            pl.col(project_col).fill_null(""),
-            pl.col(invoice_id_col).cast(pl.Utf8),
-            pl.col(invoice_date_col).cast(pl.Utf8),
-        ],
-        separator="-",
+    """Invoice PK. invoice는 invoice_id + invoice_date 단위로 묶인다.
+
+    project는 PK에서 제외한다. PPN은 하나의 인보이스(같은 invoice_id/invoice_date)로
+    J1과 J1PA claim을 함께 청구하는데, project를 PK에 넣으면 실제로는 한 장인
+    인보이스가 프로젝트 수만큼 쪼개져 Invoice 객체와 Excel 파일이 중복 생성된다.
+
+    invoice_date는 아직 인보이스가 발행되지 않은(청구서 PDF가 들어오지 않은) claim에서
+    비어 있을 수 있다. 이때는 날짜 조각을 빼고 `PAG-{invoice_id}` 형태로 만든다.
+    concat_str은 인자 중 하나라도 null이면 결과가 null이 되어 PK가 통째로 사라지므로,
+    null을 그대로 흘려보내지 않고 여기서 명시적으로 처리한다.
+    """
+    invoice_id = pl.col(invoice_id_col).cast(pl.Utf8).fill_null("")
+    return (
+        pl.when(pl.col(invoice_date_col).is_null())
+        .then(pl.concat_str([pl.lit(Customer.PAG), invoice_id], separator="-"))
+        .otherwise(
+            pl.concat_str(
+                [pl.lit(Customer.PAG), invoice_id, pl.col(invoice_date_col).cast(pl.Utf8)],
+                separator="-",
+            )
+        )
     )
 
 

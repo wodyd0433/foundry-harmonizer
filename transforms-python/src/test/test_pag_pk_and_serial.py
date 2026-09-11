@@ -119,7 +119,8 @@ def test_invoice_and_project_pk():
         pag_project_pk_expr().alias("project_pk"),
     ).row(0, named=True)
 
-    assert row["invoice_pk"] == "PAG-J1-INV-9-2024-07-01"
+    # project는 PK에서 제외된다 (한 인보이스에 J1/J1PA가 함께 청구됨).
+    assert row["invoice_pk"] == "PAG-INV-9-2024-07-01"
     assert row["project_pk"] == "PAG-J1"
 
 

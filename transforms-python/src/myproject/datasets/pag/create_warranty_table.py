@@ -127,6 +127,14 @@ def compute(output, common, doc_j1, doc_12v):
 
     agg = agg.join(voc_agg, on=["vin", "claimNo"], how="left")
 
+    # ── 3b. invoice_id 보완 ──
+    # 기본값은 Common Table의 transaction_number(PPN 청구서 번호)다. 청구서 PDF가 아직
+    # 들어오지 않아 transaction_number가 없는 claim은 debit note 번호로 대신 채운다.
+    # (비워 두면 Invoice 객체와 Claim-Invoice 링크에서 통째로 빠진다.)
+    agg = agg.with_columns(
+        pl.coalesce(pl.col("invoice_id"), pl.col("debit_note_number")).alias("invoice_id"),
+    )
+
     # ── 4. Compute derived columns ──
     agg = agg.with_columns(
         pl.col("repairStartDate").str.to_date("%Y-%m-%d", strict=False).alias("repair_date"),
