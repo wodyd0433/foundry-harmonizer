@@ -49,6 +49,11 @@ from transforms.api import (
 EMAIL_DATASET = "ri.foundry.main.dataset.6e070145-799f-411a-98d8-db5420ee30f5"
 GM_WARRANTY_CLAIM = "ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"
 BOLT_INVOICE_PROCESSED = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
+# Pre-deduplication layer. "Was my workbook parsed?" must be answered here: the
+# processed layer keeps only one row per transaction, so a workbook that lost the
+# dedup tiebreak to a later resend vanishes from it entirely even though it parsed
+# perfectly well.
+BOLT_INVOICE_STACKED = "ri.foundry.main.dataset.d2407610-34b1-4132-82f7-bfd1c6ada8c0"
 BOLT_REBILLING_PARSED = "ri.foundry.main.dataset.5e33b346-d9bb-418b-8b92-2fdb038d5b71"
 WARRANTY_CLAIM = "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d"
 WARRANTY_CLAIM_CONTESTABLE_COST = "ri.foundry.main.dataset.fea1da43-8dd1-4000-9cbb-8fe6385cbcf5"
@@ -79,6 +84,10 @@ STATUS_READY = "Ready"
 STATUS_IN_PROGRESS = "In progress"
 STATUS_NOT_RECOGNISED = "Not recognized"
 STATUS_UNTRACKED = "Not tracked"
+# A workbook that parsed but whose every row was replaced by a later send of the same
+# bill. Distinct from Not recognized on purpose: nothing went wrong, so the operator
+# needs no action, and reporting it as a failure would be a false alarm.
+STATUS_SUPERSEDED = "Superseded"
 
 SUBMISSION_INVOICE = "INVOICE"
 SUBMISSION_REBILLING = "REBILLING"
@@ -141,12 +150,28 @@ def _claim_state(
     )
 
 
-def _file_to_invoice(claim_state: pl.DataFrame, rebilling: pl.DataFrame) -> pl.DataFrame:
+def _file_to_invoice(
+    claim_state: pl.DataFrame, rebilling: pl.DataFrame, stacked: pl.DataFrame
+) -> pl.DataFrame:
     """Map each source workbook to the invoice IDs it carries.
 
-    A first-issue invoice is linked through the harmonized claim table, a rebilling
-    response through the parsed rebilling sheets, which name their own attachment.
+    Three sources, deliberately unioned rather than ranked. The harmonized claim table
+    and the parsed rebilling sheets only know about workbooks that survived
+    deduplication, so a bill resent under a new filename erases the earlier send from
+    both. The stacked layer predates dedup and still remembers it, which is what lets a
+    superseded submission keep reporting the invoice it actually delivered.
     """
+    from_stacked = (
+        stacked.select(
+            pl.col("source_file").cast(pl.String).str.strip_chars().alias("source_filename"),
+            pl.col("invoice_id").cast(pl.String),
+        )
+        .filter(
+            pl.col("source_filename").is_not_null()
+            & (pl.col("source_filename") != "")
+            & pl.col("invoice_id").is_not_null()
+        )
+    )
     from_invoice = (
         claim_state.select("source_filename", "invoice_id")
         .filter(pl.col("source_filename").is_not_null() & (pl.col("source_filename") != ""))
@@ -165,7 +190,9 @@ def _file_to_invoice(claim_state: pl.DataFrame, rebilling: pl.DataFrame) -> pl.D
             & pl.col("invoice_id").is_not_null()
         )
     )
-    return pl.concat([from_invoice, from_rebilling], how="vertical").unique()
+    return pl.concat(
+        [from_stacked, from_invoice, from_rebilling], how="vertical"
+    ).unique()
 
 
 def _invoice_level_state(
@@ -193,25 +220,57 @@ def _invoice_level_state(
     )
 
 
-def _parsed_counts(bolt_processed: pl.DataFrame, rebilling: pl.DataFrame) -> pl.DataFrame:
-    """Row counts per source workbook across every customer processed layer we track."""
-    frames = [
-        bolt_processed.select(
-            pl.col("source_file").cast(pl.String).str.strip_chars().alias("source_filename")
-        ),
-        rebilling.select(
-            pl.col("source_attachment_name")
-            .cast(pl.String)
-            .str.strip_chars()
-            .alias("source_filename")
-        ),
-    ]
+def _row_counts_per_file(frames: list[pl.DataFrame], alias: str) -> pl.DataFrame:
+    """Count rows attributed to each source workbook across the given layers."""
     return (
         pl.concat(frames, how="vertical")
         .filter(pl.col("source_filename").is_not_null() & (pl.col("source_filename") != ""))
         .with_columns(pl.lit(1, dtype=pl.Int64).alias("_row"))
         .group_by("source_filename")
-        .agg(pl.col("_row").sum().alias("claim_count_parsed"))
+        .agg(pl.col("_row").sum().alias(alias))
+    )
+
+
+def _parsed_counts(stacked: pl.DataFrame, rebilling: pl.DataFrame) -> pl.DataFrame:
+    """Rows parsed out of each workbook, before deduplication.
+
+    This answers "was my file read at all?", so it must come from the pre-dedup layer.
+    """
+    return _row_counts_per_file(
+        [
+            stacked.select(
+                pl.col("source_file").cast(pl.String).str.strip_chars().alias("source_filename")
+            ),
+            rebilling.select(
+                pl.col("source_attachment_name")
+                .cast(pl.String)
+                .str.strip_chars()
+                .alias("source_filename")
+            ),
+        ],
+        "claim_count_parsed",
+    )
+
+
+def _current_counts(bolt_processed: pl.DataFrame, rebilling: pl.DataFrame) -> pl.DataFrame:
+    """Rows still attributed to each workbook after deduplication.
+
+    A workbook with parsed rows but no current rows was entirely replaced by a later
+    send of the same bill.
+    """
+    return _row_counts_per_file(
+        [
+            bolt_processed.select(
+                pl.col("source_file").cast(pl.String).str.strip_chars().alias("source_filename")
+            ),
+            rebilling.select(
+                pl.col("source_attachment_name")
+                .cast(pl.String)
+                .str.strip_chars()
+                .alias("source_filename")
+            ),
+        ],
+        "claim_count_current",
     )
 
 
@@ -291,6 +350,7 @@ def build_invoice_ingestion_status(
     emails: pl.DataFrame,
     gm_claims: pl.DataFrame,
     bolt_processed: pl.DataFrame,
+    stacked: pl.DataFrame,
     rebilling: pl.DataFrame,
     ontology_claims: pl.DataFrame,
     contestable: pl.DataFrame,
@@ -299,9 +359,10 @@ def build_invoice_ingestion_status(
 ) -> pl.DataFrame:
     """Join each emailed workbook to how far it has travelled through the pipeline."""
     claim_state = _claim_state(gm_claims, ontology_claims, contestable, settlement_items)
-    file_to_invoice = _file_to_invoice(claim_state, rebilling)
+    file_to_invoice = _file_to_invoice(claim_state, rebilling, stacked)
     invoice_state = _invoice_level_state(file_to_invoice, claim_state)
-    parsed = _parsed_counts(bolt_processed, rebilling)
+    parsed = _parsed_counts(stacked, rebilling)
+    current = _current_counts(bolt_processed, rebilling)
 
     known_filenames = (
         pl.concat(
@@ -317,7 +378,9 @@ def build_invoice_ingestion_status(
         _submissions(emails, known_filenames)
         .join(invoice_state, on="source_filename", how="left")
         .join(parsed, on="source_filename", how="left")
+        .join(current, on="source_filename", how="left")
         .with_columns(
+            pl.col("claim_count_current").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_harmonized").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_ontology").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_validated").fill_null(0).cast(pl.Int64),
@@ -384,12 +447,19 @@ def build_invoice_ingestion_status(
     # Trust observed data over the subject line: anything the pipeline actually picked up
     # is tracked, whatever its subject said.
     is_tracked = pl.col("submission_scope").is_in(list(TRACKED_SCOPES)) | pl.col("stage_parsed")
+    # Parsed fine, but every row was replaced by a later send of the same bill. Reported
+    # ahead of Ready because the operator asked about this file, not only about the
+    # invoice: they need to know this particular send is no longer the live one.
+    is_superseded = (pl.col("claim_count_parsed") > 0) & (pl.col("claim_count_current") == 0)
 
     return (
         staged.with_columns(
             stage_name.alias("current_stage_name"),
             is_tracked.alias("is_tracked_flow"),
-            pl.when(pl.col("stage_validated"))
+            is_superseded.alias("is_superseded"),
+            pl.when(is_superseded)
+            .then(pl.lit(STATUS_SUPERSEDED))
+            .when(pl.col("stage_validated"))
             .then(pl.lit(STATUS_READY))
             .when(~is_tracked)
             .then(pl.lit(STATUS_UNTRACKED))
@@ -397,7 +467,14 @@ def build_invoice_ingestion_status(
             .then(pl.lit(STATUS_NOT_RECOGNISED))
             .otherwise(pl.lit(STATUS_IN_PROGRESS))
             .alias("overall_status"),
-            pl.when(pl.col("stage_validated"))
+            pl.when(is_superseded)
+            .then(
+                pl.lit(
+                    "Parsed, then fully replaced by a later send of the same bill. "
+                    "No action needed - check the invoice itself for its current state."
+                )
+            )
+            .when(pl.col("stage_validated"))
             .then(pl.lit(None, dtype=pl.String))
             .when(~is_tracked)
             .then(
@@ -455,6 +532,7 @@ def build_invoice_ingestion_status(
             "submission_type",
             "submission_scope",
             "is_tracked_flow",
+            "is_superseded",
             "projects",
             "source_filename",
             "invoice_ids",
@@ -481,6 +559,7 @@ def build_invoice_ingestion_status(
             "is_validate_ready",
             "is_settlement_ready",
             "claim_count_parsed",
+            "claim_count_current",
             "claim_count_harmonized",
             "claim_count_ontology",
             "claim_count_validated",
@@ -512,6 +591,7 @@ def build_invoice_ingestion_status(
     emails=Input(EMAIL_DATASET),
     gm_claims=Input(GM_WARRANTY_CLAIM),
     bolt_processed=Input(BOLT_INVOICE_PROCESSED),
+    stacked=Input(BOLT_INVOICE_STACKED),
     rebilling=Input(BOLT_REBILLING_PARSED),
     ontology_claims=Input(WARRANTY_CLAIM),
     contestable=Input(WARRANTY_CLAIM_CONTESTABLE_COST),
@@ -522,6 +602,7 @@ def compute(
     emails: LightweightInput,
     gm_claims: LightweightInput,
     bolt_processed: LightweightInput,
+    stacked: LightweightInput,
     rebilling: LightweightInput,
     ontology_claims: LightweightInput,
     contestable: LightweightInput,
@@ -532,6 +613,7 @@ def compute(
             emails=emails.polars(),
             gm_claims=gm_claims.polars(),
             bolt_processed=bolt_processed.polars(),
+            stacked=stacked.polars(),
             rebilling=rebilling.polars(),
             ontology_claims=ontology_claims.polars(),
             contestable=contestable.polars(),
