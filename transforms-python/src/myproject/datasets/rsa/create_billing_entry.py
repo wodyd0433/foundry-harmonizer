@@ -21,7 +21,10 @@ claim을 `is_validation_eligible`로 판정하고, 기존 RSA 전용 룰 13개
 
 invoice_pk는 RSA Invoice(rsa/create_invoice_table.py)와 반드시 값이 같아야
 Settlement 파이프라인이 올바르게 join되므로, 그 파일과 동일한 규칙
-(`RSA-{project}-{invoice_date}-{invoice_id 또는 -1}`)을 그대로 재사용한다.
+(`RSA-{invoice_date}-{invoice_id 또는 -1}`)을 그대로 재사용한다. 세션22에
+invoice_pk에서 project를 제거해 실제 인보이스 1장이 project별로 최대 9개까지
+쪼개지던 문제를 해결했다(RSA Invoice와 반드시 동일한 공식을 유지해야 함 — 두 파일
+중 하나만 고치면 Settlement의 invoice_pk join이 조용히 깨진다).
 """
 
 from datetime import datetime
@@ -48,13 +51,11 @@ _OUTPUT_PATH = (
 
 
 def _rsa_invoice_pk_expr() -> pl.Expr:
-    """RSA Invoice(create_invoice_table.py)와 동일한 invoice_pk 규칙."""
+    """RSA Invoice(create_invoice_table.py)와 동일한 invoice_pk 규칙(project 제외, 세션22)."""
     return (
         pl.when(pl.col("invoice_id").is_not_null())
         .then(
             pl.lit(Customer.RSA)
-            + pl.lit("-")
-            + pl.col("project").fill_null("")
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
             + pl.lit("-")
@@ -62,8 +63,6 @@ def _rsa_invoice_pk_expr() -> pl.Expr:
         )
         .otherwise(
             pl.lit(Customer.RSA)
-            + pl.lit("-")
-            + pl.col("project").fill_null("")
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
             + pl.lit("-1")
