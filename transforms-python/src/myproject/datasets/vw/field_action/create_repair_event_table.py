@@ -48,6 +48,8 @@ def compute(
             pl.first("brand").alias("_brand"),
             pl.first("warranty_start_date").alias("_warranty_start_date"),
             pl.first("duration_in_days").alias("_warranty_duration_days"),
+            # Latest date across source claims; legacy-only events remain null here.
+            pl.max("invoice_date_override").alias("_invoice_date_override"),
             pl.len().cast(pl.Int64).alias("claim_count"),
             pl.col("labor_cost_tf100").sum().alias("_labor_cost"),
             pl.col("part_cost_tf100").sum().alias("_part_cost"),
@@ -112,8 +114,12 @@ def compute(
         (pl.col("_part_cost_tf_eff") * fx).alias(RepairEvent.part_cost_usd_tf),
         (pl.col("_extra_cost_tf_eff") * fx).alias(RepairEvent.extra_cost_usd_tf),
         (pl.col("_total_cost_tf_eff") * fx).alias(RepairEvent.total_cost_usd_tf),
-        # latest_invoice_date: 외부 CS 값(후행) 미연동 → upstream 단일 상수(C.INVOICE_DATE)로 임시 고정.
-        pl.lit(C.INVOICE_DATE, dtype=pl.Date).alias(RepairEvent.latest_invoice_date),
+        # Mail attachments use their email date; legacy-only events retain the
+        # historical constant as a backwards-compatible fallback.
+        pl.coalesce(
+            pl.col("_invoice_date_override"),
+            pl.lit(C.INVOICE_DATE, dtype=pl.Date),
+        ).alias(RepairEvent.latest_invoice_date),
         (
             pl.col("vin")
             + pl.lit(" (")

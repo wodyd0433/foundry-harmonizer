@@ -63,6 +63,9 @@ def compute(
         pl.first("brand").alias("brand"),
         pl.first("warranty_start_date").alias("warranty_start_date"),
         pl.first("invoice_id").alias("invoice_id"),
+        # Mail-sourced rows carry the attachment email date; legacy rows remain null
+        # and use the historical fallback below.
+        pl.max("invoice_date_override").alias("invoice_date_override"),
         pl.sum("labor_cost_tf100").alias("labor_cost_tf100"),
         pl.sum("part_cost_tf100").alias("part_cost_tf100"),
         pl.sum("extra_cost_tf100").alias("extra_cost_tf100"),
@@ -113,10 +116,12 @@ def compute(
         pl.col("country_code").alias(WarrantyClaim.market),
         # 실제 전표번호(Belastungsnummer)
         pl.col("invoice_id").alias(WarrantyClaim.invoice_id),
-        # invoice_date: 외부 CS 값(후행)이나 아직 미연동 → upstream 단일 상수(C.INVOICE_DATE)로
-        # 임시 고정. 병합 Warranty Claim → 검증(vw_history_duplicate 등)까지 전파된다.
-        # 외부 Send Log 연동 시 C.INVOICE_DATE 대신 실제 per-claim 값으로 교체.
-        pl.lit(C.INVOICE_DATE, dtype=pl.Date).alias(WarrantyClaim.invoice_date),
+        # Mail attachments use their email date. The constant remains only as a
+        # backwards-compatible fallback for the current legacy singleton.
+        pl.coalesce(
+            pl.col("invoice_date_override"),
+            pl.lit(C.INVOICE_DATE, dtype=pl.Date),
+        ).alias(WarrantyClaim.invoice_date),
         pl.col("project").alias(WarrantyClaim.project),
         pl.col("labor_cost_tf100").alias(WarrantyClaim.labor_cost),
         pl.col("part_cost_tf100").alias(WarrantyClaim.part_cost),
