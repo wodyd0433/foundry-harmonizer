@@ -1,4 +1,16 @@
-"""PAG Warranty Claim — from Common Table, grouped by vin+claimNo, with VOC from Job Doc."""
+"""PAG Warranty Claim — from Common Table, grouped by vin+claimNo+debit_note_number.
+
+voc_code / voc / claim_category는 Common Table이 이미 확정한 값을 그대로 가져온다.
+이 파일에서 다시 계산하지 않는 이유는 판정 규칙이 Common Table 한 곳에만 있어야
+두 테이블이 어긋나지 않기 때문이다.
+
+  - voc_code / voc: [Master Data] VOC Code Mapping과 cause_symptom_code로 조인한 값.
+    예전에는 이 파일이 Job Documentation의 고장 위치/증상 텍스트를 직접 조립해 voc로
+    내보냈지만, 그 텍스트는 고객의 목소리가 아니라 딜러의 정비 기록이라 Common
+    Table에서 tech_comment로 분리되어 있다.
+  - claim_category: project / dtc_name / SRS 위험 모듈 목록으로 판정한
+    Field Action / Field Specific / Field General. 예전에는 "General" 하드코딩이었다.
+"""
 
 import polars as pl
 from transforms.api import transform, Input, Output
@@ -14,10 +26,8 @@ from ._pk import pag_claim_pk_expr, pag_repair_event_pk_expr, pag_repair_shop_pk
         checks=WarrantyClaim.checks(),
     ),
     common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
-    doc_j1=Input("ri.foundry.main.dataset.0faf420b-80dc-41c8-91d8-251f067aacfa"),
-    doc_12v=Input("ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"),
 )
-def compute(output, common, doc_j1, doc_12v):
+def compute(output, common):
     # ── 1. Load common table ──
     cm = common.polars()
 
@@ -71,63 +81,16 @@ def compute(output, common, doc_j1, doc_12v):
         pl.col("city").first(),
         # invoice filename from PDF invoice (via common table)
         pl.col("invoice_filename").first(),
+        # VOC — Common Table이 cause_symptom_code로 VOC 마스터와 조인해 확정한 값이다.
+        # 코드와 설명이 항상 한 쌍으로 움직이므로 여기서 다시 매핑하지 않는다.
+        pl.col("voc_code").first(),
+        pl.col("voc").first(),
+        # claim_category — Common Table §8f가 project / dtc_name / SRS 위험 목록으로
+        # 판정한 값(Field Action / Field Specific / Field General)을 그대로 쓴다.
+        pl.col("claim_category").first(),
     )
 
-    # ── 3. VOC from Job Documentation ──
-    # Common Table에서는 같은 텍스트를 tech_comment로 부른다(고객 진술이 아니라
-    # 딜러의 고장 위치/증상 기록이기 때문). 여기서는 WarrantyClaim 스키마 필드명이
-    # voc라서 기존 이름을 유지한다. 실제 VOC가 확보되면 함께 정리한다.
-    _voc_cols = [
-        "vin",
-        "claimNo",
-        "customerStatementId",
-        "warrantyFlag",
-        "cau_location_fes5Id",
-        "cau_location_locationTextBezeichnung",
-        "cau_symptom_schadensArtId",
-        "cau_symptom_symptomTextBezeichnung",
-    ]
-    doc = (
-        pl.concat(
-            [
-                doc_j1.polars().select(_voc_cols),
-                doc_12v.polars().select(_voc_cols),
-            ],
-            how="vertical_relaxed",
-        )
-        .filter(pl.col("warrantyFlag").is_in(["RELEVANT_CREDITED", "RELEVANT"]))
-        .unique(subset=["vin", "claimNo", "customerStatementId"])
-    )
-
-    doc = doc.with_columns(
-        (
-            pl.lit("Location: ")
-            + pl.col("cau_location_fes5Id").fill_null("")
-            + pl.lit(" ")
-            + pl.col("cau_location_locationTextBezeichnung").fill_null("")
-            + pl.lit(" \nSymptom: ")
-            + pl.col("cau_symptom_schadensArtId").fill_null("")
-            + pl.lit(" ")
-            + pl.col("cau_symptom_symptomTextBezeichnung").fill_null("")
-        )
-        .str.strip_chars()
-        .alias("_voc_entry"),
-    )
-
-    voc_agg = (
-        doc.group_by(["vin", "claimNo"])
-        .agg(
-            pl.col("_voc_entry").unique().alias("_voc_list"),
-        )
-        .with_columns(
-            pl.col("_voc_list").list.join(",\n").alias("voc"),
-        )
-        .select("vin", "claimNo", "voc")
-    )
-
-    agg = agg.join(voc_agg, on=["vin", "claimNo"], how="left")
-
-    # ── 3b. invoice_id 보완 ──
+    # ── 3. invoice_id 보완 ──
     # 기본값은 Common Table의 transaction_number(PPN 청구서 번호)다. 청구서 PDF가 아직
     # 들어오지 않아 transaction_number가 없는 claim은 debit note 번호로 대신 채운다.
     # (비워 두면 Invoice 객체와 Claim-Invoice 링크에서 통째로 빠진다.)
@@ -194,7 +157,8 @@ def compute(output, common, doc_j1, doc_12v):
         "claim_id",
         "vin",
         pl.lit(Customer.PAG).alias("customer_id"),
-        pl.lit("General").alias("claim_category"),
+        # claim_category: Common Table에서 그대로 전달 (기존에는 "General" 하드코딩)
+        WarrantyClaim.claim_category,
         "repair_event_pk",
         pl.col("mileage").cast(pl.Int64),
         "mileage_type",
@@ -227,9 +191,9 @@ def compute(output, common, doc_j1, doc_12v):
         "total_cost_usd_tf",
         "serial_number",
         "dtc",
-        # voc_code: PAG 원본에 VOC 코드 없음 → null (voc는 Job Doc 텍스트)
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
-        "voc",
+        # voc_code / voc: Common Table에서 그대로 전달 (VOC Code Mapping 기준)
+        WarrantyClaim.voc_code,
+        WarrantyClaim.voc,
         "city",
         "state",
         # 정비소: Common Table의 dealId를 그대로 쓴다. PAG Repair Shop 테이블도 같은
