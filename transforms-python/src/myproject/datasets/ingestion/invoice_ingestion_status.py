@@ -67,18 +67,18 @@ NOT_RECOGNISED_AFTER_HOURS = 3.0
 SPREADSHEET_PATTERN = r"(?i)\.xlsx?$"
 
 STAGE_LABELS = {
-    1: "1. 메일 수신",
-    2: "2. 파일 파싱",
-    3: "3. 하모나이즈 (invoice ID 확정)",
-    4: "4. 온톨로지 적재 — Explore 가능",
-    5: "5. 검증 완료 — Validate 가능",
-    6: "6. 정산 비교 — Settlement 가능",
+    1: "1. Email received",
+    2: "2. File parsed",
+    3: "3. Harmonized",
+    4: "4. In Ontology — Explore ready",
+    5: "5. Validated — Validate ready",
+    6: "6. Settlement matched",
 }
 
-STATUS_READY = "준비 완료"
-STATUS_IN_PROGRESS = "처리 중"
-STATUS_NOT_RECOGNISED = "인식 실패"
-STATUS_UNTRACKED = "추적 미지원"
+STATUS_READY = "Ready"
+STATUS_IN_PROGRESS = "In progress"
+STATUS_NOT_RECOGNISED = "Not recognized"
+STATUS_UNTRACKED = "Not tracked"
 
 SUBMISSION_INVOICE = "INVOICE"
 SUBMISSION_REBILLING = "REBILLING"
@@ -402,30 +402,30 @@ def build_invoice_ingestion_status(
             .when(~is_tracked)
             .then(
                 pl.lit(
-                    "이 제출 경로는 아직 처리 현황 추적이 연결되지 않았습니다 "
-                    "(GM BOLT Action · E101A 등). 처리 자체는 별도 파이프라인에서 "
-                    "진행될 수 있습니다."
+                    "This submission route is not wired into ingestion tracking yet "
+                    "(GM BOLT Action, E101A). Processing may still be running in a "
+                    "separate pipeline."
                 )
             )
             .when(~pl.col("stage_parsed") & aged_out)
             .then(
                 pl.lit(
-                    "첨부 파일이 파싱되지 않았습니다. 파일 형식·시트 구조 또는 "
-                    "메일 제목 규칙을 확인하세요."
+                    "The attachment was never parsed. Check the file format, the sheet "
+                    "structure, or the email subject convention."
                 )
             )
             .when(~pl.col("stage_parsed"))
-            .then(pl.lit("추출 파이프라인 대기 중입니다. (GM 추출은 매시 실행)"))
+            .then(pl.lit("Waiting for the extraction pipeline. GM extraction runs hourly."))
             .when(~pl.col("stage_harmonized"))
             .then(
                 pl.lit(
-                    "파싱은 되었으나 하모나이즈 단계에서 제외되었습니다. "
-                    "매핑 규칙 확인이 필요합니다."
+                    "Parsed, but dropped during harmonization. The mapping rules need "
+                    "review."
                 )
             )
             .when(~pl.col("stage_ontology"))
-            .then(pl.lit("온톨로지 적재 대기 중입니다."))
-            .otherwise(pl.lit("검증 대기 중입니다."))
+            .then(pl.lit("Waiting to load into the Ontology."))
+            .otherwise(pl.lit("Waiting for validation."))
             .alias("blocked_reason"),
             pl.col("stage_ontology").alias("is_explore_ready"),
             pl.col("stage_validated").alias("is_validate_ready"),
