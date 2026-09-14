@@ -416,11 +416,12 @@ def test_merge_billing_entry_preserves_schema_and_sanitizes_nan():
         output,
         _Input(_synthetic_billing_row("VOLVO")),
         _Input(_synthetic_billing_row("PAG")),
+        _Input(_synthetic_billing_row("RSA")),
     )
     actual = output.write_table.call_args.args[0]
 
     assert actual.schema == BillingEntry.SCHEMA
-    assert actual.get_column("total_cost_tf").to_list() == [None, None]
+    assert actual.get_column("total_cost_tf").to_list() == [None, None, None]
 
 
 def test_merge_billing_entry_keeps_every_customer_input():
@@ -435,11 +436,13 @@ def test_merge_billing_entry_keeps_every_customer_input():
         output,
         _Input(_synthetic_billing_row("VOLVO")),
         _Input(_synthetic_billing_row("PAG")),
+        _Input(_synthetic_billing_row("RSA")),
     )
     actual = output.write_table.call_args.args[0]
 
-    assert actual.height == 2
+    assert actual.height == 3
     assert actual.get_column("billing_pk").to_list() == [
         "VOLVO-SYNTH",
         "PAG-SYNTH",
+        "RSA-SYNTH",
     ]

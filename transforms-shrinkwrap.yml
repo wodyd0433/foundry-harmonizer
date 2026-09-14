@@ -102,6 +102,12 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.c089cf80-eb2b-4dd3-8734-eaf1d7f1ec6c"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/RSA/Harmonized/RSA\
+    \ Billing Entry"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.d07a452d-37c9-471e-9141-9214e64bd263"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/VW/00.\
     \ Master/VW Negotiated TF Rate"
   modes:
@@ -731,6 +737,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.59379cf6-d8fa-4faf-9bb9-d777d75df815"
+- alias: "ri.foundry.main.dataset.5a232543-02e6-4c7d-9470-29063e3c1063"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.5a232543-02e6-4c7d-9470-29063e3c1063"
 - alias: "ri.foundry.main.dataset.5a293ea0-e361-463c-b8a0-2ca96f8271fa"
   modes:
   - "READ"
@@ -1488,6 +1499,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.ceddf59a-ba03-425c-82d2-9a310ce00e8a"
+- alias: "ri.foundry.main.dataset.d07a452d-37c9-471e-9141-9214e64bd263"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.d07a452d-37c9-471e-9141-9214e64bd263"
 - alias: "ri.foundry.main.dataset.d0a6d3ed-407d-4b24-a572-27bb2eca0e2f"
   modes:
   - "BUILD"
