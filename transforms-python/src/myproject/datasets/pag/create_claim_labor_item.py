@@ -4,6 +4,10 @@ from transforms.api import Input, Output, transform
 from ...schemas.claim_labor_item import ClaimLaborItem
 from ._pk import pag_claim_labor_item_pk_expr, pag_claim_pk_expr
 
+# Job Documentation 필터 조건. 보증 관련 문서 중 수리 문서만 공임 대상이다.
+WARRANTY_RELEVANT_FLAGS = ["RELEVANT_CREDITED", "RELEVANT"]
+REPAIR_DOCU_TYPE_CLUSTER = "REPARATUR"
+
 _FINAL_COLS = [
     "claim_labor_item_pk", "claim_pk", "vin", "customer_id",
     "labor_code", "labor_description", "labor_hours",
@@ -30,11 +34,14 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     # ══════════════════════════════════════════════════════════════
     # 1. Build doc_labor (Job Doc INNER JOIN Job Labor)
     # ══════════════════════════════════════════════════════════════
+    # 보증 관련 문서 중 수리(REPARATUR) 문서만 남긴다. AKTION(캠페인/리콜 작업)이나
+    # DOKUMENTATION / INSPEKTION 문서의 작업 라인은 수리 공임이 아니므로 제외한다.
     doc = pl.concat([
-        doc_j1.polars().select("debit_note_number", "customerStatementId", "warrantyFlag"),
-        doc_12v.polars().select("debit_note_number", "customerStatementId", "warrantyFlag"),
+        doc_j1.polars().select("debit_note_number", "customerStatementId", "warrantyFlag", "docuTypeCluster"),
+        doc_12v.polars().select("debit_note_number", "customerStatementId", "warrantyFlag", "docuTypeCluster"),
     ]).filter(
-        pl.col("warrantyFlag").is_in(["RELEVANT_CREDITED", "RELEVANT"])
+        pl.col("warrantyFlag").is_in(WARRANTY_RELEVANT_FLAGS)
+        & (pl.col("docuTypeCluster") == REPAIR_DOCU_TYPE_CLUSTER)
     ).select("debit_note_number", "customerStatementId").unique()
 
     labor = pl.concat([
@@ -69,7 +76,9 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
         "vin", "claimNo", "debit_note_number",
         "repairStartDate", "currency", "exchange_rate_to_usd",
         "wage_origin", "wage_sum", "technical_factor",
-        "project", "customer_id", "service_date",
+        # component는 Common Table이 project로부터 확정한다(J1/J1PA=Module, 12V=Pack).
+        # 여기서 다시 계산하지 않고 그대로 가져온다.
+        "project", "component", "customer_id", "service_date",
     ).rename({"currency": "currency_code", "service_date": "paid_date"})
 
     # ══════════════════════════════════════════════════════════════
@@ -144,6 +153,8 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     # ══════════════════════════════════════════════════════════════
     # 7. Final select + sort
     # ══════════════════════════════════════════════════════════════
-    joined = joined.with_columns(pl.lit("Pack").alias("component"))
-    result = joined.select(_FINAL_COLS).unique(subset=["claim_labor_item_pk"], keep="first").sort(["claim_pk", "claim_labor_item_pk"])
+    # PK는 (vin, claimNo, debit_note_number, labor_code, 순번)으로 이미 유일하므로
+    # unique()로 걸러낼 것이 없다. 오히려 vin이 null이면 PK도 null이 되어 null PK
+    # 행들이 한 행으로 조용히 합쳐지는 위험만 있어 제거한다.
+    result = joined.select(_FINAL_COLS).sort(["claim_pk", "claim_labor_item_pk"])
     output_dataset.write_table(result)

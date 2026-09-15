@@ -43,6 +43,8 @@ def compute(output, common, mob_j1, mob_12v):
             "third_party_sum",
             "technical_factor",
             "project",
+            # component는 Common Table이 project로부터 확정한다(J1/J1PA=Module, 12V=Pack).
+            "component",
             "customer_id",
             "service_date",
         )
@@ -209,8 +211,7 @@ def compute(output, common, mob_j1, mob_12v):
     # 6. Final select + sort
     # ══════════════════════════════════════════════════════════════
     result = (
-        cm.with_columns(pl.lit("Pack").alias("component"))
-        .select(
+        cm.select(
             "claim_extra_item_pk",
             "claim_pk",
             "vin",

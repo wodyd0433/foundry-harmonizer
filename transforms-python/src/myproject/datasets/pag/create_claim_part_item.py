@@ -6,6 +6,77 @@ from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
 from ._pk import pag_claim_part_item_pk_expr, pag_claim_pk_expr, pag_vin_expr
 
+# ── project → component 매핑 ──
+# 청구 대상물의 단위다. J1 계열(J1/J1PA)은 배터리 모듈 단위로, 12V는 팩(제품)
+# 단위로 교체·청구된다.
+#
+# 이 규칙의 원본은 Common Table(create_common_table.py의 _COMPONENT_BY_PROJECT)이며
+# Claim Labor/Extra Item은 Common Table의 component 컬럼을 그대로 가져다 쓴다.
+# 이 transform만 Common Table을 입력으로 받지 않고 Page1 원본을 직접 읽기 때문에
+# 같은 표를 여기에 한 번 더 둔다(두 리포지토리라 코드 공유가 불가). 규칙을 바꿀 때는
+# 두 곳을 함께 고쳐야 한다.
+_COMPONENT_BY_PROJECT = {"J1": "Module", "J1PA": "Module", "12V": "Pack"}
+
+# ── supplierNo → project 1차 분류 ──
+# Common Table(create_common_table.py의 _SUPPLIER_PROJECT_MAP)과 동일하게 유지할 것.
+_SUPPLIER_PROJECT_MAP = {"796710": "J1", "890460": "12V"}
+
+
+def pag_component_expr(col: str = "project") -> pl.Expr:
+    """project를 component로 바꾸는 표현식. 미등록 프로젝트는 null."""
+    expr = None
+    for project, component in _COMPONENT_BY_PROJECT.items():
+        cond = pl.col(col) == project
+        expr = pl.when(cond).then(pl.lit(component)) if expr is None else expr.when(cond).then(pl.lit(component))
+    if expr is None:
+        return pl.lit(None, dtype=pl.Utf8)
+    return expr.otherwise(pl.lit(None, dtype=pl.Utf8)).cast(pl.Utf8)
+
+
+def pag_project_expr(supplier_col: str = "supplierNo", part_project_col: str = "_part_project") -> pl.Expr:
+    """최종 project. supplierNo 기반 1차 분류 위에 부품 마스터 값을 덮어쓴다.
+
+    supplierNo만으로는 J1과 J1PA를 구분할 수 없다(둘 다 796710). Common Table
+    6단계와 같은 방식으로 장착 부품번호를 [Master Data] Part Lists of LGES battery와
+    대조해 project를 확정하고, 마스터에 없는 부품은 supplierNo 기반 값을 유지한다.
+    """
+    expr = None
+    for supplier, project in _SUPPLIER_PROJECT_MAP.items():
+        cond = pl.col(supplier_col) == supplier
+        expr = pl.when(cond).then(pl.lit(project)) if expr is None else expr.when(cond).then(pl.lit(project))
+    supplier_project = (
+        pl.lit(None, dtype=pl.Utf8) if expr is None else expr.otherwise(pl.lit(None, dtype=pl.Utf8))
+    )
+    return pl.coalesce(pl.col(part_project_col), supplier_project).cast(pl.Utf8)
+
+
+def _prepare_part_project_lookup(df, part_col="PartNo", project_col="project"):
+    """부품 마스터를 부품번호당 1행 lookup으로 만든다.
+
+    Common Table 리포의 _helpers.prepare_part_project_lookup과 같은 규칙이다
+    (두 리포지토리라 코드 공유가 불가능하므로 바꿀 때는 함께 고쳐야 한다).
+    부품번호 하나가 서로 다른 project로 등록되어 있으면 조인 결과가 조용히
+    뻥튀기되거나 임의의 값이 선택되므로 즉시 실패시킨다.
+    """
+    lookup = (
+        df.select(
+            pl.col(part_col).cast(pl.Utf8).str.strip_chars().alias("part_no"),
+            pl.col(project_col).cast(pl.Utf8).str.strip_chars().alias("_part_project"),
+        )
+        .filter(pl.col("part_no").is_not_null() & (pl.col("part_no") != ""))
+    )
+    conflicts = (
+        lookup.group_by("part_no")
+        .agg(pl.col("_part_project").drop_nulls().n_unique().alias("_project_count"))
+        .filter(pl.col("_project_count") > 1)
+    )
+    if conflicts.height:
+        raise ValueError(
+            "Part Lists of LGES battery contains conflicting project values for part numbers: "
+            f"{conflicts['part_no'].to_list()}"
+        )
+    return lookup.unique(subset=["part_no"], keep="first")
+
 
 def _build_doc_parts(doc_j1, doc_12v, parts_j1, parts_12v):
     """Build warranty-relevant doc_parts: Doc INNER JOIN Parts, grouped."""
@@ -96,10 +167,12 @@ _FINAL_COLS = [
     parts_12v=Input("ri.foundry.main.dataset.1e4411d7-d068-45cc-8172-1bedab3ab1b9"),
     pdf_invoice=Input("ri.foundry.main.dataset.2f92347a-7eed-45f6-a6ad-572300f6ba60"),
     exchange_rate=Input("ri.foundry.main.dataset.c62eac99-b031-47ec-b709-abd6fa27b66f"),
+    part_list=Input("ri.foundry.main.dataset.a2133fba-3696-4ab1-9db7-68c29f1e055a"),
 )
-def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts_j1, parts_12v, pdf_invoice, exchange_rate):
-    # ── Shared: doc_parts and invoice ──
+def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts_j1, parts_12v, pdf_invoice, exchange_rate, part_list):
+    # ── Shared: doc_parts, invoice, part master ──
     doc_parts = _build_doc_parts(doc_j1, doc_12v, parts_j1, parts_12v)
+    part_project = _prepare_part_project_lookup(part_list.polars())
 
     inv = pdf_invoice.polars().filter(
         pl.col("transaction_type") == "invoice"
@@ -119,6 +192,9 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
         (pl.col("factorOfAcceptance") != 0) & (pl.col("share") != 0)
     )
     nr = _join_doc_parts(nr, doc_parts)
+    # 장착 부품번호로 project를 확정한다(J1 / J1PA 구분). 부품 마스터는 부품번호당
+    # 1행이라 조인이 행을 늘리지 않는다.
+    nr = nr.join(part_project, left_on="partNoBuildin", right_on="part_no", how="left")
     nr = nr.join(inv, on="debit_note_number", how="left")
 
     nr = nr.with_columns(
@@ -131,7 +207,7 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
         pl.col("cor_part_name").alias("part_description"),
         pl.col("quantityOfParts").cast(pl.Int64, strict=False).alias("quantity"),
         pl.col("currency").alias("currency_code"),
-        pl.when(pl.col("supplierNo") == "796710").then(pl.lit("J1")).when(pl.col("supplierNo") == "890460").then(pl.lit("12V")).otherwise(pl.lit(None).cast(pl.Utf8)).alias("project"),
+        pag_project_expr().alias("project"),
         (pl.col("share") / 100 * pl.col("factorOfAcceptance") / 100).alias("technical_factor"),
         (pl.col("material") / pl.col("share") / pl.col("factorOfAcceptance") * 10000).fill_nan(None).alias("part_cost"),
         pl.coalesce(
@@ -144,7 +220,7 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
     )
     nr_result = nr
     nr_result = _apply_exchange_rate(nr_result, exchange_rate)
-    nr_result = nr_result.with_columns(pl.lit("Pack").alias("component"))
+    nr_result = nr_result.with_columns(pag_component_expr().alias("component"))
     nr_result = nr_result.select(_FINAL_COLS)
 
     # ══════════════════════════════════════════════════════════════
@@ -166,6 +242,8 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
     )
 
     an = _join_doc_parts(an, doc_parts)
+    # NR과 동일하게 장착 부품번호로 project를 확정한다(J1 / J1PA 구분).
+    an = an.join(part_project, left_on="partNoBuildin", right_on="part_no", how="left")
     an = an.join(inv, on="debit_note_number", how="left")
 
     an = an.with_columns(
@@ -178,7 +256,7 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
         pl.col("cor_part_name").alias("part_description"),
         pl.col("_an_qty").cast(pl.Int64, strict=False).alias("quantity"),
         pl.col("currency").alias("currency_code"),
-        pl.when(pl.col("supplierNo") == "796710").then(pl.lit("J1")).when(pl.col("supplierNo") == "890460").then(pl.lit("12V")).otherwise(pl.lit(None).cast(pl.Utf8)).alias("project"),
+        pag_project_expr().alias("project"),
         pl.lit(1.0).alias("technical_factor"),
         pl.col("material").cast(pl.Float64).fill_nan(None).alias("part_cost"),
         pl.coalesce(
@@ -190,7 +268,7 @@ def compute(output_dataset, nr_j1, nr_12v, an_j1, an_12v, doc_j1, doc_12v, parts
         (pl.col("part_cost") * pl.col("technical_factor")).fill_nan(None).alias("part_cost_tf"),
     )
     an_result = _apply_exchange_rate(an, exchange_rate)
-    an_result = an_result.with_columns(pl.lit("Pack").alias("component"))
+    an_result = an_result.with_columns(pag_component_expr().alias("component"))
     an_result = an_result.select(_FINAL_COLS)
 
     # ══════════════════════════════════════════════════════════════
