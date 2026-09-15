@@ -8,6 +8,12 @@ from ._pk import pag_claim_labor_item_pk_expr, pag_claim_pk_expr
 WARRANTY_RELEVANT_FLAGS = ["RELEVANT_CREDITED", "RELEVANT"]
 REPAIR_DOCU_TYPE_CLUSTER = "REPARATUR"
 
+# PPN 작업시간 단위(TU) → 시간 환산. final TU 1개 = 0.01 hour이므로 100으로 나눈다.
+# 이전에는 TU를 '분'으로 보고 60으로 나눴는데, 그러면 환산 시간이 실제보다 1.67배
+# 길어져 시간당 단가(cost_per_hour)가 그만큼 낮게 나왔다. J1 기준 중앙값이
+# 91 USD/h로 계산되던 것이 이 수정 후 152 USD/h가 되어 딜러 공임 단가와 맞는다.
+TU_PER_HOUR = 100.0
+
 _FINAL_COLS = [
     "claim_labor_item_pk", "claim_pk", "vin", "customer_id",
     "labor_code", "labor_description", "labor_hours",
@@ -60,6 +66,11 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     doc_labor = doc_labor.drop("customerStatementId")
 
     # labor_ratio = individual / total per (vin, claimNo, dbn) using window function
+    # 분모(_labor_total)는 위의 REPARATUR·TU!=0 필터를 통과한 행만으로 계산한다. 즉
+    # 공임 분배 대상 집합이 바뀌면 분모도 함께 바뀌고, claim별 sum(labor_cost)는 항상
+    # wage_origin과 같아진다(전수 검증 완료). 딜러별 시간당 단가 대조에서도 REPARATUR
+    # 기준 분모가 해당 딜러 표준 단가와 일치(비율 중앙값 1.00)해, Page1 wage가 수리
+    # 공임에 대응함을 확인했다. 분모를 AKTION 포함 전체 TU로 바꾸면 0.90으로 어긋난다.
     doc_labor = doc_labor.with_columns(
         pl.col("cor_labor_calcTuWoSublabo").sum().over(["vin", "claimNo", "debit_note_number"]).alias("_labor_total"),
     )
@@ -96,8 +107,8 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     joined = joined.with_columns(
         # labor_cost = wage_origin_avg * labor_ratio
         (pl.col("wage_origin") * pl.col("_labor_ratio")).fill_nan(None).alias("labor_cost"),
-        # labor_hours = calcTuWoSublabo / 60
-        (pl.col("cor_labor_calcTuWoSublabo").cast(pl.Float64) / 60.0).alias("labor_hours"),
+        # labor_hours = calcTuWoSublabo(TU) × 0.01 hour
+        (pl.col("cor_labor_calcTuWoSublabo").cast(pl.Float64) / TU_PER_HOUR).alias("labor_hours"),
         # labor_cost_tf = wage_sum * labor_ratio
         (pl.col("wage_sum") * pl.col("_labor_ratio")).fill_nan(None).alias("labor_cost_tf"),
         # labor_code, labor_description
