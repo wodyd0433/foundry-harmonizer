@@ -1,72 +1,19 @@
-"""PAG PDF Invoice Action Flag — Determine if action is needed based on Common data matching."""
-import polars as pl
-from transforms.api import Input, Output, transform
+"""이 transform은 다른 저장소로 이동했다 — 여기에는 더 이상 정의가 없다.
 
+이동 위치
+  저장소 : [Repo] 8. PAG Invoice Detailed Cost Mapping Analysis
+  경로   : transforms-python/src/myproject/datasets/create_ppn_exist_table.py
 
-@transform.using(
-    output_dataset=Output(
-        "ri.foundry.main.dataset.94135fe1-74b6-4ef2-8796-cd06fb394dcb",
-    ),
-    pdf_invoice=Input("ri.foundry.main.dataset.76a9bc16-4d86-424d-9f22-f811ccacbf47"),
-    common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
-)
-def compute(output_dataset, pdf_invoice, common):
-    pdf_df = pdf_invoice.polars()
-    common_df = common.polars()
+출력 데이터셋 'PDF Invoice PPN Exist'는 그대로 유지되며, 이제 위 저장소가
+빌드한다. 하나의 데이터셋을 두 저장소가 동시에 출력할 수 없으므로 이 파일에서
+transform 정의를 제거했다.
 
-    # ── Rule 1 (Analysed): Check if delivery_number exists in Common's deliveryOrderNo ──
-    analysed_common = common_df.filter(
-        (pl.col("type") == "Analysed") & pl.col("deliveryOrderNo").is_not_null()
-    ).select("deliveryOrderNo")
-    delivery_order_nos = analysed_common.explode("deliveryOrderNo").get_column("deliveryOrderNo").unique().to_list()
+이동과 함께 변경된 내용
+  · 비교 대상을 [Common] Concat Analysed & Nonrequested 에서
+    [J1] / [12V] Page1_Search Result_Analysed / _NonRequested 로 교체
+  · Analysed는 deliveryOrderNo 조인 실패 시 barcode로 fallback
+  · Nonrequested는 total 합계와 그룹 행 수(count)를 함께 비교
+  · flag 사유를 설명하는 validation_detail 컬럼 추가
 
-    # ── Rule 2 (Nonrequested): Group Common by (dbn, part_installed, part_removed) → sum(invoiced_module_qty) ──
-    nr_common = common_df.filter(pl.col("type") == "Nonrequested").select(
-        "debit_note_number", "part_installed", "part_removed", "invoiced_module_qty"
-    ).filter(
-        pl.col("part_installed").is_not_null() & pl.col("part_removed").is_not_null()
-    )
-    nr_exploded = nr_common.explode("part_installed").explode("part_removed")
-    nr_grouped = nr_exploded.group_by(
-        ["debit_note_number", "part_installed", "part_removed"]
-    ).agg(
-        pl.col("invoiced_module_qty").sum().alias("common_qty_sum")
-    )
-
-    # ── Join PDF (Nonrequested) with grouped Common to get common_qty_sum ──
-    pdf_df = pdf_df.join(
-        nr_grouped,
-        left_on=["debit_note_number", "part_number_installed", "part_number_removed"],
-        right_on=["debit_note_number", "part_installed", "part_removed"],
-        how="left",
-    )
-
-    # ── Apply action_flag logic ──
-    result = pdf_df.with_columns(
-        pl.when(pl.col("type") == "Analysed")
-        .then(
-            # Analysed: true if total != 0 AND delivery_number NOT in deliveryOrderNo
-            pl.when(pl.col("total") == 0)
-            .then(pl.lit(False))
-            .otherwise(~pl.col("delivery_number").is_in(delivery_order_nos).fill_null(False))
-        )
-        .when(pl.col("type") == "Nonrequested")
-        .then(
-            # Nonrequested: false if total == 0 OR quantity == common_qty_sum, else true
-            pl.when(
-                (pl.col("total") == 0)
-                | (pl.col("quantity").cast(pl.Float64) == pl.col("common_qty_sum"))
-            )
-            .then(pl.lit(False))
-            .otherwise(pl.lit(True))
-        )
-        .otherwise(pl.lit(False))
-        .alias("validation_flag")
-    ).drop("common_qty_sum")
-
-    # Move validation_flag to the first column
-    cols = result.columns
-    cols.remove("validation_flag")
-    result = result.select(["validation_flag"] + cols)
-
-    output_dataset.write_table(result)
+이 stub 파일은 언제든 안전하게 삭제할 수 있다.
+"""
