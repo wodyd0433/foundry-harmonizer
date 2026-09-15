@@ -182,7 +182,16 @@ def _classification(notifications: pl.DataFrame) -> pl.DataFrame:
         .otherwise(pl.lit(CHANNEL_ORIGINAL))
     )
     # Legacy value, kept so saved filters and views keep resolving. BOLT is the only
-    # project with more than one 구분1, so it is the only one that needs the suffix.
+    # project with more than one 구분1, so it is the only one that needs that suffix.
+    #
+    # 구분2 rides along here as a "_QDAP" suffix. That is a workaround, not a design: the
+    # OSDK generator currently omits this object type from every SDK it produces, so
+    # Category 2 - added with the rest of the taxonomy - cannot be read by the ingestion
+    # screen at all, while this field predates the break and still comes through.
+    # Carrying 구분2 on a field the screen can actually see is the difference between an
+    # operator being able to tell a claim ledger from a detail report and not. Invoice
+    # rows keep their existing values, so nothing reading this field today changes
+    # behaviour. Drop the suffix once Category 2 is reachable.
     scope = (
         pl.when(project == pl.lit("BOLT"))
         .then(
@@ -191,6 +200,11 @@ def _classification(notifications: pl.DataFrame) -> pl.DataFrame:
             .otherwise(pl.lit("BOLT_GENERAL"))
         )
         .otherwise(project)
+    )
+    scope = (
+        pl.when(pl.col("category2").cast(pl.String).str.to_uppercase() == pl.lit("QDAP"))
+        .then(scope + pl.lit("_QDAP"))
+        .otherwise(scope)
     )
     return notifications.select(
         _email_base_id().alias("_email_base_id"),

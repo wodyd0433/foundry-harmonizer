@@ -406,6 +406,42 @@ def test_qdap_report_is_untracked_rather_than_a_parsing_failure():
     assert row["category2"] == "QDAP"
     assert row["overall_status"] == "Not tracked"
     assert "Bolt Warranty Detail Report by QDAP" in row["blocked_reason"]
+    # 구분2 also rides on Program, because that is the only field carrying it that the
+    # ingestion screen can currently read. Invoice rows must keep their bare value.
+    assert row["submission_scope"] == "BOLT_GENERAL_QDAP"
+
+
+def test_invoice_rows_keep_their_bare_program_value():
+    """The QDAP suffix must not leak onto claim ledgers, or every filter shifts."""
+    result = _build(
+        emails=_emails(
+            [
+                {
+                    "email_id": "mail-inv",
+                    "subject": "[GM] BOLT General Invoice Raw Data",
+                    "date": RECEIVED,
+                    "processed_at": RECEIVED,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": "Bill 2002.xlsx",
+                }
+            ]
+        ),
+        notifications=_notifications(
+            [
+                {
+                    "email_id": "mail-inv",
+                    "filename": "Bill 2002.xlsx",
+                    "project": "BOLT",
+                    "category1": "GENERAL",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_GENERAL_INVOICE",
+                    "destination_name": "Bolt Warranty Invoice by Partlink",
+                }
+            ]
+        ),
+    )
+
+    assert _row(result, "Bill 2002.xlsx")["submission_scope"] == "BOLT_GENERAL"
 
 
 def test_unclassified_email_is_surfaced_with_instructions_to_resend():
