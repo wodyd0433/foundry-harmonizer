@@ -47,6 +47,12 @@ from transforms.api import (
 )
 
 EMAIL_DATASET = "ri.foundry.main.dataset.6e070145-799f-411a-98d8-db5420ee30f5"
+# One row per (GM email, spreadsheet attachment), written by the routing transform that
+# actually decides which media set a file lands in. It carries the classification the
+# router used - project, 구분1, 구분2 and the destination route - so reading it here keeps
+# this dataset agreeing with reality instead of re-deriving the taxonomy from the subject
+# line and drifting away from it.
+GM_INVOICE_NOTIFICATION = "ri.foundry.main.dataset.508ab995-eeb6-4a51-8f3b-f27dcaa661d4"
 GM_WARRANTY_CLAIM = "ri.foundry.main.dataset.8233b34d-27d7-41f1-8641-12ddd8961b9d"
 BOLT_INVOICE_PROCESSED = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb948705"
 # Pre-deduplication layer. "Was my workbook parsed?" must be answered here: the
@@ -71,14 +77,34 @@ NOT_RECOGNISED_AFTER_HOURS = 3.0
 # Only spreadsheet attachments can be invoice workbooks; signatures and logos are noise.
 SPREADSHEET_PATTERN = r"(?i)\.xlsx?$"
 
-STAGE_LABELS = {
+# Each route gets its own chain, because the two media set families do different work.
+#
+# An Original workbook delivers new claim rows, so it has to be harmonized, loaded into
+# the Ontology and validated before ClaimGuard can open it: its journey ends at Validate.
+# A Rebilling workbook answers claims that already exist, so harmonization and validation
+# belong to the original invoice rather than to this file; its own journey ends when its
+# rows are matched into settlement.
+#
+# A single shared six step chain misreported both ends of this. A finished Original sat
+# at "5 of 6" as though something were still outstanding, when settlement depends on the
+# customer replying rather than on anything we do. A Rebilling file claimed stages 3 to 5
+# that it never passed through, because those counts were read off the invoices it
+# referenced - visible in the data as a rebilling workbook parsing 690 rows and then
+# reporting 691 harmonized.
+ORIGINAL_STAGE_LABELS = {
     1: "1. Email received",
     2: "2. File parsed",
     3: "3. Harmonized",
     4: "4. In Ontology — Explore ready",
     5: "5. Validated — Validate ready",
-    6: "6. Settlement matched",
 }
+REBILLING_STAGE_LABELS = {
+    1: "1. Email received",
+    2: "2. File parsed",
+    3: "3. Settlement matched",
+}
+ORIGINAL_STAGE_TOTAL = max(ORIGINAL_STAGE_LABELS)
+REBILLING_STAGE_TOTAL = max(REBILLING_STAGE_LABELS)
 
 STATUS_READY = "Ready"
 STATUS_IN_PROGRESS = "In progress"
@@ -92,9 +118,26 @@ STATUS_SUPERSEDED = "Superseded"
 SUBMISSION_INVOICE = "INVOICE"
 SUBMISSION_REBILLING = "REBILLING"
 
-# Flows whose end-to-end path is mapped by this transform. Anything else is reported
-# as untracked rather than failed.
-TRACKED_SCOPES = ("BOLT_GENERAL", "VITM")
+# 구분3, named after the media set family a file is routed into. This is the only
+# authoritative signal for it: Original workbooks raise claims, Rebilling workbooks
+# answer claims that already exist.
+CHANNEL_ORIGINAL = "Original"
+CHANNEL_REBILLING = "Rebilling"
+
+# The routing transform appends this to a route key for 구분3 = Rebilling.
+REVISED_ROUTE_SUFFIX = "_REVISED"
+
+# Routes this transform can actually observe end to end, because a parsed layer for them
+# is wired in as an input above. Everything else is reported as untracked rather than
+# failed: a route with no pipeline behind it has not gone wrong, there is simply nothing
+# here able to watch it. QDAP is deliberately absent - those workbooks are detail reports
+# rather than claim ledgers, so they never produce claims and must not be judged against
+# a claim pipeline.
+TRACKED_ROUTE_KEYS = (
+    "BOLT_GENERAL_INVOICE",
+    "VITM_GENERAL_INVOICE",
+    "BOLT_GENERAL_INVOICE_REVISED",
+)
 
 
 @dataclass(frozen=True)
@@ -105,15 +148,65 @@ class Route:
     subject_pattern: str
 
 
-ROUTES = (Route(customer_id="GM", subject_pattern=r"(?i)\[\s*gm\s*\]"),)
+GM_CUSTOMER_ID = "GM"
 
-# Evaluated in order; the first match wins.
-SCOPE_PATTERNS = (
-    ("BOLT_ACTION", r"(?i)bolt\s*action"),
-    ("E101A", r"(?i)e101a"),
-    ("VITM", r"(?i)vitm"),
-    ("BOLT_GENERAL", r"(?i)bolt"),
-)
+ROUTES = (Route(customer_id=GM_CUSTOMER_ID, subject_pattern=r"(?i)\[\s*gm\s*\]"),)
+
+
+def _email_base_id(column: str = "email_id") -> pl.Expr:
+    """Email identity with the router's attachment-origin suffix removed.
+
+    The router labels a forwarded attachment "<rid>__fwd0" while the mail table calls the
+    same mail "<rid>__orig". Joining on the raw value drops precisely the forwarded
+    submissions, which is where misrouting is most likely and least visible. Media item
+    RIDs never contain "__", so cutting at the first one cannot truncate a real
+    identifier.
+    """
+    return pl.col(column).cast(pl.String).str.replace(r"__.*$", "")
+
+
+def _classification(notifications: pl.DataFrame) -> pl.DataFrame:
+    """The taxonomy the router actually applied, keyed by email and attachment.
+
+    Read rather than re-derived. The subject line is not a reliable signal for this: the
+    router also reads the mail body, so a bill sent as "GM OWT Bill 309740 수정본 반영
+    부탁드립니다" is correctly routed to the rebilling media set even though the word
+    rebilling never appears in its subject.
+    """
+    project = pl.col("project").cast(pl.String).str.to_uppercase()
+    category1 = pl.col("category1").cast(pl.String).str.to_uppercase()
+    route_key = pl.col("route_key").cast(pl.String)
+    channel = (
+        pl.when(route_key.str.ends_with(REVISED_ROUTE_SUFFIX))
+        .then(pl.lit(CHANNEL_REBILLING))
+        .otherwise(pl.lit(CHANNEL_ORIGINAL))
+    )
+    # Legacy value, kept so saved filters and views keep resolving. BOLT is the only
+    # project with more than one 구분1, so it is the only one that needs the suffix.
+    scope = (
+        pl.when(project == pl.lit("BOLT"))
+        .then(
+            pl.when(category1 == pl.lit("ACTION"))
+            .then(pl.lit("BOLT_ACTION"))
+            .otherwise(pl.lit("BOLT_GENERAL"))
+        )
+        .otherwise(project)
+    )
+    return notifications.select(
+        _email_base_id().alias("_email_base_id"),
+        pl.col("filename").cast(pl.String).str.strip_chars().alias("source_filename"),
+        project.alias("project"),
+        category1.alias("category1"),
+        pl.col("category2").cast(pl.String).str.to_uppercase().alias("category2"),
+        channel.alias("category3"),
+        route_key.alias("route_key"),
+        pl.col("destination_name").cast(pl.String).alias("route_name"),
+        scope.alias("submission_scope"),
+        pl.when(channel == pl.lit(CHANNEL_REBILLING))
+        .then(pl.lit(SUBMISSION_REBILLING))
+        .otherwise(pl.lit(SUBMISSION_INVOICE))
+        .alias("submission_type"),
+    ).unique(subset=["_email_base_id", "source_filename"], keep="first")
 
 
 def _claim_pk_flag(frame: pl.DataFrame, alias: str) -> pl.DataFrame:
@@ -274,12 +367,16 @@ def _current_counts(bolt_processed: pl.DataFrame, rebilling: pl.DataFrame) -> pl
     )
 
 
-def _submissions(emails: pl.DataFrame, known_filenames: list[str]) -> pl.DataFrame:
+def _submissions(
+    emails: pl.DataFrame, notifications: pl.DataFrame, known_filenames: list[str]
+) -> pl.DataFrame:
     """One row per (email, spreadsheet attachment) belonging to a routed customer.
 
-    An attachment is kept when either the subject matches a route (so submissions that
-    never parsed remain visible as failures) or the filename is already known to a
-    customer pipeline (so unconventional subject lines are not silently dropped).
+    An attachment is kept when the router classified it, when the subject matches a
+    route, or when the filename is already known to a customer pipeline. The last two
+    clauses are what keep failures visible: a mail the router could not parse never
+    reaches a media set at all, so nothing downstream would otherwise report it, and that
+    is exactly the case an operator has to chase.
     """
     subject = pl.col("subject").cast(pl.String).fill_null("")
     routed = pl.lit(False)
@@ -290,16 +387,6 @@ def _submissions(emails: pl.DataFrame, known_filenames: list[str]) -> pl.DataFra
         routed_customer = (
             pl.when(matches).then(pl.lit(route.customer_id)).otherwise(routed_customer)
         )
-
-    scope = pl.lit("OTHER")
-    for scope_name, pattern in reversed(SCOPE_PATTERNS):
-        scope = pl.when(subject.str.contains(pattern)).then(pl.lit(scope_name)).otherwise(scope)
-
-    submission_type = (
-        pl.when(subject.str.contains(r"(?i)rebilling"))
-        .then(pl.lit(SUBMISSION_REBILLING))
-        .otherwise(pl.lit(SUBMISSION_INVOICE))
-    )
 
     from_address = pl.col("from_address").cast(pl.String).fill_null("")
     return (
@@ -323,10 +410,9 @@ def _submissions(emails: pl.DataFrame, known_filenames: list[str]) -> pl.DataFra
                 from_address.str.extract(r"^([^<]+)<", 1).str.strip_chars(),
                 from_address,
             ).alias("sender_name"),
+            _email_base_id().alias("_email_base_id"),
             routed.alias("_subject_routed"),
             routed_customer.alias("_routed_customer"),
-            scope.alias("submission_scope"),
-            submission_type.alias("submission_type"),
             # Filenames never contain ", " in practice, so collapsing the separator
             # first keeps a literal split safe.
             pl.col("attachments")
@@ -341,13 +427,38 @@ def _submissions(emails: pl.DataFrame, known_filenames: list[str]) -> pl.DataFra
             pl.col("_attachment").cast(pl.String).str.strip_chars().alias("source_filename")
         )
         .filter(pl.col("source_filename").str.contains(SPREADSHEET_PATTERN))
-        .filter(pl.col("_subject_routed") | pl.col("source_filename").is_in(known_filenames))
         .drop("_attachment")
+        .join(
+            _classification(notifications),
+            on=["_email_base_id", "source_filename"],
+            how="left",
+        )
+        .filter(
+            pl.col("route_key").is_not_null()
+            | pl.col("_subject_routed")
+            | pl.col("source_filename").is_in(known_filenames)
+        )
+        .with_columns(
+            # A missing route means the router could not classify the mail, so the file
+            # never entered any media set. Recorded rather than guessed at: inventing a
+            # classification here would hide the one failure mode the operator can fix by
+            # resending with a correct subject.
+            pl.col("route_key").is_not_null().alias("is_classified"),
+            pl.col("project").fill_null("UNKNOWN"),
+            pl.col("category1").fill_null("UNKNOWN"),
+            pl.col("category2").fill_null("UNKNOWN"),
+            pl.col("category3").fill_null(CHANNEL_ORIGINAL),
+            pl.col("route_name").fill_null("Not routed"),
+            pl.col("submission_scope").fill_null("OTHER"),
+            pl.col("submission_type").fill_null(SUBMISSION_INVOICE),
+        )
+        .drop("_email_base_id")
     )
 
 
 def build_invoice_ingestion_status(
     emails: pl.DataFrame,
+    notifications: pl.DataFrame,
     gm_claims: pl.DataFrame,
     bolt_processed: pl.DataFrame,
     stacked: pl.DataFrame,
@@ -375,7 +486,7 @@ def build_invoice_ingestion_status(
     )
 
     joined = (
-        _submissions(emails, known_filenames)
+        _submissions(emails, notifications, known_filenames)
         .join(invoice_state, on="source_filename", how="left")
         .join(parsed, on="source_filename", how="left")
         .join(current, on="source_filename", how="left")
@@ -390,13 +501,20 @@ def build_invoice_ingestion_status(
         )
     )
 
-    stage_harmonized = pl.col("claim_count_harmonized") > 0
-    stage_ontology = pl.col("claim_count_ontology") > 0
-    stage_validated = pl.col("claim_count_validated") > 0
-    stage_settlement = pl.col("claim_count_settlement") > 0
+    is_rebilling = pl.col("category3") == pl.lit(CHANNEL_REBILLING)
+
     # A workbook whose customer processed layer is not wired in here still proves it was
     # parsed by virtue of reaching the harmonized table.
-    stage_parsed = (pl.col("claim_count_parsed") > 0) | stage_harmonized
+    stage_parsed = (pl.col("claim_count_parsed") > 0) | (pl.col("claim_count_harmonized") > 0)
+    stage_settlement = pl.col("claim_count_settlement") > 0
+    # Harmonize, Ontology and Validate describe what became of the claim rows an Original
+    # workbook delivered. A Rebilling workbook delivers no claims of its own - it answers
+    # claims raised earlier - so these counts are read off the invoices it references and
+    # would overstate its progress. Left false rather than null so the flags stay usable
+    # as plain booleans downstream; 구분3 says whether they are meaningful.
+    stage_harmonized = ~is_rebilling & (pl.col("claim_count_harmonized") > 0)
+    stage_ontology = ~is_rebilling & (pl.col("claim_count_ontology") > 0)
+    stage_validated = ~is_rebilling & (pl.col("claim_count_validated") > 0)
 
     hours_since_received = (
         (pl.lit(now).cast(pl.Datetime("us")) - pl.col("received_at")).dt.total_minutes() / 60.0
@@ -410,9 +528,13 @@ def build_invoice_ingestion_status(
         stage_validated.alias("stage_validated"),
         stage_settlement.alias("stage_settlement"),
         hours_since_received.cast(pl.Float64).alias("hours_since_received"),
-        pl.coalesce(pl.col("_routed_customer"), pl.col("_pipeline_customer_id")).alias(
-            "customer_id"
-        ),
+        pl.coalesce(
+            pl.col("_routed_customer"),
+            pl.col("_pipeline_customer_id"),
+            # The notification table only ever describes GM mail, so anything the router
+            # classified is GM even when the subject skipped the [GM] tag.
+            pl.when(pl.col("is_classified")).then(pl.lit(GM_CUSTOMER_ID)),
+        ).alias("customer_id"),
         pl.when(pl.col("invoice_ids").is_null())
         .then(pl.lit([], dtype=pl.List(pl.String)))
         .otherwise(pl.col("invoice_ids"))
@@ -422,31 +544,65 @@ def build_invoice_ingestion_status(
         .otherwise(pl.col("projects"))
         .alias("projects"),
     ).with_columns(
-        pl.when(pl.col("stage_settlement"))
-        .then(pl.lit(6))
-        .when(pl.col("stage_validated"))
-        .then(pl.lit(5))
-        .when(pl.col("stage_ontology"))
-        .then(pl.lit(4))
-        .when(pl.col("stage_harmonized"))
-        .then(pl.lit(3))
-        .when(pl.col("stage_parsed"))
-        .then(pl.lit(2))
-        .otherwise(pl.lit(1))
+        pl.when(is_rebilling)
+        .then(
+            pl.when(pl.col("stage_settlement"))
+            .then(pl.lit(3))
+            .when(pl.col("stage_parsed"))
+            .then(pl.lit(2))
+            .otherwise(pl.lit(1))
+        )
+        .otherwise(
+            pl.when(pl.col("stage_validated"))
+            .then(pl.lit(5))
+            .when(pl.col("stage_ontology"))
+            .then(pl.lit(4))
+            .when(pl.col("stage_harmonized"))
+            .then(pl.lit(3))
+            .when(pl.col("stage_parsed"))
+            .then(pl.lit(2))
+            .otherwise(pl.lit(1))
+        )
         .cast(pl.Int32)
         .alias("current_stage"),
+        pl.when(is_rebilling)
+        .then(pl.lit(REBILLING_STAGE_TOTAL))
+        .otherwise(pl.lit(ORIGINAL_STAGE_TOTAL))
+        .cast(pl.Int32)
+        .alias("stage_total"),
     )
 
-    stage_name = pl.lit(STAGE_LABELS[1])
-    for stage, label in STAGE_LABELS.items():
+    # Position is only meaningful against its own chain, so the label has to be picked
+    # from the chain the file is actually on: stage 3 is Harmonized on the Original route
+    # and Settlement matched on the Rebilling one.
+    stage_name = pl.lit(ORIGINAL_STAGE_LABELS[1])
+    for stage, label in ORIGINAL_STAGE_LABELS.items():
         stage_name = (
-            pl.when(pl.col("current_stage") == stage).then(pl.lit(label)).otherwise(stage_name)
+            pl.when(~is_rebilling & (pl.col("current_stage") == stage))
+            .then(pl.lit(label))
+            .otherwise(stage_name)
+        )
+    for stage, label in REBILLING_STAGE_LABELS.items():
+        stage_name = (
+            pl.when(is_rebilling & (pl.col("current_stage") == stage))
+            .then(pl.lit(label))
+            .otherwise(stage_name)
         )
 
     aged_out = pl.col("hours_since_received") > NOT_RECOGNISED_AFTER_HOURS
-    # Trust observed data over the subject line: anything the pipeline actually picked up
-    # is tracked, whatever its subject said.
-    is_tracked = pl.col("submission_scope").is_in(list(TRACKED_SCOPES)) | pl.col("stage_parsed")
+    # Trust observed data over the declared route: anything the pipeline actually picked
+    # up is tracked, whatever it was classified as.
+    is_tracked = pl.col("route_key").is_in(list(TRACKED_ROUTE_KEYS)) | pl.col("stage_parsed")
+    # Each route finishes somewhere different, and that is the whole point of the split.
+    # An Original workbook is done when its claims are validated and can be opened in
+    # Validate; settlement comes later and depends on the customer replying, so holding
+    # it against the file would report a finished submission as outstanding. A Rebilling
+    # workbook is done when its rows are matched into settlement.
+    reached_terminal = (
+        pl.when(is_rebilling)
+        .then(pl.col("stage_settlement"))
+        .otherwise(pl.col("stage_validated"))
+    )
     # Parsed fine, but every row was replaced by a later send of the same bill. Reported
     # ahead of Ready because the operator asked about this file, not only about the
     # invoice: they need to know this particular send is no longer the live one.
@@ -459,7 +615,7 @@ def build_invoice_ingestion_status(
             is_superseded.alias("is_superseded"),
             pl.when(is_superseded)
             .then(pl.lit(STATUS_SUPERSEDED))
-            .when(pl.col("stage_validated"))
+            .when(reached_terminal)
             .then(pl.lit(STATUS_READY))
             .when(~is_tracked)
             .then(pl.lit(STATUS_UNTRACKED))
@@ -474,14 +630,28 @@ def build_invoice_ingestion_status(
                     "No action needed - check the invoice itself for its current state."
                 )
             )
-            .when(pl.col("stage_validated"))
+            .when(reached_terminal)
             .then(pl.lit(None, dtype=pl.String))
-            .when(~is_tracked)
+            .when(~pl.col("is_classified"))
             .then(
                 pl.lit(
-                    "This submission route is not wired into ingestion tracking yet "
-                    "(GM BOLT Action, E101A). Processing may still be running in a "
-                    "separate pipeline."
+                    "The email could not be classified, so the attachment was never "
+                    "routed to a media set. Resend it using the standard subject: "
+                    "[GM] {BOLT|VITM|E101A} {General|Action} {Invoice|QDAP} "
+                    "{Raw Data|Rebilling}."
+                )
+            )
+            .when(~is_tracked)
+            .then(
+                pl.concat_str(
+                    [
+                        pl.lit("Routed to "),
+                        pl.col("route_name"),
+                        pl.lit(
+                            ", which has no ingestion tracking wired in yet. Processing "
+                            "may still be running in a separate pipeline."
+                        ),
+                    ]
                 )
             )
             .when(~pl.col("stage_parsed") & aged_out)
@@ -493,6 +663,13 @@ def build_invoice_ingestion_status(
             )
             .when(~pl.col("stage_parsed"))
             .then(pl.lit("Waiting for the extraction pipeline. GM extraction runs hourly."))
+            .when(is_rebilling)
+            .then(
+                pl.lit(
+                    "Parsed, but its rows have not been matched into settlement yet. "
+                    "Check that the invoices it answers are already settled."
+                )
+            )
             .when(~pl.col("stage_harmonized"))
             .then(
                 pl.lit(
@@ -519,9 +696,15 @@ def build_invoice_ingestion_status(
             pl.lit(now).cast(pl.Datetime("us")).alias("status_computed_at"),
         )
         .with_columns(
+            # Partitioned by route as well as filename: the same workbook name can arrive
+            # on two different routes and they are separate submissions, not resends of
+            # one another. Exhibit A-D Q3'25 Revision.xlsx does exactly this, arriving
+            # once as BOLT Action Original and once as BOLT Action Rebilling.
             (
                 pl.col("received_at")
-                == pl.col("received_at").max().over(["customer_id", "source_filename"])
+                == pl.col("received_at")
+                .max()
+                .over(["customer_id", "source_filename", "route_key"])
             )
             .fill_null(value=False)
             .alias("is_latest_submission"),
@@ -529,6 +712,13 @@ def build_invoice_ingestion_status(
         .select(
             "ingestion_pk",
             "customer_id",
+            "project",
+            "category1",
+            "category2",
+            "category3",
+            "route_key",
+            "route_name",
+            "is_classified",
             "submission_type",
             "submission_scope",
             "is_tracked_flow",
@@ -546,6 +736,7 @@ def build_invoice_ingestion_status(
             "email_processed_at",
             "is_latest_submission",
             "current_stage",
+            "stage_total",
             "current_stage_name",
             "overall_status",
             "blocked_reason",
@@ -589,6 +780,7 @@ def build_invoice_ingestion_status(
         ],
     ),
     emails=Input(EMAIL_DATASET),
+    notifications=Input(GM_INVOICE_NOTIFICATION),
     gm_claims=Input(GM_WARRANTY_CLAIM),
     bolt_processed=Input(BOLT_INVOICE_PROCESSED),
     stacked=Input(BOLT_INVOICE_STACKED),
@@ -600,6 +792,7 @@ def build_invoice_ingestion_status(
 def compute(
     output: LightweightOutput,
     emails: LightweightInput,
+    notifications: LightweightInput,
     gm_claims: LightweightInput,
     bolt_processed: LightweightInput,
     stacked: LightweightInput,
@@ -611,6 +804,7 @@ def compute(
     output.write_table(
         build_invoice_ingestion_status(
             emails=emails.polars(),
+            notifications=notifications.polars(),
             gm_claims=gm_claims.polars(),
             bolt_processed=bolt_processed.polars(),
             stacked=stacked.polars(),
