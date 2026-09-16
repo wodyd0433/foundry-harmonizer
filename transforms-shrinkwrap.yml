@@ -126,6 +126,27 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.d74fafc6-a441-43db-9309-bea4887e683d"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Ingestion/GM\
+    \ Email Invoice Adapter"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.d882673f-ce9f-4476-b931-e66df33951aa"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Ingestion/Ingestion\
+    \ Submission"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.844c4ebe-fb13-41d1-a86d-6adad36c2d82"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Ingestion/PSA\
+    \ RMA Email Adapter"
+  modes:
+  - "BUILD"
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.05fb3c1d-572b-43d1-a097-e55c297efe79"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Ontology/Invoice\
     \ Ingestion Status"
   modes:
@@ -346,6 +367,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.18749292-2edf-47d8-a96d-7110f8bc3e51"
+- alias: "ri.foundry.main.dataset.18d31bda-aec3-4fc8-aefb-70f2bb5bac75"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.18d31bda-aec3-4fc8-aefb-70f2bb5bac75"
 - alias: "ri.foundry.main.dataset.1a651ce8-a424-4b3d-baf6-8c6ef6ce75c2"
   modes:
   - "BUILD"

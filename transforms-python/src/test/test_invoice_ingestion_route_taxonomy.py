@@ -11,6 +11,7 @@ from datetime import date, datetime
 
 import polars as pl
 
+from myproject.datasets.ingestion.adapters.gm_email_invoice import to_contract
 from myproject.datasets.ingestion.invoice_ingestion_status import (
     build_invoice_ingestion_status,
 )
@@ -48,6 +49,22 @@ def _notifications(rows: list[dict]) -> pl.DataFrame:
         },
         orient="row",
     )
+
+
+def _submissions(rows: list[dict]) -> pl.DataFrame:
+    """GM notification rows put through the real adapter, not a hand-built contract row.
+
+    The tracker reads the ingestion contract now, so a test could fabricate contract rows
+    directly - but then the adapter, which is where a customer's intake is actually
+    interpreted, would go untested, and the two could drift apart without any test
+    noticing. Feeding GM-shaped rows through `to_contract` keeps these cases covering the
+    whole path from what the router recorded to what the operator sees.
+    """
+    notifications = _notifications(rows).with_columns(
+        pl.lit(None, dtype=pl.String).alias("media_item_rid"),
+        pl.lit(None, dtype=pl.Datetime(time_unit="us")).alias("received_at"),
+    )
+    return to_contract(notifications)
 
 
 def _gm_claims(rows: list[dict]) -> pl.DataFrame:
@@ -88,14 +105,25 @@ def _rebilling(rows: list[dict]) -> pl.DataFrame:
     )
 
 
+def _psa_parsed(rows: list[dict]) -> pl.DataFrame:
+    """PSA's parsed layer, which records a file it could not open as a row of its own."""
+    return pl.DataFrame(
+        rows,
+        schema={"source_file": pl.String, "parse_warning": pl.String},
+        orient="row",
+    )
+
+
 def _build(**overrides) -> pl.DataFrame:
     defaults = {
         "emails": _emails([]),
-        "notifications": _notifications([]),
+        "submissions": _submissions([]),
         "gm_claims": _gm_claims([]),
         "bolt_processed": _processed([]),
         "stacked": _stacked([]),
         "rebilling": _rebilling([]),
+        "psa_claims": _gm_claims([]),
+        "psa_parsed": _psa_parsed([]),
         "ontology_claims": _claim_pks([]),
         "contestable": _claim_pks([]),
         "settlement_items": _claim_pks([]),
@@ -135,7 +163,7 @@ def test_forwarded_attachment_keeps_the_classification_the_router_gave_it():
                 }
             ]
         ),
-        notifications=_notifications(
+        submissions=_submissions(
             [
                 {
                     "email_id": f"{base}__fwd0",
@@ -168,7 +196,7 @@ def test_forwarded_attachment_keeps_the_classification_the_router_gave_it():
     )
 
     row = _row(result, "Bill 309740_수정본.xlsx")
-    assert row["category3"] == "Rebilling"
+    assert row["category3"] == "Revised"
     assert row["route_key"] == "BOLT_GENERAL_INVOICE_REVISED"
     assert row["is_classified"] is True
     assert row["customer_id"] == "GM"
@@ -194,7 +222,7 @@ def test_rebilling_submission_does_not_borrow_the_invoices_validation_stages():
                 }
             ]
         ),
-        notifications=_notifications(
+        submissions=_submissions(
             [
                 {
                     "email_id": "mail-1",
@@ -259,7 +287,7 @@ def test_original_submission_is_ready_at_validate_without_waiting_for_settlement
                 }
             ]
         ),
-        notifications=_notifications(
+        submissions=_submissions(
             [
                 {
                     "email_id": "mail-2",
@@ -329,7 +357,7 @@ def test_one_filename_sent_down_two_routes_is_reported_as_two_submissions():
                 },
             ]
         ),
-        notifications=_notifications(
+        submissions=_submissions(
             [
                 {
                     "email_id": "mail-orig",
@@ -355,7 +383,7 @@ def test_one_filename_sent_down_two_routes_is_reported_as_two_submissions():
 
     assert result.height == 2
     original = _row(result, "Exhibit A-D.xlsx", channel="Original")
-    rebilling = _row(result, "Exhibit A-D.xlsx", channel="Rebilling")
+    rebilling = _row(result, "Exhibit A-D.xlsx", channel="Revised")
     assert original["route_key"] == "BOLT_ACTION_INVOICE"
     assert rebilling["route_key"] == "BOLT_ACTION_INVOICE_REVISED"
     assert original["stage_total"] == 5
@@ -387,7 +415,7 @@ def test_qdap_report_is_untracked_rather_than_a_parsing_failure():
                 }
             ]
         ),
-        notifications=_notifications(
+        submissions=_submissions(
             [
                 {
                     "email_id": "mail-qdap",
@@ -426,7 +454,7 @@ def test_invoice_rows_keep_their_bare_program_value():
                 }
             ]
         ),
-        notifications=_notifications(
+        submissions=_submissions(
             [
                 {
                     "email_id": "mail-inv",
