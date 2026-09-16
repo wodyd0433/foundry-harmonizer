@@ -1,9 +1,9 @@
 """VW FA Harmonized — VW_FA_Combined → Harmonizer preprocessing.
 
-The Downloader owns the atomic FA invoice provenance contract. This transform validates
-and preserves that contract without deriving invoice or source identities. Technical
-provenance is retained only in this harmonized dataset; ontology-shaped outputs do not
-expose it.
+The Downloader owns the atomic FA invoice provenance and APOS contracts. This transform
+validates and preserves those contracts without deriving invoice, source, campaign, or
+labor identities. Technical provenance is retained only in this harmonized dataset;
+ontology-shaped outputs do not expose it.
 """
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
@@ -15,6 +15,11 @@ _REQUIRED_INVOICE_PROVENANCE = (
     "source_file_id",
     "invoice_group_key",
     "invoice_id_source",
+)
+_REQUIRED_APOS_FIELDS = (
+    "campaign_code",
+    "labor_code",
+    "labor_description",
 )
 
 
@@ -79,6 +84,18 @@ def require_invoice_technical_fields(df: pl.LazyFrame) -> pl.LazyFrame:
     return normalized.drop("_normalized_invoice_id")
 
 
+def require_apos_fields(df: pl.LazyFrame) -> pl.LazyFrame:
+    """Require the Downloader's exact additive APOS contract without normalizing it."""
+    columns = set(df.collect_schema().names())
+    missing = [column for column in _REQUIRED_APOS_FIELDS if column not in columns]
+    if missing:
+        raise ValueError(
+            "VW FA APOS contract is missing required upstream columns: "
+            + ", ".join(missing)
+        )
+    return df
+
+
 def _back_calculate_to_tf100(cost_col: str) -> pl.Expr:
     """cost(post-TF) → TF=100 baseline; null/zero TF is treated as 100."""
     safe_tf = (
@@ -87,6 +104,28 @@ def _back_calculate_to_tf100(cost_col: str) -> pl.Expr:
         .otherwise(pl.col("tf").cast(pl.Float64).abs())
     )
     return pl.col(cost_col).cast(pl.Float64) / (safe_tf / 100.0)
+
+
+def build_harmonized(
+    vw_fa_combined: pl.LazyFrame,
+    module_pn_master: pl.LazyFrame,
+) -> pl.LazyFrame:
+    """Build the harmonized FA frame while preserving canonical APOS values verbatim."""
+    base = require_apos_fields(
+        require_invoice_technical_fields(vw_fa_combined)
+    ).filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
+    df = base.with_columns(
+        pl.col("country_ISO_alpha2")
+        .cast(pl.Utf8, strict=False)
+        .alias("country_ISO_alpha2"),
+        pl.col("country_name").cast(pl.Utf8, strict=False).alias("country_name"),
+        C.customer_id_expr(base).alias("customer_id"),
+        _back_calculate_to_tf100("part_cost").alias("part_cost_tf100"),
+        _back_calculate_to_tf100("labor_cost").alias("labor_cost_tf100"),
+        _back_calculate_to_tf100("extra_cost").alias("extra_cost_tf100"),
+        _back_calculate_to_tf100("total_cost").alias("total_cost_tf100"),
+    ).with_columns(C.repair_event_pk_expr().alias("repair_event_pk"))
+    return C.add_demounted_mounted_pjt(df, module_pn_master)
 
 
 @transform.using(
@@ -99,17 +138,9 @@ def compute(
     module_pn_master: LightweightInput,
     output_dataset: LightweightOutput,
 ) -> None:
-    base = require_invoice_technical_fields(vw_fa_combined.polars(lazy=True)).filter(
-        pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null()
+    output_dataset.write_table(
+        build_harmonized(
+            vw_fa_combined.polars(lazy=True),
+            module_pn_master.polars(lazy=True),
+        )
     )
-    df = base.with_columns(
-        pl.col("country_ISO_alpha2").cast(pl.Utf8, strict=False).alias("country_ISO_alpha2"),
-        pl.col("country_name").cast(pl.Utf8, strict=False).alias("country_name"),
-        C.customer_id_expr(base).alias("customer_id"),
-        _back_calculate_to_tf100("part_cost").alias("part_cost_tf100"),
-        _back_calculate_to_tf100("labor_cost").alias("labor_cost_tf100"),
-        _back_calculate_to_tf100("extra_cost").alias("extra_cost_tf100"),
-        _back_calculate_to_tf100("total_cost").alias("total_cost_tf100"),
-    ).with_columns(C.repair_event_pk_expr().alias("repair_event_pk"))
-    df = C.add_demounted_mounted_pjt(df, module_pn_master.polars(lazy=True))
-    output_dataset.write_table(df)
