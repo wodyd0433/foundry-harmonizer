@@ -18,6 +18,10 @@ from myproject.datasets.ingestion.invoice_ingestion_status import (
 
 NOW = datetime(2026, 9, 15, 0, 0, 0)
 RECEIVED = datetime(2026, 9, 1, 0, 0, 0)
+# Well before RECEIVED, and far enough back that a submission left here has aged past the
+# three hour grace period - which is what makes it a failure candidate rather than a file
+# still in the queue.
+RECEIVED_EARLIER = datetime(2026, 8, 25, 0, 0, 0)
 
 
 def _emails(rows: list[dict]) -> pl.DataFrame:
@@ -710,6 +714,197 @@ def test_invoice_rows_keep_their_bare_program_value():
     )
 
     assert _row(result, "Bill 2002.xlsx")["submission_scope"] == "BOLT_GENERAL"
+
+
+def _resend_pair(
+    failed: str, succeeded: str, failed_at: datetime, succeeded_at: datetime
+) -> pl.DataFrame:
+    """One document sent twice: a copy that never parsed, and a copy that did.
+
+    Both on a route that is wired in, so nothing here is excused by the tracker simply not
+    looking. The readable copy is carried all the way to a harmonized claim, because
+    "parsed" is what the resend has to prove.
+    """
+    return _build(
+        emails=_emails(
+            [
+                {
+                    "email_id": "mail-failed",
+                    "subject": "[GM] BOLT General Invoice Raw Data",
+                    "date": failed_at,
+                    "processed_at": failed_at,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": failed,
+                },
+                {
+                    "email_id": "mail-ok",
+                    "subject": "[GM] BOLT General Invoice Raw Data",
+                    "date": succeeded_at,
+                    "processed_at": succeeded_at,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": succeeded,
+                },
+            ]
+        ),
+        submissions=_submissions(
+            [
+                {
+                    "email_id": "mail-failed",
+                    "filename": failed,
+                    "project": "BOLT",
+                    "category1": "GENERAL",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_GENERAL_INVOICE",
+                    "destination_name": "Bolt Warranty Invoice by Partlink",
+                },
+                {
+                    "email_id": "mail-ok",
+                    "filename": succeeded,
+                    "project": "BOLT",
+                    "category1": "GENERAL",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_GENERAL_INVOICE",
+                    "destination_name": "Bolt Warranty Invoice by Partlink",
+                },
+            ]
+        ),
+        bolt_processed=_processed([succeeded]),
+        stacked=_stacked([{"source_file": succeeded, "invoice_id": "3003"}]),
+        gm_claims=_gm_claims(
+            [
+                {
+                    "invoice_id": "3003",
+                    "claim_pk": "c1",
+                    "customer_id": "GM",
+                    "project": "BOLT",
+                    "invoice_date": date(2026, 8, 20),
+                    "total_cost_usd": 10.0,
+                    "invoice_filename": succeeded,
+                }
+            ]
+        ),
+    )
+
+
+def test_failure_already_fixed_by_a_resend_stops_asking_to_be_fixed():
+    """Seven of the nine failures on screen were this, and none of them needed anybody.
+
+    PSA sends `.xls` attachments the parser cannot open and then sends the same document
+    again as `.xlsx`, sometimes within hours. The earlier copy did genuinely fail, so it
+    was reported as a failure - correctly, and then forever, telling an operator to "check
+    the file, then resend" work that had already been resent and processed weeks earlier.
+
+    The point is not tidiness. A screen that keeps asking for finished work is a screen
+    whose warnings get ignored, and the one genuine failure in the set - a PSA attachment
+    from November that never did arrive in a readable form - was sitting in that noise.
+    """
+    result = _resend_pair(
+        failed="P006381 Justificatifs AME2608-025 SUB.xls",
+        succeeded="P006381 Justificatifs AME2608-025 SUB.xlsx",
+        failed_at=RECEIVED_EARLIER,
+        succeeded_at=RECEIVED,
+    )
+
+    failed = _row(result, "P006381 Justificatifs AME2608-025 SUB.xls")
+    # Tracked route, never parsed, long past the grace period: Not recognized on the old
+    # rules, and the whole question is what to say instead.
+    assert failed["is_tracked_flow"] is True
+    assert failed["stage_parsed"] is False
+    assert failed["overall_status"] == "Resent"
+    assert failed["is_resent"] is True
+    # The advice must not be to do the thing that has already been done.
+    assert "No action needed" in failed["blocked_reason"]
+    assert "Check the file format" not in failed["blocked_reason"]
+    assert "standard subject" not in failed["blocked_reason"]
+
+    # The readable copy is untouched by any of this: it parsed, so it is not a resend of
+    # anything as far as this column is concerned.
+    succeeded = _row(result, "P006381 Justificatifs AME2608-025 SUB.xlsx")
+    assert succeeded["stage_parsed"] is True
+    assert succeeded["is_resent"] is False
+    assert succeeded["overall_status"] != "Resent"
+
+
+def test_a_failure_after_the_readable_copy_is_still_a_failure():
+    """Order is the whole test. "Elsewhere" is not evidence; "afterwards" is.
+
+    If a file fails *after* a readable copy of the same document arrived, nobody has
+    dealt with that failure - it is a new event, and excusing it because an older send
+    happened to work would hide exactly the recurrence an operator needs to see.
+    """
+    result = _resend_pair(
+        failed="Bill 4004.xls",
+        succeeded="Bill 4004.xlsx",
+        failed_at=RECEIVED,
+        succeeded_at=RECEIVED_EARLIER,
+    )
+
+    failed = _row(result, "Bill 4004.xls")
+    assert failed["is_resent"] is False
+    assert failed["overall_status"] == "Not recognized"
+    assert "never parsed" in failed["blocked_reason"]
+
+
+def test_a_failure_with_no_readable_copy_remains_the_one_real_failure():
+    """The residue, and the reason for all of the above.
+
+    `P008998 Justificatifs AME2511-019 SUB.xls` arrived in November 2025 and no readable
+    copy of it ever followed - its sibling attachment in the same mail parsed fine, so the
+    format is not the explanation. Ten months later it is still outstanding, and it has to
+    stay visible when the seven resolved failures beside it stop being.
+    """
+    workbook = "P008998 Justificatifs AME2511-019 SUB.xls"
+    result = _build(
+        emails=_emails(
+            [
+                {
+                    "email_id": "mail-nov",
+                    "subject": "[GM] BOLT General Invoice Raw Data",
+                    "date": RECEIVED_EARLIER,
+                    "processed_at": RECEIVED_EARLIER,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": workbook,
+                }
+            ]
+        ),
+        submissions=_submissions(
+            [
+                {
+                    "email_id": "mail-nov",
+                    "filename": workbook,
+                    "project": "BOLT",
+                    "category1": "GENERAL",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_GENERAL_INVOICE",
+                    "destination_name": "Bolt Warranty Invoice by Partlink",
+                }
+            ]
+        ),
+    )
+
+    row = _row(result, workbook)
+    assert row["is_resent"] is False
+    assert row["overall_status"] == "Not recognized"
+
+
+def test_the_extension_is_the_only_part_of_a_filename_treated_as_noise():
+    """Two attachments in one PSA mail differ by a single token, and are different files.
+
+    "P006381 1 Justificatifs AME2606-021 SUB" and "P006381 Justificatifs AME2606-021 SUB"
+    arrive together. A match loose enough to pair `.xls` with `.xlsx` and also pair those
+    two would let one attachment's success excuse the other's failure, which is the same
+    false reassurance this change exists to remove - only harder to notice.
+    """
+    result = _resend_pair(
+        failed="P006381 Justificatifs AME2606-021 SUB.xls",
+        succeeded="P006381 1 Justificatifs AME2606-021 SUB.xlsx",
+        failed_at=RECEIVED_EARLIER,
+        succeeded_at=RECEIVED,
+    )
+
+    failed = _row(result, "P006381 Justificatifs AME2606-021 SUB.xls")
+    assert failed["is_resent"] is False
+    assert failed["overall_status"] == "Not recognized"
 
 
 def test_unclassified_email_is_surfaced_with_instructions_to_resend():

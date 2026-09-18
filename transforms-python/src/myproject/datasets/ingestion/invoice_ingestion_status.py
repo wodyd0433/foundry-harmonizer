@@ -16,7 +16,7 @@ processed-layer inputs are customer specific):
 Stage 6 is optional for a plain invoice submission: it only becomes reachable once the
 customer sends a settlement response, so an invoice that rests at stage 5 is healthy.
 
-Two design rules keep the output trustworthy:
+Four design rules keep the output trustworthy:
 
 * Readiness is decided by the *presence of the rows themselves* in each stage dataset,
   never by whether a build or schedule succeeded. A green build that produced the wrong
@@ -27,6 +27,10 @@ Two design rules keep the output trustworthy:
 * A file that was never going to climb the ladder is not measured against it. A QDAP
   warranty detail report raises no claims by design, so it reports "Info only" and is
   judged on what it is rather than on how far it got.
+* A failure somebody has already dealt with stops asking to be dealt with. Where the same
+  attachment arrived again later and was read, the earlier send reports "Resent" rather
+  than "인식 실패": the errand is done, and a screen that keeps asking for finished work
+  teaches operators to ignore the one request that is real.
 
 Scope today is GM BOLT General / VITM, for both first-issue invoices and rebilling
 responses, plus PSA RMA invoices. GM BOLT Action and E101A parse into separate recall
@@ -166,6 +170,24 @@ STATUS_UNTRACKED = "Not tracked"
 # bill. Distinct from Not recognized on purpose: nothing went wrong, so the operator
 # needs no action, and reporting it as a failure would be a false alarm.
 STATUS_SUPERSEDED = "Superseded"
+# A workbook that never parsed, but whose document arrived again later and did.
+#
+# Distinct from both of its neighbours, and the distinction is the point. Not recognized
+# says "go and chase this file"; Superseded says "a newer version of this bill replaced
+# it". Neither is true here: the file did fail, and nobody replaced the bill - the same
+# document was simply sent again in a form the parser could read. Somebody already ran the
+# errand.
+#
+# Seven of the nine failures on screen were this, six of them PSA `.xls` attachments that
+# arrived again as `.xlsx` within hours. Reporting them as failures meant the screen kept
+# asking for work that was done weeks ago, which is the surest way to teach an operator to
+# stop reading a colour.
+#
+# Kept as its own status rather than folded into Superseded because the failure is worth
+# remembering: seven `.xls` files failing and being resent is evidence of a format problem
+# at the sending end, and collapsing it into "replaced by a later send" would erase the
+# only trace of it.
+STATUS_RESENT = "Resent"
 # A workbook that is not a claim ledger at all, and so is never judged against the claim
 # pipeline.
 #
@@ -750,6 +772,19 @@ def build_invoice_ingestion_status(
 
     staged = joined.with_columns(
         pl.lit(True).alias("stage_received"),
+        # The attachment's identity with the spreadsheet extension removed, so the same
+        # document resent in a readable format can be recognised as the same document.
+        #
+        # Extension only. Nothing else about the name is normalised, because the rest of
+        # it carries meaning: "P006381 1 Justificatifs AME2606-021 SUB" and "P006381
+        # Justificatifs AME2606-021 SUB" arrive in the same mail and are different
+        # attachments, and any rule loose enough to merge `.xls` with `.xlsx` and also
+        # merge those two would credit one file's success to the other's failure.
+        pl.col("source_filename")
+        .str.replace(SPREADSHEET_PATTERN, "")
+        .str.strip_chars()
+        .str.to_lowercase()
+        .alias("_filename_stem"),
         stage_parsed.alias("stage_parsed"),
         stage_harmonized.alias("stage_harmonized"),
         stage_ontology.alias("stage_ontology"),
@@ -863,6 +898,29 @@ def build_invoice_ingestion_status(
     # invoice: they need to know this particular send is no longer the live one.
     is_superseded = (pl.col("claim_count_parsed") > 0) & (pl.col("claim_count_current") == 0)
 
+    # Never read, but the same document arrived again afterwards and was read.
+    #
+    # Scoped to one customer as well as one filename. Attachment names are only unique
+    # within the sender who chose them, and "Bill 309740.xlsx" is exactly the shape of
+    # name two customers could both pick; matching across them would let one customer's
+    # successful send close out another's failure.
+    #
+    # Strictly later, not merely elsewhere. A file that failed *after* the readable copy
+    # arrived is a new event and still needs chasing - it is not evidence that anybody has
+    # dealt with it.
+    latest_parsed_at = (
+        pl.when(pl.col("stage_parsed"))
+        .then(pl.col("received_at"))
+        .otherwise(pl.lit(None, dtype=pl.Datetime("us")))
+        .max()
+        .over(["customer_id", "_filename_stem"])
+    )
+    resolved_by_resend = (
+        ~pl.col("stage_parsed")
+        & latest_parsed_at.is_not_null()
+        & (latest_parsed_at > pl.col("received_at"))
+    )
+
     # Each customer's extraction runs on its own cadence, so telling an operator what to
     # wait for means naming the right pipeline. A generic fallback covers a submission
     # discovered by subject or filename before any adapter claimed it.
@@ -879,6 +937,7 @@ def build_invoice_ingestion_status(
             stage_name.alias("current_stage_name"),
             is_tracked.alias("is_tracked_flow"),
             is_superseded.alias("is_superseded"),
+            resolved_by_resend.alias("is_resent"),
             # First, because it is a statement about what the file is rather than about
             # how far it got. Every verdict below asks a question that does not apply to
             # a detail report.
@@ -888,6 +947,13 @@ def build_invoice_ingestion_status(
             .then(pl.lit(STATUS_SUPERSEDED))
             .when(reached_terminal)
             .then(pl.lit(STATUS_READY))
+            # Ahead of every remaining verdict, because all of them describe something
+            # still outstanding and nothing here is. It outranks Not tracked as well: if a
+            # later copy of this document parsed, then whatever route it travelled is
+            # evidently carrying files, and "no tracking on this route" would be a worse
+            # answer than the one the resend already gave us.
+            .when(resolved_by_resend)
+            .then(pl.lit(STATUS_RESENT))
             .when(~is_tracked)
             .then(pl.lit(STATUS_UNTRACKED))
             .when(~pl.col("stage_parsed") & aged_out)
@@ -911,6 +977,17 @@ def build_invoice_ingestion_status(
             )
             .when(reached_terminal)
             .then(pl.lit(None, dtype=pl.String))
+            # Placed to match the status chain above, and in particular ahead of the
+            # resend instructions: telling someone to resend a file they have already
+            # resent successfully is the one piece of advice this screen must not give.
+            .when(resolved_by_resend)
+            .then(
+                pl.lit(
+                    "This copy was never parsed, but the same attachment arrived again "
+                    "later and was processed. No action needed - the resend already "
+                    "carried it through."
+                )
+            )
             .when(~pl.col("is_classified") & (pl.col("customer_id") == pl.lit(GM_CUSTOMER_ID)))
             .then(
                 pl.lit(
@@ -1012,6 +1089,7 @@ def build_invoice_ingestion_status(
             "submission_scope",
             "is_tracked_flow",
             "is_superseded",
+            "is_resent",
             "projects",
             "source_filename",
             "invoice_ids",
