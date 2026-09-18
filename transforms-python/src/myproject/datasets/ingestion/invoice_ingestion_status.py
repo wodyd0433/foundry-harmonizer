@@ -24,10 +24,16 @@ Two design rules keep the output trustworthy:
 * A submission whose flow is not wired into this dataset yet is reported as
   "추적 미지원", never as "인식 실패". Crying wolf would make operators distrust the
   whole screen, so an unknown flow must look different from a real failure.
+* A file that was never going to climb the ladder is not measured against it. A QDAP
+  warranty detail report raises no claims by design, so it reports "Info only" and is
+  judged on what it is rather than on how far it got.
 
 Scope today is GM BOLT General / VITM, for both first-issue invoices and rebilling
-responses, plus PSA RMA invoices. GM BOLT Action and E101A arrive through separate
-recall/QDAP paths that are not mapped here yet and are therefore reported as untracked.
+responses, plus PSA RMA invoices. GM BOLT Action and E101A parse into separate recall
+paths that are not mapped here, so their Original submissions are still reported as
+untracked. Their Revised ones are not: a settlement outcome records the workbook it was
+built from, which is direct evidence that the file reached the settlement stage, and no
+customer parse layer has to be wired in to read it.
 
 Nothing below names a customer's datasets. What arrived comes from the ingestion contract
 in `submissions.py`, and how far it got comes from the per-customer layer registry in
@@ -84,6 +90,12 @@ PSA_INVOICE_RMA_CLAIMS_EMAIL = "ri.foundry.main.dataset.18d31bda-aec3-4fc8-aefb-
 WARRANTY_CLAIM = "ri.foundry.main.dataset.2a81761b-38d7-4f71-9a7c-c2a778bc8d9d"
 WARRANTY_CLAIM_CONTESTABLE_COST = "ri.foundry.main.dataset.fea1da43-8dd1-4000-9cbb-8fe6385cbcf5"
 AUTOMATIC_SETTLEMENT_ITEM = "ri.foundry.main.dataset.e74588a6-1ccc-4a46-8a98-93aeea7562a3"
+# The settlement outcome itself, read for one field the Items do not carry: the source
+# reference, which names the workbook the outcome was built from. That is the only way to
+# tell that a Revised submission finished when its customer's parse layer is not wired in
+# here - and it is stronger evidence than a parse layer would be, because it says the rows
+# were not merely read but matched.
+AUTOMATIC_SETTLEMENT = "ri.foundry.main.dataset.ad8edb26-21a7-4c7d-8b95-a1f3c4c7f26a"
 
 OUTPUT_PATH = (
     "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
@@ -101,6 +113,15 @@ NOT_RECOGNISED_AFTER_HOURS = 3.0
 
 # Only spreadsheet attachments can be invoice workbooks; signatures and logos are noise.
 SPREADSHEET_PATTERN = r"(?i)\.xlsx?$"
+
+# Each settlement adapter names its evidence in its own dialect, so recovering a workbook
+# name means tolerating all of them rather than picking one. GM's OWT adapter records
+# "20260902T074446000000Z__01a06114-...__Exhibit A-D_LG Bolt Invoice_Q3'25.xlsx"; FCA's
+# and PSA's record the bare filename; HKMC's records a billing period ("HQ_202504") and
+# names no file at all. Stripping the prefix where there is one, then keeping only values
+# that still look like a spreadsheet, resolves all three without a per-adapter branch -
+# HKMC's period codes fall out at the spreadsheet filter rather than being special-cased.
+SETTLEMENT_REFERENCE_PREFIX = r"^\d{8}T\d+Z__[0-9A-Za-z-]+__"
 
 # Each route gets its own chain, because the two media set families do different work.
 #
@@ -128,8 +149,14 @@ REBILLING_STAGE_LABELS = {
     2: "2. File parsed",
     3: "3. Settlement matched",
 }
+# A detail report has no chain to climb. Reporting one as "1 of 5" invents four rungs it
+# was never going to reach and puts a healthy file at the bottom of a progress bar.
+INFO_ONLY_STAGE_LABELS = {
+    1: "1. Email received",
+}
 ORIGINAL_STAGE_TOTAL = max(ORIGINAL_STAGE_LABELS)
 REBILLING_STAGE_TOTAL = max(REBILLING_STAGE_LABELS)
+INFO_ONLY_STAGE_TOTAL = max(INFO_ONLY_STAGE_LABELS)
 
 STATUS_READY = "Ready"
 STATUS_IN_PROGRESS = "In progress"
@@ -139,6 +166,20 @@ STATUS_UNTRACKED = "Not tracked"
 # bill. Distinct from Not recognized on purpose: nothing went wrong, so the operator
 # needs no action, and reporting it as a failure would be a false alarm.
 STATUS_SUPERSEDED = "Superseded"
+# A workbook that is not a claim ledger at all, and so is never judged against the claim
+# pipeline.
+#
+# A QDAP warranty detail report supplements an invoice with what its ledger leaves out. It
+# raises no claims by design, which makes every rung above Received unreachable for it and
+# every verdict about its progress meaningless. Until now it fell through to Not tracked,
+# and only because its route happens to have no stages mapped - the moment one did, a
+# perfectly healthy detail report would have started reporting Not recognized, a failure
+# that never happened. Deciding this on 구분2 rather than on the route says what is
+# actually true about the file.
+STATUS_INFO_ONLY = "Info only"
+
+# 구분2. A claim ledger raises claims; a QDAP detail report explains them.
+CATEGORY2_QDAP = "QDAP"
 
 SUBMISSION_INVOICE = "INVOICE"
 SUBMISSION_REBILLING = "REBILLING"
@@ -270,6 +311,55 @@ def _claim_pk_flag(frame: pl.DataFrame, alias: str) -> pl.DataFrame:
         .drop_nulls()
         .unique()
         .with_columns(pl.lit(True).alias(alias))
+    )
+
+
+def _settlement_workbooks(
+    settlements: pl.DataFrame, settlement_items: pl.DataFrame
+) -> pl.DataFrame:
+    """Workbooks a customer settlement outcome was built from, with their matched claims.
+
+    Every other rung is read by following a workbook down through its customer's parse
+    and harmonize layers. A Revised submission on a route with no such layer wired in here
+    has nothing to follow, which is why GM's recall rebilling files reported "추적 미지원"
+    while their settlements sat finished in the Ontology - 1,376 and 4,598 items matched,
+    247 of them already waiting on a reviewer, none of it visible on the screen that
+    exists to say where a submission got to.
+
+    The outcome names its own source, so it can be read from the other end instead. That
+    is a stronger statement than a parse layer makes: a parsed row was read, whereas a
+    settlement Item was read *and* matched against the invoice it answers.
+
+    Counting claims here rather than only setting a flag keeps the count column honest.
+    Following the invoice would need the Invoice table joined in to translate settlement
+    keys into the invoice_id the rest of this dataset speaks, so the Items are counted
+    directly and the figure means what it says: claims of this workbook present in
+    settlement.
+    """
+    workbooks = (
+        settlements.filter(pl.col("is_current").fill_null(value=False))
+        .select(
+            pl.col("automatic_settlement_pk").cast(pl.String),
+            pl.col("source_reference_id")
+            .cast(pl.String)
+            .str.replace(SETTLEMENT_REFERENCE_PREFIX, "")
+            .str.strip_chars()
+            .alias("source_filename"),
+        )
+        .filter(pl.col("source_filename").str.contains(SPREADSHEET_PATTERN))
+    )
+    return (
+        workbooks.join(
+            settlement_items.select(
+                pl.col("automatic_settlement_pk").cast(pl.String),
+                pl.col("claim_pk").cast(pl.String),
+            ),
+            on="automatic_settlement_pk",
+            how="left",
+        )
+        .group_by("source_filename")
+        .agg(pl.col("claim_pk").drop_nulls().n_unique().alias("_settlement_claims"))
+        .with_columns(pl.lit(True).alias("_settlement_workbook"))
     )
 
 
@@ -563,6 +653,7 @@ def build_invoice_ingestion_status(
     ontology_claims: pl.DataFrame,
     contestable: pl.DataFrame,
     settlement_items: pl.DataFrame,
+    settlements: pl.DataFrame,
     now: datetime,
 ) -> pl.DataFrame:
     """Join each emailed workbook to how far it has travelled through the pipeline.
@@ -589,6 +680,7 @@ def build_invoice_ingestion_status(
     invoice_state = _invoice_level_state(file_to_invoice, claim_state)
     parsed = _parsed_counts(layers)
     current = _current_counts(layers)
+    settlement_workbooks = _settlement_workbooks(settlements, settlement_items)
 
     known_filenames = (
         pl.concat(
@@ -605,7 +697,10 @@ def build_invoice_ingestion_status(
         .join(invoice_state, on="source_filename", how="left")
         .join(parsed, on="source_filename", how="left")
         .join(current, on="source_filename", how="left")
+        .join(settlement_workbooks, on="source_filename", how="left")
         .with_columns(
+            pl.col("_settlement_workbook").fill_null(value=False),
+            pl.col("_settlement_claims").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_current").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_harmonized").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_ontology").fill_null(0).cast(pl.Int64),
@@ -617,11 +712,29 @@ def build_invoice_ingestion_status(
     )
 
     is_rebilling = pl.col("category3") == pl.lit(CHANNEL_REBILLING)
+    # Judged on what the file is, not on where it was routed. A detail report is a detail
+    # report whether or not its destination ever gets stages mapped.
+    is_info_only = pl.col("category2") == pl.lit(CATEGORY2_QDAP)
+
+    # A Revised workbook that a settlement outcome was built from finished its chain,
+    # whether or not its parse layer is wired in here.
+    #
+    # Restricted to Revised deliberately. The same workbook name also arrives as an
+    # Original - Exhibit A-D Q3'25 Revision.xlsx was sent down both routes a day apart -
+    # and only the Revised send produced this outcome. Crediting the Original with it
+    # would report a misdirected file as progressing, which is the opposite of what its
+    # sender needs to be told.
+    settled_by_own_outcome = is_rebilling & pl.col("_settlement_workbook")
 
     # A workbook whose customer processed layer is not wired in here still proves it was
-    # parsed by virtue of reaching the harmonized table.
-    stage_parsed = (pl.col("claim_count_parsed") > 0) | (pl.col("claim_count_harmonized") > 0)
-    stage_settlement = pl.col("claim_count_settlement") > 0
+    # parsed by virtue of reaching the harmonized table, or of a settlement outcome having
+    # been built from it.
+    stage_parsed = (
+        (pl.col("claim_count_parsed") > 0)
+        | (pl.col("claim_count_harmonized") > 0)
+        | settled_by_own_outcome
+    )
+    stage_settlement = (pl.col("claim_count_settlement") > 0) | settled_by_own_outcome
     # Harmonize, Ontology and Validate describe what became of the claim rows an Original
     # workbook delivered. A Rebilling workbook delivers no claims of its own - it answers
     # claims raised earlier - so these counts are read off the invoices it references and
@@ -642,6 +755,16 @@ def build_invoice_ingestion_status(
         stage_ontology.alias("stage_ontology"),
         stage_validated.alias("stage_validated"),
         stage_settlement.alias("stage_settlement"),
+        # The invoice-level count is 0 for a Revised workbook that could not be mapped to
+        # an invoice_id, so the outcome's own matched Items stand in. Taken as the larger
+        # of the two rather than replacing one with the other: where both are available
+        # they agree, and where they do not, the count must not fall.
+        pl.max_horizontal(
+            pl.col("claim_count_settlement"),
+            pl.when(is_rebilling)
+            .then(pl.col("_settlement_claims"))
+            .otherwise(pl.lit(0, dtype=pl.Int64)),
+        ).alias("claim_count_settlement"),
         hours_since_received.cast(pl.Float64).alias("hours_since_received"),
         pl.coalesce(
             # The adapter's own word first. A classified submission was routed by that
@@ -660,7 +783,9 @@ def build_invoice_ingestion_status(
         .otherwise(pl.col("projects"))
         .alias("projects"),
     ).with_columns(
-        pl.when(is_rebilling)
+        pl.when(is_info_only)
+        .then(pl.lit(1))
+        .when(is_rebilling)
         .then(
             pl.when(pl.col("stage_settlement"))
             .then(pl.lit(3))
@@ -681,7 +806,9 @@ def build_invoice_ingestion_status(
         )
         .cast(pl.Int32)
         .alias("current_stage"),
-        pl.when(is_rebilling)
+        pl.when(is_info_only)
+        .then(pl.lit(INFO_ONLY_STAGE_TOTAL))
+        .when(is_rebilling)
         .then(pl.lit(REBILLING_STAGE_TOTAL))
         .otherwise(pl.lit(ORIGINAL_STAGE_TOTAL))
         .cast(pl.Int32)
@@ -752,7 +879,12 @@ def build_invoice_ingestion_status(
             stage_name.alias("current_stage_name"),
             is_tracked.alias("is_tracked_flow"),
             is_superseded.alias("is_superseded"),
-            pl.when(is_superseded)
+            # First, because it is a statement about what the file is rather than about
+            # how far it got. Every verdict below asks a question that does not apply to
+            # a detail report.
+            pl.when(is_info_only)
+            .then(pl.lit(STATUS_INFO_ONLY))
+            .when(is_superseded)
             .then(pl.lit(STATUS_SUPERSEDED))
             .when(reached_terminal)
             .then(pl.lit(STATUS_READY))
@@ -762,7 +894,15 @@ def build_invoice_ingestion_status(
             .then(pl.lit(STATUS_NOT_RECOGNISED))
             .otherwise(pl.lit(STATUS_IN_PROGRESS))
             .alias("overall_status"),
-            pl.when(is_superseded)
+            pl.when(is_info_only)
+            .then(
+                pl.lit(
+                    "A warranty detail report, not a claim ledger. It supplements the "
+                    "invoice rather than raising claims of its own, so there is no "
+                    "pipeline for it to travel and no action to take."
+                )
+            )
+            .when(is_superseded)
             .then(
                 pl.lit(
                     "Parsed, then fully replaced by a later send of the same bill. "
@@ -939,6 +1079,7 @@ def build_invoice_ingestion_status(
     ontology_claims=Input(WARRANTY_CLAIM),
     contestable=Input(WARRANTY_CLAIM_CONTESTABLE_COST),
     settlement_items=Input(AUTOMATIC_SETTLEMENT_ITEM),
+    settlements=Input(AUTOMATIC_SETTLEMENT),
 )
 def compute(
     output: LightweightOutput,
@@ -953,6 +1094,7 @@ def compute(
     ontology_claims: LightweightInput,
     contestable: LightweightInput,
     settlement_items: LightweightInput,
+    settlements: LightweightInput,
 ) -> None:
     output.write_table(
         build_invoice_ingestion_status(
@@ -967,6 +1109,7 @@ def compute(
             ontology_claims=ontology_claims.polars(),
             contestable=contestable.polars(),
             settlement_items=settlement_items.polars(),
+            settlements=settlements.polars(),
             now=datetime.now(timezone.utc).replace(tzinfo=None),
         )
     )

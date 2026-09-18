@@ -105,6 +105,33 @@ def _rebilling(rows: list[dict]) -> pl.DataFrame:
     )
 
 
+def _settlement_items(rows: list[dict]) -> pl.DataFrame:
+    """Canonical settlement Items, keyed to the outcome they belong to.
+
+    Unmatched Items carry no claim, which is why claim_pk is nullable here: an outcome can
+    contain rows whose claim could not be resolved, and counting them would overstate how
+    much of a workbook actually landed.
+    """
+    return pl.DataFrame(
+        rows,
+        schema={"automatic_settlement_pk": pl.String, "claim_pk": pl.String},
+        orient="row",
+    )
+
+
+def _settlements(rows: list[dict]) -> pl.DataFrame:
+    """Settlement outcomes, carrying the source reference that names their workbook."""
+    return pl.DataFrame(
+        rows,
+        schema={
+            "automatic_settlement_pk": pl.String,
+            "source_reference_id": pl.String,
+            "is_current": pl.Boolean,
+        },
+        orient="row",
+    )
+
+
 def _psa_parsed(rows: list[dict]) -> pl.DataFrame:
     """PSA's parsed layer, which records a file it could not open as a row of its own."""
     return pl.DataFrame(
@@ -126,7 +153,8 @@ def _build(**overrides) -> pl.DataFrame:
         "psa_parsed": _psa_parsed([]),
         "ontology_claims": _claim_pks([]),
         "contestable": _claim_pks([]),
-        "settlement_items": _claim_pks([]),
+        "settlement_items": _settlement_items([]),
+        "settlements": _settlements([]),
         "now": NOW,
     }
     defaults.update(overrides)
@@ -192,7 +220,9 @@ def test_forwarded_attachment_keeps_the_classification_the_router_gave_it():
                 }
             ]
         ),
-        settlement_items=_claim_pks(["c1"]),
+        settlement_items=_settlement_items(
+            [{"automatic_settlement_pk": "as-309740", "claim_pk": "c1"}]
+        ),
     )
 
     row = _row(result, "Bill 309740_수정본.xlsx")
@@ -251,7 +281,9 @@ def test_rebilling_submission_does_not_borrow_the_invoices_validation_stages():
         ),
         ontology_claims=_claim_pks(["c1"]),
         contestable=_claim_pks(["c1"]),
-        settlement_items=_claim_pks(["c1"]),
+        settlement_items=_settlement_items(
+            [{"automatic_settlement_pk": "as-1001", "claim_pk": "c1"}]
+        ),
     )
 
     row = _row(result, "Rebill.xlsx")
@@ -317,7 +349,7 @@ def test_original_submission_is_ready_at_validate_without_waiting_for_settlement
         ),
         ontology_claims=_claim_pks(["c1"]),
         contestable=_claim_pks(["c1"]),
-        settlement_items=_claim_pks([]),
+        settlement_items=_settlement_items([]),
     )
 
     row = _row(result, "Bill 1001.xlsx")
@@ -388,7 +420,8 @@ def test_one_filename_sent_down_two_routes_is_reported_as_two_submissions():
     assert rebilling["route_key"] == "BOLT_ACTION_INVOICE_REVISED"
     assert original["stage_total"] == 5
     assert rebilling["stage_total"] == 3
-    # Neither route has a parsed layer wired in, so neither may be called a failure.
+    # Neither route has a parsed layer wired in and no settlement outcome names this
+    # workbook, so neither may be called a failure.
     assert original["overall_status"] == "Not tracked"
     assert rebilling["overall_status"] == "Not tracked"
     # Separate routes are separate submissions, not resends of one another.
@@ -396,11 +429,171 @@ def test_one_filename_sent_down_two_routes_is_reported_as_two_submissions():
     assert rebilling["is_latest_submission"] is True
 
 
-def test_qdap_report_is_untracked_rather_than_a_parsing_failure():
+def test_revised_submission_is_ready_when_a_settlement_was_built_from_it():
+    """A settlement outcome names the workbook it came from, so the finish line is visible
+    even where that workbook's parse layer is not wired into this dataset.
+
+    GM's BOLT Action rebilling and E101A rebilling files both reported "추적 미지원" while
+    their outcomes sat finished in the Ontology - 1,376 and 4,598 Items matched, 247 of
+    them already waiting on a reviewer. Nothing was broken; the tracker was looking for
+    them in a layer they never pass through.
+
+    Only the Revised send may claim the outcome. The same workbook name also arrived as a
+    BOLT Action Original a day later, which produced nothing, and crediting that send with
+    this outcome would report a misdirected file as progressing.
+    """
+    workbook = "Exhibit A-D_LG Bolt Invoice_Q3'25_6.22.26 Revision.xlsx"
+    result = _build(
+        emails=_emails(
+            [
+                {
+                    "email_id": "mail-rebill",
+                    "subject": "[GM] BOLT Action Invoice Rebilling",
+                    "date": RECEIVED,
+                    "processed_at": RECEIVED,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": workbook,
+                },
+                {
+                    "email_id": "mail-orig",
+                    "subject": "[GM] BOLT Action Invoice Raw Data",
+                    "date": RECEIVED,
+                    "processed_at": RECEIVED,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": workbook,
+                },
+            ]
+        ),
+        submissions=_submissions(
+            [
+                {
+                    "email_id": "mail-rebill",
+                    "filename": workbook,
+                    "project": "BOLT",
+                    "category1": "ACTION",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_ACTION_INVOICE_REVISED",
+                    "destination_name": "Bolt Recall Invoice Rebilling",
+                },
+                {
+                    "email_id": "mail-orig",
+                    "filename": workbook,
+                    "project": "BOLT",
+                    "category1": "ACTION",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_ACTION_INVOICE",
+                    "destination_name": "Bolt Recall Invoice",
+                },
+            ]
+        ),
+        settlements=_settlements(
+            [
+                {
+                    "automatic_settlement_pk": "as-q3",
+                    # GM's OWT adapter prefixes its reference with the ingestion timestamp
+                    # and the media item it read.
+                    "source_reference_id": (
+                        "20260902T074446000000Z__"
+                        "01a06114-89ac-7489-93de-63feae88e678__" + workbook
+                    ),
+                    "is_current": True,
+                }
+            ]
+        ),
+        settlement_items=_settlement_items(
+            [
+                {"automatic_settlement_pk": "as-q3", "claim_pk": "c1"},
+                {"automatic_settlement_pk": "as-q3", "claim_pk": "c2"},
+                {"automatic_settlement_pk": "as-q3", "claim_pk": None},
+            ]
+        ),
+    )
+
+    revised = _row(result, workbook, channel="Revised")
+    assert revised["stage_parsed"] is True
+    assert revised["stage_settlement"] is True
+    assert revised["is_tracked_flow"] is True
+    assert revised["is_settlement_ready"] is True
+    assert (revised["current_stage"], revised["stage_total"]) == (3, 3)
+    assert revised["current_stage_name"] == "3. Settlement matched"
+    assert revised["overall_status"] == "Ready"
+    assert revised["blocked_reason"] is None
+    # An Item whose claim could not be resolved must not inflate the count.
+    assert revised["claim_count_settlement"] == 2
+    # Settlement answers claims raised earlier, so this file's own chain skips them.
+    assert revised["is_explore_ready"] is False
+    assert revised["is_validate_ready"] is False
+
+    original = _row(result, workbook, channel="Original")
+    assert original["stage_parsed"] is False
+    assert original["stage_settlement"] is False
+    assert original["claim_count_settlement"] == 0
+    assert original["overall_status"] == "Not tracked"
+
+
+def test_superseded_settlement_version_does_not_finish_a_submission():
+    """An Invoice keeps its historical source versions, and only the current one counts.
+
+    Also covers the other reference dialect: FCA's and PSA's adapters record a bare
+    filename where GM's records a prefixed one, and both have to resolve to the same
+    workbook name.
+    """
+    workbook = "Rebill withdrawn.xlsx"
+    result = _build(
+        emails=_emails(
+            [
+                {
+                    "email_id": "mail-old",
+                    "subject": "[GM] BOLT General Invoice Rebilling",
+                    "date": RECEIVED,
+                    "processed_at": RECEIVED,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": workbook,
+                }
+            ]
+        ),
+        submissions=_submissions(
+            [
+                {
+                    "email_id": "mail-old",
+                    "filename": workbook,
+                    "project": "BOLT",
+                    "category1": "GENERAL",
+                    "category2": "INVOICE",
+                    "route_key": "BOLT_GENERAL_INVOICE_REVISED",
+                    "destination_name": "Bolt Warranty Invoice Rebilling",
+                }
+            ]
+        ),
+        settlements=_settlements(
+            [
+                {
+                    "automatic_settlement_pk": "as-withdrawn",
+                    "source_reference_id": workbook,
+                    "is_current": False,
+                }
+            ]
+        ),
+        settlement_items=_settlement_items(
+            [{"automatic_settlement_pk": "as-withdrawn", "claim_pk": "c1"}]
+        ),
+    )
+
+    row = _row(result, workbook)
+    assert row["stage_settlement"] is False
+    assert row["claim_count_settlement"] == 0
+    # Its route is wired in and it was never parsed, so this is a genuine failure.
+    assert row["overall_status"] == "Not recognized"
+
+
+def test_qdap_report_is_info_only_rather_than_judged_against_the_claim_pipeline():
     """QDAP workbooks are detail reports, not claim ledgers.
 
-    Warranty Detail Report.xlsx produces no claims by design, so judging it against the
-    claim pipeline reported a healthy submission as Not recognized.
+    Warranty Detail Report.xlsx produces no claims by design, so every rung above Received
+    is unreachable for it and any verdict about its progress is meaningless. It used to
+    report Not tracked, which was right only by accident - its route happens to have no
+    stages mapped. The decision is taken on 구분2 now, which says what is actually true
+    about the file.
     """
     result = _build(
         emails=_emails(
@@ -432,11 +625,58 @@ def test_qdap_report_is_untracked_rather_than_a_parsing_failure():
 
     row = _row(result, "Warranty Detail Report.xlsx")
     assert row["category2"] == "QDAP"
-    assert row["overall_status"] == "Not tracked"
-    assert "Bolt Warranty Detail Report by QDAP" in row["blocked_reason"]
+    assert row["overall_status"] == "Info only"
+    # One rung long. Reporting "1 of 5" would invent four rungs it was never going to
+    # reach and sit a healthy file at the bottom of a progress bar.
+    assert (row["current_stage"], row["stage_total"]) == (1, 1)
+    assert row["current_stage_name"] == "1. Email received"
+    assert "detail report" in row["blocked_reason"]
     # 구분2 also rides on Program, because that is the only field carrying it that the
     # ingestion screen can currently read. Invoice rows must keep their bare value.
     assert row["submission_scope"] == "BOLT_GENERAL_QDAP"
+
+
+def test_qdap_stays_info_only_once_its_route_has_stages_mapped():
+    """The guarantee the previous behaviour could not make.
+
+    While QDAP escaped judgement only by having no stages mapped, wiring a QDAP route in
+    would have flipped every detail report to Not recognized - a failure that never
+    happened, reported the moment the tracker got better at looking. Simulated here by
+    putting a QDAP workbook on a route that is already tracked.
+    """
+    result = _build(
+        emails=_emails(
+            [
+                {
+                    "email_id": "mail-qdap-tracked",
+                    "subject": "[GM] BOLT General QDAP Raw Data",
+                    "date": RECEIVED,
+                    "processed_at": RECEIVED,
+                    "from_address": "Effy <effy@lgensol.com>",
+                    "attachments": "Detail Report tracked.xlsx",
+                }
+            ]
+        ),
+        submissions=_submissions(
+            [
+                {
+                    "email_id": "mail-qdap-tracked",
+                    "filename": "Detail Report tracked.xlsx",
+                    "project": "BOLT",
+                    "category1": "GENERAL",
+                    "category2": "QDAP",
+                    "route_key": "BOLT_GENERAL_INVOICE",
+                    "destination_name": "Bolt Warranty Invoice by Partlink",
+                }
+            ]
+        ),
+    )
+
+    row = _row(result, "Detail Report tracked.xlsx")
+    assert row["is_tracked_flow"] is True
+    assert row["stage_parsed"] is False
+    # Tracked, unparsed and months old - Not recognized on every other route.
+    assert row["overall_status"] == "Info only"
 
 
 def test_invoice_rows_keep_their_bare_program_value():

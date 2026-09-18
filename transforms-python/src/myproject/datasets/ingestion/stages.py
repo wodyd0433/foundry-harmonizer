@@ -79,7 +79,13 @@ GM = CustomerStages(
     ),
     # QDAP is deliberately absent: those workbooks are detail reports rather than claim
     # ledgers, so they never produce claims and must not be judged against a claim
-    # pipeline. BOLT Action and E101A arrive through separate recall paths not mapped here.
+    # pipeline. They no longer rely on that absence to escape judgement, though - the
+    # status logic reports them as Info only on the strength of 구분2, so wiring a QDAP
+    # route in here later cannot turn a healthy detail report into a reported failure. BOLT Action and E101A parse into separate recall paths not mapped here, so
+    # their Original submissions stay untracked. Their Revised ones need no entry: the
+    # settlement outcome built from a workbook records which workbook that was, and the
+    # status logic already counts anything the pipeline demonstrably picked up as tracked
+    # whatever its declared route says.
     tracked_route_keys=(
         "BOLT_GENERAL_INVOICE",
         "VITM_GENERAL_INVOICE",

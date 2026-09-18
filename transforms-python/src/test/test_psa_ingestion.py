@@ -126,7 +126,22 @@ def _build(emails: pl.DataFrame, **overrides) -> pl.DataFrame:
         "psa_parsed": _psa_parsed([]),
         "ontology_claims": _claim_pks([]),
         "contestable": _claim_pks([]),
-        "settlement_items": _claim_pks([]),
+        # Both settlement frames are read for the source reference that names the workbook
+        # an outcome was built from. PSA never exercises that path - its submissions are
+        # all Original, and the evidence only finishes a Revised one - but the frames still
+        # have to arrive in their real shape.
+        "settlement_items": pl.DataFrame(
+            {"automatic_settlement_pk": [], "claim_pk": []},
+            schema={"automatic_settlement_pk": pl.String, "claim_pk": pl.String},
+        ),
+        "settlements": pl.DataFrame(
+            {"automatic_settlement_pk": [], "source_reference_id": [], "is_current": []},
+            schema={
+                "automatic_settlement_pk": pl.String,
+                "source_reference_id": pl.String,
+                "is_current": pl.Boolean,
+            },
+        ),
         "now": NOW,
     }
     defaults.update(overrides)
