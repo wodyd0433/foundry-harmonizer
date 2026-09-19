@@ -64,6 +64,12 @@ _PLANT_MAP = {
     "VALLADOLID": "BT9",
     "NOVO": "BT6",
     "PALENCIA": "BT9",
+    # BATILLY (SOVAB): 세션22 폴란드(418236) CS 확인 — HCB 87kWh, 모듈
+    # 295B91978R로 DOUAI의 HCB 라인과 동일 배터리. Poland는 Vehicle_plant
+    # 기준으로만 판정하므로(Vehicle_project는 안 봄) 이 매핑만으로 충분.
+    # 한국(427740)은 별도 기준(Vehicle_project)으로 판정하며 이번 변경과
+    # 무관 — 두 사이트는 서로 다른 판정 기준을 그대로 유지하기로 사용자 확인.
+    "BATILLY": "EV2020(HCB)",
 }
 
 # ---------------------------------------------------------------------------
@@ -167,6 +173,8 @@ def _match_by_plant(vehicle_plant: str | None, vehicle_body: str | None) -> str:
             return "BT6"
         elif "PALENCIA" in plant_upper:
             return "BT9"
+        elif "BATILLY" in plant_upper:
+            return "EV2020(HCB)"
 
     return "Non LGES Project"
 
