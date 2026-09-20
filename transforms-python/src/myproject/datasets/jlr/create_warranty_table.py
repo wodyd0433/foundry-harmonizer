@@ -479,7 +479,16 @@ def compute(
         # Phase 4: claim_pk에 category suffix가 붙으므로 claim_id 기준으로 비교
         # (2024 QTR 추가 후 PRMAPACK250101과 5건 Claim_ID 충돌 방지)
         pack_claim_ids = pack_df_collected[WarrantyClaim.claim_id].to_list()
-        qtr_deduped = qtr_df.collect().filter(~pl.col(WarrantyClaim.claim_id).is_in(pack_claim_ids))
+        # 2026-09: null-safe 수정 — claim_id가 null인 QTR 클레임(예: Claim_Number와
+        # Document_Number 모두 없는 옛 포맷)에 대해 `null.is_in([...])`은 Polars에서
+        # null을 반환하고, `~null`도 null이 되며, `.filter()`는 null을 False로 취급해
+        # 실제로 Pack과 겹치는지 여부와 무관하게 해당 행이 통째로 조용히 유실됨
+        # (MRMAQTR230331 실측 확인 — Claim_ID가 null이던 시절 이 필터에서 전량 소실).
+        # claim_id가 null이면 애초에 Pack과 동일할 수 없으므로 무조건 보존하도록 수정.
+        qtr_deduped = qtr_df.collect().filter(
+            pl.col(WarrantyClaim.claim_id).is_null()
+            | ~pl.col(WarrantyClaim.claim_id).is_in(pack_claim_ids)
+        )
         frames = [qtr_deduped, pack_df_collected]
     else:
         frames = [qtr_df.collect()]
