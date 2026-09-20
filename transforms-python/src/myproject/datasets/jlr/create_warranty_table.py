@@ -68,7 +68,16 @@ def compute(
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Total").cast(pl.Float64, strict=False),
-            (pl.col("technical_factor") / 100.0).alias("_tf"),
+            # 2026-09: technical_factor가 null이면(예: TF Rate Conditions 테이블이
+            # 커버하지 않는 날짜 범위의 인보이스 — 실측: 2021~2023년 옛 인보이스를
+            # 처음 넣었을 때 발생, tf_conditions 최초 effective_date가 2024-01-01만
+            # 있었음) _tf도 null이 되고, 그 결과 labor/part/extra_cost_tf가 전부
+            # null → group_by 집계 후 total_cost_tf가 조용히 £0으로 떨어져 ClaimGuard
+            # 상에서 해당 인보이스 전체가 "비용 없음"으로 보이는 심각한 버그가 있었음.
+            # TF를 몰라도 최소한 원가(100%, 무감액)는 항상 보이도록 폴백 처리 —
+            # "모름=0원"보다 "모름=원가 그대로"가 훨씬 안전한 기본값(과소 대신 과다
+            # 노출이 검증 관점에서 안전).
+            (pl.col("technical_factor").fill_null(100.0) / 100.0).alias("_tf"),
             *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS],
         )
         .with_columns(
@@ -201,7 +210,10 @@ def compute(
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Total").cast(pl.Float64, strict=False),
             pl.col("mileage").cast(pl.Float64, strict=False).cast(pl.Int64, strict=False),
-            (pl.col("technical_factor") / 100.0).alias("_tf"),
+            # 2026-09: QTR 섹션과 동일한 이유로 technical_factor null 폴백 적용
+            # (TF Rate Conditions 범위 밖 날짜 → total_cost_tf가 조용히 £0으로 떨어지는
+            # 버그 방지 — "모름=0원" 대신 "모름=원가 그대로"로 안전하게 폴백).
+            (pl.col("technical_factor").fill_null(100.0) / 100.0).alias("_tf"),
             *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _SM_EXTRA_COLS],
         )
         .with_columns(
@@ -321,7 +333,10 @@ def compute(
             pl.col("Labor_Cost").cast(pl.Float64, strict=False),
             pl.col("Part_Cost").cast(pl.Float64, strict=False),
             pl.col("Total").cast(pl.Float64, strict=False),
-            (pl.col("technical_factor") / 100.0).alias("_tf"),
+            # 2026-09: QTR/SM 섹션과 동일한 이유로 technical_factor null 폴백 적용
+            # (Pack은 현재 로직상 technical_factor가 항상 50/100으로 채워져 null이
+            # 발생하지 않지만, 향후 로직 변경에 대비한 방어적 일관성 적용).
+            (pl.col("technical_factor").fill_null(100.0) / 100.0).alias("_tf"),
             *[pl.col(c).cast(pl.Float64, strict=False).fill_null(0.0) for c in _QTR_EXTRA_COLS],
         )
         .with_columns(
