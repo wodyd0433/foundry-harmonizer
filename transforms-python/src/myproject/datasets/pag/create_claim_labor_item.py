@@ -10,8 +10,8 @@ REPAIR_DOCU_TYPE_CLUSTER = "REPARATUR"
 
 # PPN 작업시간 단위(TU) → 시간 환산. final TU 1개 = 0.01 hour이므로 100으로 나눈다.
 # 이전에는 TU를 '분'으로 보고 60으로 나눴는데, 그러면 환산 시간이 실제보다 1.67배
-# 길어져 시간당 단가(cost_per_hour)가 그만큼 낮게 나왔다. J1 기준 중앙값이
-# 91 USD/h로 계산되던 것이 이 수정 후 152 USD/h가 되어 딜러 공임 단가와 맞는다.
+# 길어져 시간당 단가(cost_per_hour)가 그만큼 낮게 나왔다. USD로 청구되는 J1 기준
+# 중앙값이 91/h로 계산되던 것이 이 수정 후 152/h가 되어 딜러 공임 단가와 맞는다.
 TU_PER_HOUR = 100.0
 
 _FINAL_COLS = [
@@ -140,10 +140,16 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
         (pl.col("labor_cost") * pl.col("exchange_rate_to_usd")).fill_nan(None).alias("labor_cost_usd"),
         (pl.col("labor_cost_tf") * pl.col("exchange_rate_to_usd")).fill_nan(None).alias("labor_cost_usd_tf"),
     )
+    # cost_per_hour는 **청구 통화 기준** 시간당 단가다: labor_cost / labor_hours.
+    # 이전에는 분자만 labor_cost_usd(USD)를 써서, 같은 행의 labor_cost(KRW/EUR)와
+    # 단위가 어긋났다(비-USD 행 28,369건 = 전체의 24%). 예: labor_cost 32,766 KRW ÷
+    # 0.94h = 34,857 KRW/h인데 저장값은 26.5(USD/h)였다. 또 FCA/JLR/PSA/VW 등 다른
+    # 고객사는 모두 현지 통화 기준으로 계산하고 있어 공통 Claim Labor Item 스키마
+    # 안에서 PAG만 단위가 달랐다. 통화 단위는 같은 행의 currency_code가 가리킨다.
     joined = joined.with_columns(
         pl.when(pl.col("labor_hours") == 0)
           .then(0.0)
-          .otherwise(pl.col("labor_cost_usd") / pl.col("labor_hours"))
+          .otherwise(pl.col("labor_cost") / pl.col("labor_hours"))
           .fill_nan(None).alias("cost_per_hour"),
     )
 
