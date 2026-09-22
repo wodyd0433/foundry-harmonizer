@@ -8,6 +8,14 @@ from ._pk import pag_claim_labor_item_pk_expr, pag_claim_pk_expr
 WARRANTY_RELEVANT_FLAGS = ["RELEVANT_CREDITED", "RELEVANT"]
 REPAIR_DOCU_TYPE_CLUSTER = "REPARATUR"
 
+# 우리 회사로 청구되는 공임은 고장 위치(cau_location_fes5Id)가 우리 부품 그룹인
+# 문서의 labor만이다. J1/J1PA는 2708(고전압 배터리), 12V는 2706 그룹을 사용한다.
+# 실데이터 값은 J1: 2708G/27080/2708D..., 12V: 27060/2706L... 처럼 앞 4자리에
+# 그룹 코드가 오고 뒤에 세부 코드가 붙는다. J1 문서에도 2706 값(160행), 12V 문서에도
+# 2708 값(14행)이 존재하므로 소스별로 서로 다른 조건을 적용해야 한다.
+CAU_LOCATION_ID_J1 = "2708"
+CAU_LOCATION_ID_12V = "2706"
+
 # PPN 작업시간 단위(TU) → 시간 환산. final TU 1개 = 0.01 hour이므로 100으로 나눈다.
 # 이전에는 TU를 '분'으로 보고 60으로 나눴는데, 그러면 환산 시간이 실제보다 1.67배
 # 길어져 시간당 단가(cost_per_hour)가 그만큼 낮게 나왔다. USD로 청구되는 J1 기준
@@ -34,21 +42,20 @@ _FINAL_COLS = [
     doc_12v=Input("ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"),
     labor_j1=Input("ri.foundry.main.dataset.9514bac9-b526-4d58-80ff-5b0d14c26803"),
     labor_12v=Input("ri.foundry.main.dataset.8f0f75c7-8c84-4cb9-aaef-c936857d6d2a"),
-    labor_master=Input("ri.foundry.main.dataset.964fe77a-6c35-4621-87b0-e86ed8cd01ff"),
 )
-def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_master):
+def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v):
     # ══════════════════════════════════════════════════════════════
     # 1. Build doc_labor (Job Doc INNER JOIN Job Labor)
     # ══════════════════════════════════════════════════════════════
     # 보증 관련 문서 중 수리(REPARATUR) 문서만 남긴다. AKTION(캠페인/리콜 작업)이나
     # DOKUMENTATION / INSPEKTION 문서의 작업 라인은 수리 공임이 아니므로 제외한다.
+    # 여기에 더해 고장 위치가 우리 부품 그룹(J1/J1PA=2708, 12V=2706)인 문서만 남겨
+    # 우리 회사로 청구되는 labor만 남긴다. 소스별 조건이 다르므로 concat 이전에
+    # 각 소스에서 개별적으로 필터링한다.
     doc = pl.concat([
-        doc_j1.polars().select("debit_note_number", "customerStatementId", "warrantyFlag", "docuTypeCluster"),
-        doc_12v.polars().select("debit_note_number", "customerStatementId", "warrantyFlag", "docuTypeCluster"),
-    ]).filter(
-        pl.col("warrantyFlag").is_in(WARRANTY_RELEVANT_FLAGS)
-        & (pl.col("docuTypeCluster") == REPAIR_DOCU_TYPE_CLUSTER)
-    ).select("debit_note_number", "customerStatementId").unique()
+        billable_documents(doc_j1.polars(), CAU_LOCATION_ID_J1),
+        billable_documents(doc_12v.polars(), CAU_LOCATION_ID_12V),
+    ]).unique()
 
     labor = pl.concat([
         labor_j1.polars().select("vin", "claimNo", "debit_note_number", "customerStatementId",
@@ -66,7 +73,10 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     doc_labor = doc_labor.drop("customerStatementId")
 
     # labor_ratio = individual / total per (vin, claimNo, dbn) using window function
-    # 분모(_labor_total)는 위의 REPARATUR·TU!=0 필터를 통과한 행만으로 계산한다. 즉
+    # 분모(_labor_total)는 위의 REPARATUR·cau_location·TU!=0 필터를 통과한 행만으로
+    # 계산한다. 따라서 cau_location 필터로 대상 행이 줄면 분모도 함께 줄어, claim의
+    # wage 전액이 우리 청구 대상 labor에 재분배되고 sum(labor_cost) = wage_origin이
+    # 그대로 유지된다. 즉
     # 공임 분배 대상 집합이 바뀌면 분모도 함께 바뀌고, claim별 sum(labor_cost)는 항상
     # wage_origin과 같아진다(전수 검증 완료). 딜러별 시간당 단가 대조에서도 REPARATUR
     # 기준 분모가 해당 딜러 표준 단가와 일치(비율 중앙값 1.00)해, Page1 wage가 수리
@@ -115,11 +125,12 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
         pl.col("cor_labor_labrOpNo").alias("labor_code"),
     )
 
-    # Join with labor_master to get labor_text for labor_description
-    lm = labor_master.polars().select("labor_op_no", "labor_text")
-    joined = joined.join(lm, left_on="labor_code", right_on="labor_op_no", how="left")
+    # labor_description은 Job Labor 원본 텍스트를 그대로 사용한다. Master Data의
+    # labor_text는 코드 단위 대표 텍스트(자유 기술 코드는 변이 전체 배열)라서 행 단위
+    # 작업 설명으로 쓰면 실제 수행 작업과 달라진다. 특히 끝 2자리가 99인 자유 기술
+    # 코드는 한 코드에 수백 개의 서로 다른 설명이 존재한다.
     joined = joined.with_columns(
-        pl.col("labor_text").alias("labor_description"),
+        pl.col("cor_labor_text").alias("labor_description"),
     )
 
     # Assign row number within each (vin, claimNo, dbn, labor_code) group for unique PK
@@ -175,3 +186,16 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_
     # 행들이 한 행으로 조용히 합쳐지는 위험만 있어 제거한다.
     result = joined.select(_FINAL_COLS).sort(["claim_pk", "claim_labor_item_pk"])
     output_dataset.write_table(result)
+
+
+def billable_documents(doc: pl.DataFrame, cau_location_id: str) -> pl.DataFrame:
+    """우리 회사로 청구되는 Job Documentation 키만 남긴다.
+
+    보증 관련(RELEVANT/RELEVANT_CREDITED) + 수리(REPARATUR) 문서 중 고장 위치
+    (cau_location_fes5Id)가 해당 소스의 부품 그룹으로 시작하는 문서만 대상이다.
+    """
+    return doc.filter(
+        pl.col("warrantyFlag").is_in(WARRANTY_RELEVANT_FLAGS)
+        & (pl.col("docuTypeCluster") == REPAIR_DOCU_TYPE_CLUSTER)
+        & pl.col("cau_location_fes5Id").fill_null("").str.contains(cau_location_id, literal=True)
+    ).select("debit_note_number", "customerStatementId").unique()
