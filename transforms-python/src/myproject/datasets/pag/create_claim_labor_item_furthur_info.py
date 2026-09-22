@@ -41,8 +41,9 @@ _FINAL_COLS = [
     common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
     doc_j1=Input("ri.foundry.main.dataset.0faf420b-80dc-41c8-91d8-251f067aacfa"),
     doc_12v=Input("ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"),
-    labor_j1=Input("ri.foundry.main.dataset.9514bac9-b526-4d58-80ff-5b0d14c26803"),
-    labor_12v=Input("ri.foundry.main.dataset.8f0f75c7-8c84-4cb9-aaef-c936857d6d2a"),
+    # cor_labor_text 가 영어로 번역된 Job Labor 데이터셋을 쓴다.
+    labor_j1=Input("ri.foundry.main.dataset.b9691424-9968-4119-a83e-6e5628a7b778"),
+    labor_12v=Input("ri.foundry.main.dataset.9b53e5ce-717c-46e5-9d21-69b0ca1861f7"),
     labor_master=Input("ri.foundry.main.dataset.964fe77a-6c35-4621-87b0-e86ed8cd01ff"),
 )
 def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v, labor_master):

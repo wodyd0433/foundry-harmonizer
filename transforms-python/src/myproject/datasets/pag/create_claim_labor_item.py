@@ -40,8 +40,10 @@ _FINAL_COLS = [
     common=Input("ri.foundry.main.dataset.4e9de603-b7b6-4121-b250-b7594c271357"),
     doc_j1=Input("ri.foundry.main.dataset.0faf420b-80dc-41c8-91d8-251f067aacfa"),
     doc_12v=Input("ri.foundry.main.dataset.c1d72ff3-f71f-4190-9894-fc53fe400030"),
-    labor_j1=Input("ri.foundry.main.dataset.9514bac9-b526-4d58-80ff-5b0d14c26803"),
-    labor_12v=Input("ri.foundry.main.dataset.8f0f75c7-8c84-4cb9-aaef-c936857d6d2a"),
+    # cor_labor_text 가 영어로 번역된 Job Labor 데이터셋을 쓴다.
+    # labor_description 이 이 텍스트를 그대로 사용하므로 번역본이 필수다.
+    labor_j1=Input("ri.foundry.main.dataset.b9691424-9968-4119-a83e-6e5628a7b778"),
+    labor_12v=Input("ri.foundry.main.dataset.9b53e5ce-717c-46e5-9d21-69b0ca1861f7"),
 )
 def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v):
     # ══════════════════════════════════════════════════════════════
@@ -129,6 +131,7 @@ def compute(output_dataset, common, doc_j1, doc_12v, labor_j1, labor_12v):
     # labor_text는 코드 단위 대표 텍스트(자유 기술 코드는 변이 전체 배열)라서 행 단위
     # 작업 설명으로 쓰면 실제 수행 작업과 달라진다. 특히 끝 2자리가 99인 자유 기술
     # 코드는 한 코드에 수백 개의 서로 다른 설명이 존재한다.
+    # 입력이 번역본이므로 이 텍스트는 이미 영어다(원문은 cor_labor_text_source).
     joined = joined.with_columns(
         pl.col("cor_labor_text").alias("labor_description"),
     )
