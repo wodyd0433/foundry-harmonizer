@@ -15,7 +15,6 @@ from myproject.schemas.invoice import (
     InvoiceProjectLink,
 )
 from myproject.schemas.master_table import MasterTable
-from myproject.schemas.project import Project
 from myproject.schemas.repair_event import RepairEvent
 from myproject.schemas.vehicle import Vehicle
 from myproject.schemas.vehicle_repair_history import VehicleRepairHistory
@@ -39,7 +38,6 @@ SCHEMA_CLASSES = {
         InvoiceClaimLink,
         MasterTable,
         ClaimPartItem,
-        Project,
         VehicleReport,
         ClaimExtraItem,
         ClaimAttachment,
@@ -61,7 +59,6 @@ EXPECTED_SCHEMA_DIGESTS = {
     "InvoiceClaimLink": "19ff69f6bc53cdec2f57a0e5d4357799cffc2d788dc1df005a7019fdbddb8f52",
     "MasterTable": "0b3eab258423846d6632e6343ecf1e1bccce5610982ccf2c9013ac3e9f085a8c",
     "ClaimPartItem": "97376be1b632d3dbd4f4d6cf0fe7cf375224dca6c90001d009b210f7431ee70c",
-    "Project": "8c3c590595970aaf4da7c1af02672eda676e116db2ff437fa214312b59735628",
     "VehicleReport": "74cd16584d2a3511322a08b461a0c624521532bbd38d7dbdcbfc289fdc8d874c",
     "ClaimExtraItem": "315d22266e7f263dc447f968416aa4d3f1e2a9165cb5560db1b664c71ac363ff",
     "ClaimAttachment": "ce77c935a75912e6f24d18482c332b3f04af74134d6912201c3a02986c0f45d1",
@@ -78,7 +75,6 @@ PRIMARY_KEYS = {
     DtcCode: "code_short",
     Invoice: "invoice_pk",
     InvoiceClaimLink: "claim_pk",
-    Project: "project_pk",
     RepairEvent: "repair_event_pk",
     Vehicle: "vin",
     VehicleRepairHistory: "vehicle_repair_history_pk",
@@ -98,7 +94,6 @@ CHECK_CLASSES = (
     InvoiceProjectLink,
     InvoiceClaimLink,
     MasterTable,
-    Project,
     RepairEvent,
     Vehicle,
     VehicleRepairHistory,
@@ -145,7 +140,6 @@ EXPECTED_CHECKS = {
         ("Schema", "FAIL"),
         ("Country ISO alpha2 must be null or valid", "WARN"),
     ),
-    Project: (("Primary key", "FAIL"), ("Schema", "FAIL")),
     RepairEvent: (("Primary key", "FAIL"), ("Schema", "FAIL")),
     Vehicle: (("Primary key", "FAIL"), ("Schema", "FAIL")),
     VehicleRepairHistory: (("Primary key", "FAIL"), ("Schema", "FAIL")),
@@ -197,7 +191,6 @@ EXPECTED_EXPECTATION_TYPES = {
     InvoiceProjectLink: ("_SchemaEqualsExpectation",),
     InvoiceClaimLink: ("_PrimaryKeyExpectation",),
     MasterTable: ("_SchemaEqualsExpectation", "AnyExpectation"),
-    Project: ("_PrimaryKeyExpectation", "_SchemaEqualsExpectation"),
     RepairEvent: ("_PrimaryKeyExpectation", "_SchemaContainsExpectation"),
     Vehicle: ("_PrimaryKeyExpectation", "_SchemaEqualsExpectation"),
     VehicleRepairHistory: ("_PrimaryKeyExpectation", "_SchemaEqualsExpectation"),

@@ -240,7 +240,7 @@ def project_pk_expr() -> pl.Expr:
     """project_pk: "{customer_id}-{project}" — Project 객체 PK 와 직접 매칭.
 
     VW FA 의 project_pk 와 동일한 포맷. category suffix 없이 Specific/General 공유.
-    merge_project.py 가 생성하는 Project 객체의 PK 포맷과 정확히 일치.
+    "[Master] Create Project Table" 파이프라인이 생성하는 Project 객체의 PK 포맷과 정확히 일치.
     customer_id 포함으로 동일 project(MEB) 를 사용하는 서로 다른 OEM 이 구분됨.
     선결: customer_id 컬럼 존재.
     """

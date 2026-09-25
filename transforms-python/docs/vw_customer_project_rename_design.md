@@ -81,7 +81,9 @@ category suffix 를 **`repair_event_pk` 에도** 붙이면 FA 와 FG 가 **서�
 - `datasets/audi_general/*`: `customer_id` `AUDI`→`VW(AUDI)`. `repair_event_pk` 의 `-{grp}` → category suffix 로 통일(§3.1), project 정리.
 - 각 스트림 `create_warranty_table`/`create_repair_event_table`/`create_invoice_table`/
   `create_vehicle_table`/`create_*_item*`: `customer_id`, `project`, category suffix 라인.
-- `datasets/merge/merge_project.py`: 필터 `customer_id == "VW"` → `in ("VW(VW)","VW(AUDI)","VW(SKODA)","VW(SEAT)")`.
+- ~~`datasets/merge/merge_project.py`~~: **제거됨(2026-09)**. VW Project 출력(`ri.foundry.main.dataset.744520da-…`)과
+  transform, `schemas/project.py` 모두 삭제되어 Phase 2 대상이 아니다. `AcpProject` 는 별도의
+  "[Master] Create Project Table" 파이프라인이 단독으로 제공한다.
 - 그 외 merge_* : generic concat 이라 코드 변경 없이 재빌드. (Vehicle 은 `dedup_by_priority` 로 vin dedup — **rename 후에도 재작업 불필요**, vin 기준.)
 - `schemas/customer.py`: 4개 복합 상수 추가/조정 (`VW(VW)`/`VW(AUDI)`/`VW(SKODA)`/`VW(SEAT)`).
 - **Customer 레퍼런스 데이터셋** `ri.foundry.main.dataset.c9b26397-18e2-4bab-9458-79eb21004db4`:
@@ -123,7 +125,7 @@ Claim Exploration Page `518b2c9f`, [LEGACY] Validation Table — `customer_id="V
 |---|---|---|
 | **0. 결정 확정** | §3.1 Option X/Y 확정, 3 스트림 오너 정렬 | — |
 | **1. (독립·완료) Vehicle dedup** | `dedup_by_priority` + `merge_vehicle` (본 브랜치) | 불필요 |
-| **2. 코드 rename** | 3개 constants + create_* 를 `VW(brand)` + clean project + category-suffix PK 로. merge_project 필터, customer.py/Customer 행. **모든 PK 변경 한 번에.** | 코드 리뷰 |
+| **2. 코드 rename** | 3개 constants + create_* 를 `VW(brand)` + clean project + category-suffix PK 로. customer.py/Customer 행. **모든 PK 변경 한 번에.** | 코드 리뷰 |
 | **3. 온톨로지 재인덱스 + 편집 마이그레이션** | old→new PK 매핑 편집 이관, 링크 재빌드, 앱 필터 점검 | **온톨로지 승인** |
 | **4. Validation config + 다운스트림** | `vw.py` 재작성, 집계 재빌드 | 코드 리뷰 |
 
