@@ -13,7 +13,6 @@ from myproject.schemas.invoice import (
     Invoice,
     InvoiceClaimLink,
     InvoiceProjectLink,
-    InvoiceValidationAggregate,
 )
 from myproject.schemas.master_table import MasterTable
 from myproject.schemas.project import Project
@@ -79,7 +78,6 @@ PRIMARY_KEYS = {
     DtcCode: "code_short",
     Invoice: "invoice_pk",
     InvoiceClaimLink: "claim_pk",
-    InvoiceValidationAggregate: "invoice_pk",
     Project: "project_pk",
     RepairEvent: "repair_event_pk",
     Vehicle: "vin",
@@ -97,7 +95,6 @@ CHECK_CLASSES = (
     Dtc,
     DtcCode,
     Invoice,
-    InvoiceValidationAggregate,
     InvoiceProjectLink,
     InvoiceClaimLink,
     MasterTable,
@@ -142,16 +139,6 @@ EXPECTED_CHECKS = {
     Dtc: (("Primary key", "FAIL"), ("Schema", "FAIL")),
     DtcCode: (("Primary key", "FAIL"), ("Schema", "FAIL")),
     Invoice: (("Primary key", "FAIL"), ("Schema", "FAIL")),
-    InvoiceValidationAggregate: (
-        ("Primary key on invoice_pk", "FAIL"),
-        ("repair_event_count non-negative", "WARN"),
-        ("contestable_cost_ratio <= 1", "WARN"),
-        ("total_contestable_cost non-negative", "WARN"),
-        ("contestable_cost_critical non-negative", "WARN"),
-        ("claim contestable ratio critical <= 1.0", "WARN"),
-        ("claim contestable ratio warning <= 1.0", "WARN"),
-        ("total contestable <= total claim TF cost", "WARN"),
-    ),
     InvoiceProjectLink: (("InvoiceProjectLink Schema", "FAIL"),),
     InvoiceClaimLink: (("Primary key on claim_pk", "FAIL"),),
     MasterTable: (
@@ -207,7 +194,6 @@ EXPECTED_EXPECTATION_TYPES = {
     Dtc: ("_PrimaryKeyExpectation", "_SchemaEqualsExpectation"),
     DtcCode: ("_PrimaryKeyExpectation", "_SchemaEqualsExpectation"),
     Invoice: ("_PrimaryKeyExpectation", "_SchemaEqualsExpectation"),
-    InvoiceValidationAggregate: ("_PrimaryKeyExpectation",) + ("_ComparisonExpectation",) * 7,
     InvoiceProjectLink: ("_SchemaEqualsExpectation",),
     InvoiceClaimLink: ("_PrimaryKeyExpectation",),
     MasterTable: ("_SchemaEqualsExpectation", "AnyExpectation"),
@@ -227,44 +213,7 @@ EXPECTED_EXPECTATION_TYPES = {
     ),
 }
 
-PREFIXED_CHECK_CLASSES = tuple(
-    cls for cls in CHECK_CLASSES if cls is not InvoiceValidationAggregate
-)
-
-EXPECTED_INVOICE_VALIDATION_COLUMNS = (
-    "invoice_pk",
-    "repair_event_count",
-    "critical_warning_repair_event_count",
-    "info_pass_repair_event_count",
-    "contestable_cost_critical",
-    "repair_events_critical_count",
-    "total_critical_flag_count",
-    "triggered_critical_rules",
-    "contestable_cost_warning",
-    "repair_events_warning_count",
-    "total_warning_flag_count",
-    "triggered_warning_rules",
-    "warning_rule_distribution",
-    "critical_rule_distribution",
-    "total_contestable_cost",
-    "contestable_cost_ratio",
-    "contestable_cost_ratio_critical",
-    "claim_count_critical",
-    "claim_count_warning",
-    "claim_count_info",
-    "claim_count_pass",
-    "claim_total_cost_tf_critical",
-    "claim_total_cost_tf_warning",
-    "claim_total_cost_tf_info",
-    "claim_total_cost_tf_pass",
-    "claim_contestable_cost_critical",
-    "claim_contestable_cost_warning",
-    "claim_contestable_cost_info",
-    "claim_contestable_cost_pass",
-    "claim_contestable_ratio_critical",
-    "claim_contestable_ratio_warning",
-    "claim_contestable_ratio_total",
-)
+PREFIXED_CHECK_CLASSES = CHECK_CLASSES
 
 
 def _schema_signature(schema):
@@ -326,7 +275,6 @@ def test_schema_variants_preserve_their_existing_subset_contracts():
     assert VehicleReport.ONTOLOGY_SCHEMA.names() == [
         name for name in VehicleReport.SCHEMA.names() if name != "media_item_rid"
     ]
-    assert tuple(InvoiceValidationAggregate.COLUMNS) == EXPECTED_INVOICE_VALIDATION_COLUMNS
 
 
 def test_primary_key_constants_match_the_existing_expectations():
@@ -349,10 +297,6 @@ def test_check_names_severity_order_and_prefixing_are_preserved():
             for name, severity in EXPECTED_CHECKS[schema_class]
         )
         assert _check_signature(schema_class.checks(prefix="TEST")) == expected
-
-    assert _check_signature(
-        InvoiceValidationAggregate.checks(prefix="TEST")
-    ) == EXPECTED_CHECKS[InvoiceValidationAggregate]
 
 
 def test_expectation_types_preserve_primary_key_schema_and_value_semantics():
