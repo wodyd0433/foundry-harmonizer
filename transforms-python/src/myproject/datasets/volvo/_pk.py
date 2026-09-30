@@ -2,7 +2,7 @@
 
 Volvo transform은 서로 다른 grain에서 같은 PK를 다시 만들어야 한다. 규칙이
 파일마다 흩어져 있으면 한쪽만 수정되어 PK가 조용히 어긋난다. 실제로
-create_billing_entry_table이 invoice_pk를 자체적으로 조립하다가 Invoice와
+한 transform이 invoice_pk를 자체적으로 조립하다가 Invoice와
 1,901행(전체의 16%)이 어긋난 적이 있다. 그래서 모든 규칙을 이 모듈에 모으고,
 각 transform은 여기서 가져다 쓰기만 한다.
 
@@ -15,7 +15,6 @@ claim_extra_item_pk  VOLVO-{vin}-{claim_number}-{period}-{project}-{part_key}-{e
 dtc_pk               {claim_pk}-dtc-{seq}
 repair_event_pk      VOLVO-{vin}-{repair_date}
 project_pk           VOLVO-{project}
-billing_pk           {claim_pk}-{billing_round}
 invoice_pk           PDF 매칭: VOLVO-{site}-{invoice_seg}-{document_number}-{invoice_date}
                      PDF 미매칭: VOLVO-{document_number}
 
@@ -146,7 +145,7 @@ def volvo_dtc_pk_expr(
 
 
 # ---------------------------------------------------------------------------
-# Repair event / project / billing PK
+# Repair event / project PK
 # ---------------------------------------------------------------------------
 def volvo_repair_event_pk_expr(
     vin_col: str = "vin",
@@ -166,16 +165,6 @@ def volvo_repair_event_pk_expr(
 def volvo_project_pk_expr(project_col: str = "project") -> pl.Expr:
     """Project PK."""
     return pl.concat_str([pl.lit(Customer.VOLVO), pl.col(project_col)], separator="-")
-
-
-def volvo_billing_pk_expr(
-    billing_round: pl.Expr,
-    claim_pk_col: str = "claim_pk",
-) -> pl.Expr:
-    """Billing Entry PK. 같은 claim의 협상 차수를 suffix로 구분한다."""
-    return pl.concat_str(
-        [pl.col(claim_pk_col), billing_round.cast(pl.Utf8)], separator="-"
-    )
 
 
 # ---------------------------------------------------------------------------

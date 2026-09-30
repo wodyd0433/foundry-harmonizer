@@ -4,7 +4,7 @@
 그 전에는 invoice_pk가 `RSA-{project}-{invoice_date}-{invoice_id}` 형식이라 project가
 키에 포함되어 있었는데, 실측 결과 RSA 실제 인보이스 135건 중 112건(83%, 최대 9개
 project)이 여러 project의 claim을 함께 담고 있어서 실제로는 한 장인 인보이스가
-Invoice/Billing Entry/Settlement에서 최대 9개로 쪼개지는 문제가 있었다(CS가 실제로
+Invoice/Settlement에서 최대 9개로 쪼개지는 문제가 있었다(CS가 실제로
 협상하는 단위는 인보이스 문서 1장이지, project별 조각이 아니다).
 
 공통 Invoice 스키마는 애초에 이 케이스(인보이스 1개 : project 여러 개)를 지원하도록

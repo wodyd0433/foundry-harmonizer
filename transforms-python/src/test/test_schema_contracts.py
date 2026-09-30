@@ -1,7 +1,6 @@
 import hashlib
 import json
 
-from myproject.schemas.billing_entry import BillingEntry
 from myproject.schemas.claim_attachment import ClaimAttachment
 from myproject.schemas.claim_extra_item import ClaimExtraItem
 from myproject.schemas.claim_labor_item import ClaimLaborItem
@@ -26,7 +25,6 @@ SCHEMA_CLASSES = {
     cls.__name__: cls
     for cls in (
         Customer,
-        BillingEntry,
         Dtc,
         DtcCode,
         RepairEvent,
@@ -46,7 +44,6 @@ SCHEMA_CLASSES = {
 }
 
 EXPECTED_SCHEMA_DIGESTS = {
-    "BillingEntry": "31c4cc9d1929ccdc8b02027b86744bb6bc10c76b2bd623e4bbcf762c67f2406f",
     "Customer": "507360c24b119c82a5f9cc191fe1c93f376aaf655a07839a7183fb82818f9abd",
     "Dtc": "04e60ce4a0b5e2f61d041e7a32bba1a5bd6674cb8363866e98ce43f14d43ff48",
     "DtcCode": "201f2ce183cb3202ae2fdc22ef698c3a44cba84faeeeeab2f20845e038291de3",
@@ -66,7 +63,6 @@ EXPECTED_SCHEMA_DIGESTS = {
 }
 
 PRIMARY_KEYS = {
-    BillingEntry: "billing_pk",
     ClaimAttachment: "claim_attachment_pk",
     ClaimExtraItem: "claim_extra_item_pk",
     ClaimLaborItem: "claim_labor_item_pk",
@@ -83,7 +79,6 @@ PRIMARY_KEYS = {
 }
 
 CHECK_CLASSES = (
-    BillingEntry,
     ClaimAttachment,
     ClaimExtraItem,
     ClaimLaborItem,
@@ -102,18 +97,6 @@ CHECK_CLASSES = (
 )
 
 EXPECTED_CHECKS = {
-    BillingEntry: (
-        ("Primary key", "FAIL"),
-        ("Schema", "FAIL"),
-        ("Billing round must be greater than 0", "FAIL"),
-        ("Entry type must be valid", "FAIL"),
-        ("Billing title not null", "FAIL"),
-        ("Claim ID not null", "FAIL"),
-        ("VIN not null", "FAIL"),
-        ("Invoice PK not null", "FAIL"),
-        ("Created at not null", "FAIL"),
-        ("Created by not null", "FAIL"),
-    ),
     ClaimAttachment: (
         ("Primary key", "FAIL"),
         ("Filename not null", "WARN"),
@@ -156,18 +139,6 @@ EXPECTED_CHECKS = {
 }
 
 EXPECTED_EXPECTATION_TYPES = {
-    BillingEntry: (
-        "_PrimaryKeyExpectation",
-        "_SchemaEqualsExpectation",
-        "AllExpectation",
-        "AllExpectation",
-        "_NonNullExpectation",
-        "_NonNullExpectation",
-        "_NonNullExpectation",
-        "_NonNullExpectation",
-        "_NonNullExpectation",
-        "_NonNullExpectation",
-    ),
     ClaimAttachment: (
         "_PrimaryKeyExpectation",
         "_NonNullExpectation",
