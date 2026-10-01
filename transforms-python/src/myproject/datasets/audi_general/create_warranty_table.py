@@ -35,6 +35,17 @@ from ..shared import repair_shop_id_expr, repair_shop_pk_expr
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7   # Audi-specific (aligned with Claim Validation grouping)
 REPAIR_EVENT_MILEAGE_TOLERANCE = 15    # km (aligned with Claim Validation grouping)
 
+# claim_id = Audi가 부여한 claim 번호. 딜러(Haendler_Nr)가 낸 보증 신청(Antrags_Nr)이
+# 한 claim이므로 "{haendler_nr}-{antrags_nr}"로 만든다. 같은 claim이 다른 invoice에
+# 재청구되면 같은 claim_id가 되어 재청구가 드러난다.
+CLAIM_ID_SEPARATOR = "-"
+# 옛 형식 신청 번호는 "79350     01"처럼 번호와 순번 사이에 공백이 여러 칸이다.
+CLAIM_ID_WHITESPACE_PATTERN = r"\s+"
+# freight(EXTRA)는 invoice 단위 비용이라 신청 번호가 없다. b_nr은 final 전에도 있어
+# invoice 번호와 달리 값이 바뀌지 않는다.
+FREIGHT_CLAIM_ID_PREFIX = "FREIGHT-"
+EXTRA_CLAIM_PK_B_NR_PATTERN = r"-NoVIN-(B\d+)-"
+
 
 # ═══════════════════════════════════════════════════════════════════════
 # Helper: Date + Mileage OR-based repair event grouping (GSW benchmark)
@@ -203,7 +214,7 @@ def compute(
     # ─── A3: Build base claims ────────────────────────────────────────
     base = df.select(
         pl.col("harmonizer_claim_pk").alias(WarrantyClaim.claim_pk),
-        pl.col("harmonizer_source_invoice_id").alias(WarrantyClaim.claim_id),
+        _dealer_claim_id_expr().alias(WarrantyClaim.claim_id),
         pl.col("harmonizer_vin").alias(WarrantyClaim.vin),
         pl.lit(Customer.AUDI).alias(WarrantyClaim.customer_id),
         pl.col("harmonizer_claim_category").alias(WarrantyClaim.claim_category),
@@ -271,7 +282,7 @@ def compute(
     # ══════════════════════════════════════════════════════════════════
     extra_claims = extra_df.select(
         pl.col("claim_pk").alias(WarrantyClaim.claim_pk),
-        pl.col("source_invoice_id").alias(WarrantyClaim.claim_id),
+        _freight_claim_id_expr().alias(WarrantyClaim.claim_id),
         pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.vin),
         pl.col("customer_id").alias(WarrantyClaim.customer_id),
         pl.lit("General").alias(WarrantyClaim.claim_category),
@@ -328,4 +339,47 @@ def compute(
     )
     result = result.select(WarrantyClaim.SCHEMA.names())
 
+    _require_claim_id(result)
+
     output_dataset.write_table(result)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# Helpers: claim_id
+# ═══════════════════════════════════════════════════════════════════════
+def _normalize_claim_id_part(column: str) -> pl.Expr:
+    """앞뒤 공백을 지우고 안쪽 연속 공백을 구분자 하나로 바꾼다. 앞자리 0은 보존한다."""
+    return (
+        pl.col(column)
+        .cast(pl.Utf8)
+        .str.strip_chars()
+        .str.replace_all(CLAIM_ID_WHITESPACE_PATTERN, CLAIM_ID_SEPARATOR)
+    )
+
+
+def _dealer_claim_id_expr() -> pl.Expr:
+    """Excel claim: "{haendler_nr}-{antrags_nr}" (예: 27669-202650056401, 25A05-60208-02)."""
+    return pl.concat_str(
+        [_normalize_claim_id_part("haendler_nr"), _normalize_claim_id_part("antrags_nr")],
+        separator=CLAIM_ID_SEPARATOR,
+    )
+
+
+def _freight_claim_id_expr() -> pl.Expr:
+    """freight claim: "FREIGHT-{b_nr}" (예: FREIGHT-B849671). b_nr은 claim_pk에서 꺼낸다."""
+    return pl.lit(FREIGHT_CLAIM_ID_PREFIX) + pl.col("claim_pk").str.extract(
+        EXTRA_CLAIM_PK_B_NR_PATTERN, 1
+    )
+
+
+def _require_claim_id(result: pl.DataFrame) -> None:
+    """딜러/신청 번호나 b_nr이 비어 claim_id가 null이 되면 화면 title이 사라지므로 실패시킨다."""
+    missing = result.filter(
+        pl.col(WarrantyClaim.claim_id).is_null()
+        | (pl.col(WarrantyClaim.claim_id).str.strip_chars() == "")
+    )
+    if missing.height > 0:
+        raise ValueError(
+            f"{missing.height} AUDI FG claims have no claim_id: "
+            f"{missing.get_column(WarrantyClaim.claim_pk).head(10).to_list()}"
+        )
