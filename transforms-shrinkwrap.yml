@@ -54,6 +54,12 @@ mappings:
   - "BUILD"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.60bc6602-f231-46b7-bc13-244d3cd4ae29"
+- alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/2)\
+    \ Harmonized/JLR Invoice Period Label"
+  modes:
+  - "BUILD"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.35b61d19-2be8-4f3d-80ba-1186781772fa"
 - alias: "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/PSA/Harmonized/PSA\
     \ Claim Extra Item"
   modes:
@@ -950,6 +956,11 @@ mappings:
   - "READ"
   path: "/deprecated-field"
   rid: "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4"
+- alias: "ri.foundry.main.dataset.755ac79a-5a2c-4066-8e88-0ff3f54eca2e"
+  modes:
+  - "READ"
+  path: "/deprecated-field"
+  rid: "ri.foundry.main.dataset.755ac79a-5a2c-4066-8e88-0ff3f54eca2e"
 - alias: "ri.foundry.main.dataset.761943cd-ff81-460d-bbad-42e9aaac244b"
   modes:
   - "BUILD"

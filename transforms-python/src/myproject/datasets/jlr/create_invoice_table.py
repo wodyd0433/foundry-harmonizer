@@ -1,9 +1,101 @@
 """JLR Invoice — Groups warranty claims by invoice_date + project to produce Invoice objects."""
 
 import polars as pl
-from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from transforms import expectations as E
+from transforms.api import Check, Input, Output, LightweightInput, LightweightOutput, transform
 from ...schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 from ...schemas.customer import Customer
+
+# Manually-maintained override table (CS team edits via Foundry UI, same pattern as
+# "TF Rate Conditions") mapping invoice_id -> a human-readable display label (e.g.
+# "2025 Q3&Q4" for composite quarters, or to fix date/quarter mismatches). This value
+# always takes priority over the computed default below.
+_INVOICE_NAMING_OVERRIDES_RID = "ri.foundry.main.dataset.755ac79a-5a2c-4066-8e88-0ff3f54eca2e"
+
+_PERIOD_LABEL_SCHEMA = pl.Schema(
+    {
+        "invoice_id": pl.Utf8,
+        "invoice_period_label": pl.Utf8,
+    }
+)
+
+
+def _default_invoice_period_label(claims_df: pl.DataFrame) -> pl.DataFrame:
+    """Compute a default, human-readable period label per invoice_id.
+
+    This is only a *default* — it is NOT meant to be perfectly accurate for every
+    historical invoice_id (e.g. composite quarters like "Q3&Q4", invoice_date/quarter
+    mismatches, or same-day ties within a type). Those exceptions are expected to be
+    corrected via the manually-maintained override table (`invoice_naming` column),
+    which always takes priority over this computed value — see `compute()`.
+
+    Rules:
+    - Quarterly (`MRMAQTR*` / `MH441QTR*`): "{year} Q{quarter}" derived from invoice_date.
+    - Sample Market (`MRMASM*` / `MH441SM*`): "{year} SM{n}" — the n-th Sample Market
+      invoice of that year, ordered by invoice_date then invoice_id (deterministic
+      tie-break).
+    - Pack (`PRMAPACK*` / `PH441PACK*`): "{year} Pack{n}" — same ordinal logic as SM.
+    - Anything else: falls back to the invoice_id itself.
+    """
+    base = (
+        claims_df.select("invoice_id", "invoice_date")
+        .drop_nulls(["invoice_id", "invoice_date"])
+        .unique(subset=["invoice_id"], keep="first")
+        .with_columns(
+            pl.col("invoice_date").dt.year().alias("_year"),
+            pl.col("invoice_date").dt.month().alias("_month"),
+        )
+        .with_columns(
+            pl.when(
+                pl.col("invoice_id").str.starts_with("MRMAQTR")
+                | pl.col("invoice_id").str.starts_with("MH441QTR")
+            )
+            .then(pl.lit("quarterly"))
+            .when(
+                pl.col("invoice_id").str.starts_with("MRMASM")
+                | pl.col("invoice_id").str.starts_with("MH441SM")
+            )
+            .then(pl.lit("sm"))
+            .when(
+                pl.col("invoice_id").str.starts_with("PRMAPACK")
+                | pl.col("invoice_id").str.starts_with("PH441PACK")
+            )
+            .then(pl.lit("pack"))
+            .otherwise(pl.lit("other"))
+            .alias("_type"),
+        )
+    )
+
+    quarterly = base.filter(pl.col("_type") == "quarterly").with_columns(
+        (
+            pl.col("_year").cast(pl.Utf8)
+            + pl.lit(" Q")
+            + (((pl.col("_month") - 1) // 3) + 1).cast(pl.Utf8)
+        ).alias("default_label")
+    )
+
+    def _ordinal(frame: pl.DataFrame, prefix: str) -> pl.DataFrame:
+        return (
+            frame.sort(["_year", "invoice_date", "invoice_id"]).with_columns(
+                (pl.int_range(pl.len()).over("_year") + 1).alias("_seq")
+            )
+        ).with_columns(
+            (
+                pl.col("_year").cast(pl.Utf8)
+                + pl.lit(f" {prefix}")
+                + pl.col("_seq").cast(pl.Utf8)
+            ).alias("default_label")
+        )
+
+    sm = _ordinal(base.filter(pl.col("_type") == "sm"), "SM")
+    pack = _ordinal(base.filter(pl.col("_type") == "pack"), "Pack")
+    other = base.filter(pl.col("_type") == "other").with_columns(
+        pl.col("invoice_id").alias("default_label")
+    )
+
+    return pl.concat([quarterly, sm, pack, other], how="diagonal_relaxed").select(
+        "invoice_id", "default_label"
+    )
 
 
 @transform.using(
@@ -19,13 +111,23 @@ from ...schemas.customer import Customer
         "ri.foundry.main.dataset.46778757-fe36-4bc1-8889-0993cd77f2e0",
         checks=InvoiceProjectLink.checks(),
     ),
+    output_period_label=Output(
+        "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/2) Harmonized/JLR Invoice Period Label",
+        checks=[
+            Check(E.primary_key("invoice_id"), "JLR Invoice Period Label Primary key", on_error="FAIL"),
+            Check(E.schema().equals(_PERIOD_LABEL_SCHEMA), "JLR Invoice Period Label Schema", on_error="FAIL"),
+        ],
+    ),
     jlr_warranty_claim=Input("ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"),
+    invoice_naming_overrides=Input(_INVOICE_NAMING_OVERRIDES_RID),
 )
 def compute(
     output_dataset: LightweightOutput,
     output_link: LightweightOutput,
     output_invoice_project_link: LightweightOutput,
+    output_period_label: LightweightOutput,
     jlr_warranty_claim: LightweightInput,
+    invoice_naming_overrides: LightweightInput,
 ):
     claims_df = jlr_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
@@ -59,6 +161,36 @@ def compute(
         .unique()
     )
     output_invoice_project_link.write_table(inv_proj_link)
+
+    # invoice_period_label: default computed label, overridden by the manually-maintained
+    # "Invoice ID Naming" table (CS team edits `invoice_naming` directly in Foundry UI,
+    # no code deploy needed). invoice_id itself is left completely untouched everywhere
+    # else — this is purely an additional display label.
+    overrides_df = (
+        invoice_naming_overrides.polars()
+        .select(
+            pl.col("invoice_id"),
+            pl.col("invoice_naming"),
+        )
+        .filter(pl.col("invoice_id").is_not_null() & pl.col("invoice_naming").is_not_null())
+        # Defensive dedup: if the CS team accidentally enters the same invoice_id twice
+        # in the manually-edited override table, keep the last row rather than letting
+        # the join fan out and break the invoice_id primary key check below.
+        .unique(subset=["invoice_id"], keep="last")
+    )
+    period_label_df = (
+        _default_invoice_period_label(claims_df)
+        .join(overrides_df, on="invoice_id", how="left")
+        .with_columns(
+            pl.coalesce([pl.col("invoice_naming"), pl.col("default_label")]).alias(
+                "invoice_period_label"
+            )
+        )
+        .select("invoice_id", "invoice_period_label")
+    )
+    output_period_label.write_table(
+        period_label_df.select(_PERIOD_LABEL_SCHEMA.names()).cast(_PERIOD_LABEL_SCHEMA)
+    )
 
     invoices = claims_with_pk.group_by("invoice_date", "project", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),
