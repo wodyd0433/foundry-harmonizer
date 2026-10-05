@@ -50,7 +50,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("project").alias(MasterTable.project),
             pl.col("failing_part").alias(MasterTable.part_number),
             pl.col("serial_number").alias(MasterTable.serial_number),
-            pl.col("dtc_llm").alias(MasterTable.dtc),
+            pl.col("dtc_code").alias(MasterTable.dtc),
             pl.col("voc_code").alias(MasterTable.voc_code),
             pl.col("voc").alias(MasterTable.voc),
             pl.col("customer_complaint").alias(MasterTable.comment),

@@ -1,6 +1,6 @@
 """Volvo DTCs — explode DTC arrays from EV + PHEV union into individual rows.
 
-Each claim may have multiple DTCs (stored in dtc_llm array).
+Each claim may have multiple DTCs (stored in the dtc_code array; EV and PHEV share the column name).
 This transform explodes them into one row per DTC with a sequential suffix on dtc_pk.
 
 Column mapping:
@@ -8,7 +8,7 @@ Column mapping:
     claim_pk    = "VOLVO-{vin}-{claim_number}-{period}-{project}-{part_key}"
     vin         = vin
     claim_id    = claim_number
-    dtc         = dtc_llm (individual element after explode)
+    dtc         = dtc_code (individual element after explode)
     ecu         = null
     description = dtc (individual element after explode, positionally aligned)
 """
@@ -35,19 +35,19 @@ def compute(volvo_ev, volvo_phev, output):
 
     # 1. Filter rows with valid DTC data
     df = df.filter(
-        pl.col("dtc_llm").is_not_null() & (pl.col("dtc_llm").list.len() > 0)
+        pl.col("dtc_code").is_not_null() & (pl.col("dtc_code").list.len() > 0)
     )
 
     # 2. Build the same part-grain claim_pk as the Warranty Claim transform.
     df = df.with_columns(volvo_claim_pk_expr().alias("claim_pk"))
 
-    # 3. Align dtc (description) array with dtc_llm length for safe paired explode
-    #    EV often has dtc=null while dtc_llm has values → pad with nulls
+    # 3. Align dtc (description) array with dtc_code length for safe paired explode
+    #    dtc may be null or a different length than dtc_code → pad with nulls
     df = df.with_columns(
         pl.when(pl.col("dtc").is_null())
-        .then(pl.col("dtc_llm").list.eval(pl.lit(None, dtype=pl.Utf8)))
-        .when(pl.col("dtc").list.len() != pl.col("dtc_llm").list.len())
-        .then(pl.col("dtc_llm").list.eval(pl.lit(None, dtype=pl.Utf8)))
+        .then(pl.col("dtc_code").list.eval(pl.lit(None, dtype=pl.Utf8)))
+        .when(pl.col("dtc").list.len() != pl.col("dtc_code").list.len())
+        .then(pl.col("dtc_code").list.eval(pl.lit(None, dtype=pl.Utf8)))
         .otherwise(pl.col("dtc"))
         .alias("_dtc_desc"),
     )
@@ -55,13 +55,13 @@ def compute(volvo_ev, volvo_phev, output):
     # 4. Explode both arrays (positionally aligned)
     df = (
         df
-        .explode("dtc_llm", "_dtc_desc")
-        .filter(pl.col("dtc_llm").is_not_null() & (pl.col("dtc_llm") != ""))
+        .explode("dtc_code", "_dtc_desc")
+        .filter(pl.col("dtc_code").is_not_null() & (pl.col("dtc_code") != ""))
     )
 
     # 5. Sequential suffix per claim_pk: -dtc-1, -dtc-2, ...
     df = df.with_columns(
-        pl.cum_count("dtc_llm").over("claim_pk").cast(pl.Utf8).alias("_seq"),
+        pl.cum_count("dtc_code").over("claim_pk").cast(pl.Utf8).alias("_seq"),
     ).with_columns(
         volvo_dtc_pk_expr().alias(Dtc.dtc_pk),
     )
@@ -72,7 +72,7 @@ def compute(volvo_ev, volvo_phev, output):
         pl.col("claim_pk").alias(Dtc.claim_pk),
         pl.col("vin").alias(Dtc.vin),
         pl.col("claim_number").alias(Dtc.claim_id),
-        pl.col("dtc_llm").alias(Dtc.dtc),
+        pl.col("dtc_code").alias(Dtc.dtc),
         pl.lit(None, dtype=pl.Utf8).alias(Dtc.ecu),
         pl.col("_dtc_desc").alias(Dtc.description),
     )

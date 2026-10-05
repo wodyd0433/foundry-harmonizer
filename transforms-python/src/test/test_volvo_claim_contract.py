@@ -186,7 +186,7 @@ def _part_grain_rows() -> pl.LazyFrame:
                 "[Common] Low Voltage (Cell Deviation)",
                 "[Common] Safety Diagnostics (Others)",
             ],
-            "dtc_llm": [["SYNTH-DTC-A"], ["SYNTH-DTC-A"], ["SYNTH-DTC-B"]],
+            "dtc_code": [["SYNTH-DTC-A"], ["SYNTH-DTC-A"], ["SYNTH-DTC-B"]],
             "dtc": [["Synthetic DTC A"], ["Synthetic DTC A"], ["Synthetic DTC B"]],
             "quantity": [1.0, 2.0, 1.0],
             "labor_hour": [1.0, 2.0, 3.0],
