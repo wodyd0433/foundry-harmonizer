@@ -14,6 +14,7 @@ _INVOICE_NAMING_OVERRIDES_RID = "ri.foundry.main.dataset.755ac79a-5a2c-4066-8e88
 
 _PERIOD_LABEL_SCHEMA = pl.Schema(
     {
+        "invoice_pk": pl.Utf8,
         "invoice_id": pl.Utf8,
         "invoice_period_label": pl.Utf8,
     }
@@ -114,7 +115,7 @@ def _default_invoice_period_label(claims_df: pl.DataFrame) -> pl.DataFrame:
     output_period_label=Output(
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/Datasets/Customers/JLR/2) Harmonized/JLR Invoice Period Label",
         checks=[
-            Check(E.primary_key("invoice_id"), "JLR Invoice Period Label Primary key", on_error="FAIL"),
+            Check(E.primary_key("invoice_pk"), "JLR Invoice Period Label Primary key", on_error="FAIL"),
             Check(E.schema().equals(_PERIOD_LABEL_SCHEMA), "JLR Invoice Period Label Schema", on_error="FAIL"),
         ],
     ),
@@ -188,9 +189,11 @@ def compute(
         )
         .select("invoice_id", "invoice_period_label")
     )
-    output_period_label.write_table(
-        period_label_df.select(_PERIOD_LABEL_SCHEMA.names()).cast(_PERIOD_LABEL_SCHEMA)
-    )
+    # NOTE: output_period_label is written further below (after joining onto
+    # `invoices`), once `invoice_pk` is available alongside invoice_id + label.
+    # This lets downstream consumers (e.g. the JLR Excel export pipeline) recover
+    # the ORIGINAL raw invoice_id for a given invoice_pk even after the Invoice
+    # object's own `invoice_id` property is swapped for the display label below.
 
     invoices = claims_with_pk.group_by("invoice_date", "project", "invoice_pk").agg(
         pl.col("invoice_id").first().alias("invoice_id"),
@@ -208,9 +211,50 @@ def compute(
         pl.col("claim_category").drop_nulls().unique().sort().alias("claim_categories"),
     )
 
+    # ⚠️ IMPORTANT (design note): `invoice_pk` was already built ABOVE (in
+    # `claims_with_pk`, before this point) from the RAW invoice_id, and is carried
+    # forward unchanged as its own column from here on — it is NOT recomputed here.
+    # Below, we swap only the separately-selected `invoice_id` column for the
+    # human-readable display label. Consequences:
+    #   - Object identity (invoice_pk) and every link built from it (InvoiceClaimLink,
+    #     InvoiceProjectLink, and downstream Settlement/Billing Entry links) are
+    #     completely unaffected — no object recreation, no broken links.
+    #   - `JLR Warranty Claim`'s own invoice_id field (consumed by Claim Validation's
+    #     JLR-specific rules, e.g. detect_labor_time_cap.py's YYMMDD-from-invoice_id
+    #     slicing, detect_extra_cost_cap.py's string prefix/range checks on invoice_id,
+    #     detect_labor_cost_oldcap_jlr.py's hardcoded invoice_id matches) lives in a
+    #     completely separate upstream dataset that this file never writes to — those
+    #     rules keep operating on the original raw IDs, unaffected by this change.
+    #   - Only the *displayed* invoice_id on the final "JLR Invoice" (and, via
+    #     merge_invoice.py, the common "Invoice") Ontology object changes — which is
+    #     exactly the existing "Invoice" column ClaimGuard's Explorer table already
+    #     renders, so no Ontology schema change or widget code change is needed.
+    invoices = invoices.join(
+        period_label_df, on="invoice_id", how="left"
+    ).with_columns(
+        pl.coalesce([pl.col("invoice_period_label"), pl.col("invoice_id")]).alias(
+            "invoice_id_display"
+        )
+    )
+
+    # invoice_pk + RAW invoice_id + display label, keyed by invoice_pk. Written here
+    # (not earlier) so it can carry invoice_pk — the stable join key downstream
+    # consumers (e.g. jlr/excel_export.py in the JLR Invoice Parser repo) should use
+    # to recover the original raw invoice_id once the Invoice object's own
+    # `invoice_id` property holds the display label instead.
+    output_period_label.write_table(
+        invoices.select(
+            pl.col("invoice_pk"),
+            pl.col("invoice_id"),
+            pl.col("invoice_id_display").alias("invoice_period_label"),
+        )
+        .select(_PERIOD_LABEL_SCHEMA.names())
+        .cast(_PERIOD_LABEL_SCHEMA)
+    )
+
     result = invoices.select(
         pl.col("invoice_pk").alias(Invoice.invoice_pk),
-        pl.col("invoice_id").alias(Invoice.invoice_id),
+        pl.col("invoice_id_display").alias(Invoice.invoice_id),
         pl.lit(Customer.JLR).alias(Invoice.customer_id),
         pl.when(pl.col("project").is_not_null())
         .then(pl.concat_list(pl.col("project")))
