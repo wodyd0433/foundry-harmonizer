@@ -26,6 +26,15 @@ _LARGE_PART_NUMBERS_2026 = _LARGE_PART_NUMBERS + [
 ]
 _INVOICE_YEAR_2026 = "26"  # inv_invoice_id[7:9] >= "26"
 
+# 2026-10 fix: project 필드가 미등록 VIN(vehicle_name 미확인) 클레임에서 null로
+# 떨어지던 버그 수정 — create_warranty_table.py는 이미
+# coalesce([vehicle_name 추출, lit("X590")])로 fallback을 적용하는데, 이 파일은
+# fallback 없이 추출값을 그대로 썼음. 그 결과 Claim Extra Item.project가 null인
+# 클레임은 Claim Validation(customer_id, project) 구독 필터(INNER JOIN)에서
+# 전부 조용히 탈락함(2026-10 JLR SM 2026 검증 세션에서 발견, create_claim_labor_item_table.py와
+# 동일 패턴 — 상세 근거는 그 파일 주석 참고). Warranty Claim과 동일하게 X590 폴백 추가.
+_JLR_PROJECT_FALLBACK = "X590"
+
 # Quarterly extra cost columns
 _QTR_EXTRA_COLS = [
     "Logistic",
@@ -160,7 +169,10 @@ def _build_extra_items(
             (pl.col(col_name) * pl.lit(1.30) * (pl.col("technical_factor") / 100.0)).alias(
                 ClaimExtraItem.extra_cost_usd_tf
             ),
-            pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
+            pl.coalesce([
+                pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(ClaimExtraItem.project),
             pl.col("_replacement_type").alias(ClaimExtraItem.component),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)
@@ -230,7 +242,10 @@ def _build_pack_extra_items(
             (pl.col(col_name) * pl.lit(1.30) * (pl.col("technical_factor") / 100.0)).alias(
                 ClaimExtraItem.extra_cost_usd_tf
             ),
-            pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimExtraItem.project),
+            pl.coalesce([
+                pl.col("_vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(ClaimExtraItem.project),
             pl.col("_replacement_type").alias(ClaimExtraItem.component),
         ).filter(pl.col(ClaimExtraItem.extra_cost) != 0.0)
         frames.append(frame)

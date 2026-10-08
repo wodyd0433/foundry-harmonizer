@@ -5,6 +5,15 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.claim_part_item import ClaimPartItem
 
+# 2026-10 fix: project 필드가 미등록 VIN(vehicle_name 미확인) 클레임에서 null로
+# 떨어지던 버그 수정 — create_warranty_table.py는 이미
+# coalesce([vehicle_name 추출, lit("X590")])로 fallback을 적용하는데, 이 파일은
+# fallback 없이 추출값을 그대로 썼음. 그 결과 Claim Part Item.project가 null인
+# 클레임은 Claim Validation(customer_id, project) 구독 필터(INNER JOIN)에서
+# 전부 조용히 탈락함 (2026-10 JLR SM 2026 검증 세션에서 발견, create_claim_labor_item_table.py와
+# 동일 패턴 — 상세 근거는 그 파일 주석 참고). Warranty Claim과 동일하게 X590 폴백 추가.
+_JLR_PROJECT_FALLBACK = "X590"
+
 
 @transform.using(
     output_dataset=Output(
@@ -65,7 +74,10 @@ def compute(
             pl.col("_tf").alias(ClaimPartItem.technical_factor),
             (pl.col("Part_Cost") * pl.col("_tf")).alias(ClaimPartItem.part_cost_tf),
             (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(ClaimPartItem.project),
             pl.col("Replacement_Type").alias(ClaimPartItem.component),
         )
     )
@@ -102,7 +114,10 @@ def compute(
             pl.col("_tf").alias(ClaimPartItem.technical_factor),
             (pl.col("Part_Cost") * pl.col("_tf")).alias(ClaimPartItem.part_cost_tf),
             (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(ClaimPartItem.project),
             pl.col("Replacement_Type").alias(ClaimPartItem.component),
         )
     )
@@ -150,7 +165,10 @@ def compute(
             pl.col("_tf").alias(ClaimPartItem.technical_factor),
             (pl.col("Part_Cost") * pl.col("_tf")).alias(ClaimPartItem.part_cost_tf),
             (pl.col("Part_Cost") * pl.lit(1.30) * pl.col("_tf")).alias(ClaimPartItem.part_cost_usd_tf),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(ClaimPartItem.project),
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(ClaimPartItem.project),
             pl.col("Replacement_Type").alias(ClaimPartItem.component),
         )
     )

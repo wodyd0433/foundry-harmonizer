@@ -15,6 +15,14 @@ from transforms.api import Input, Output, LightweightInput, LightweightOutput, t
 from ...schemas.customer import Customer
 from ...schemas.master_table import MasterTable
 
+# 2026-10 fix: project 필드가 미등록 VIN(vehicle_name 미확인) 클레임에서 null로
+# 떨어지던 버그 수정 — create_warranty_table.py는 이미
+# coalesce([vehicle_name 추출, lit("X590")])로 fallback을 적용하는데, 이 파일은
+# fallback 없이 추출값을 그대로 썼음(Master Table은 Validation 미참조라 ClaimGuard
+# 수치에는 영향 없지만, project 컬럼 자체의 null 불일치를 일관되게 정리하기 위해
+# 동일하게 수정). 상세 근거는 create_claim_labor_item_table.py 주석 참고.
+_JLR_PROJECT_FALLBACK = "X590"
+
 
 @transform.using(
     output_dataset=Output(
@@ -89,7 +97,10 @@ def compute(
             pl.col("market").alias(MasterTable.market),
             pl.col("inv_invoice_id").alias(MasterTable.invoice_id),               # v0.9: enriched에서 전달
             pl.col(MasterTable.invoice_date),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
             pl.when(pl.col("serial_number").is_not_null())
             .then(pl.concat_list(pl.col("serial_number")))
@@ -140,7 +151,10 @@ def compute(
             pl.col("market").alias(MasterTable.market),
             pl.col("inv_invoice_id").alias(MasterTable.invoice_id),               # v0.9: enriched에서 전달
             pl.col(MasterTable.invoice_date),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(MasterTable.project),
             pl.col("issue_part_number").alias(MasterTable.part_number),
             pl.when(pl.col("serial_number").is_not_null())
             .then(pl.concat_list(pl.col("serial_number")))
@@ -212,7 +226,10 @@ def compute(
             pl.col("market").alias(MasterTable.market),
             pl.col("inv_invoice_id").alias(MasterTable.invoice_id),
             pl.col(MasterTable.invoice_date),
-            pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1).alias(MasterTable.project),
+            pl.coalesce([
+                pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1),
+                pl.lit(_JLR_PROJECT_FALLBACK),
+            ]).alias(MasterTable.project),
             pl.col("Part_Code").alias(MasterTable.part_number),       # Pack: Part_Code 사용
             pl.when(pl.col("serial_number").is_not_null())
             .then(pl.concat_list(pl.col("serial_number")))
