@@ -12,6 +12,27 @@ from ...schemas.customer import Customer
 # always takes priority over the computed default below.
 _INVOICE_NAMING_OVERRIDES_RID = "ri.foundry.main.dataset.755ac79a-5a2c-4066-8e88-0ff3f54eca2e"
 
+# 2026-10: code-level fallback for known default-label mismatches, kept in addition
+# to (and lower priority than) the manual override table above. The manual table has
+# remained EMPTY for over a month since this exact mismatch was identified and
+# documented as "CS 조치 필요" (PROJECT_PLAN.md "## 0-C") — relying solely on a
+# manual Foundry-UI data entry that nobody has made yet left the wrong label
+# ("2026 Q3") visible in ClaimGuard this whole time. Hardcoding these two already-
+# confirmed corrections here means ClaimGuard shows the right label immediately,
+# while the manual table (if/when populated) still wins via the coalesce order below.
+#   - MRMAQTR260331: invoice_date is 2026-08-31 (the email *received* date — the
+#     original "Invoice Date" metadata was missing from the resent email body, see
+#     PROJECT_PLAN.md's write-up of the MRMAQTR260831 collision incident), but the
+#     invoice's actual content is 2026 Q1 data (original email subject: "Global Q1
+#     2026"). The naive quarter-from-invoice_date default therefore computes
+#     "2026 Q3", which is wrong.
+#   - MRMAQTR251231: covers a composite "Q3&Q4" period, which the simple
+#     one-quarter-per-invoice default label logic cannot represent.
+_KNOWN_LABEL_CORRECTIONS: dict[str, str] = {
+    "MRMAQTR260331": "2026 Q1",
+    "MRMAQTR251231": "2025 Q3&Q4",
+}
+
 _PERIOD_LABEL_SCHEMA = pl.Schema(
     {
         "invoice_pk": pl.Utf8,
@@ -179,13 +200,23 @@ def compute(
         # the join fan out and break the invoice_id primary key check below.
         .unique(subset=["invoice_id"], keep="last")
     )
+    _corrections_df = pl.DataFrame(
+        {
+            "invoice_id": list(_KNOWN_LABEL_CORRECTIONS.keys()),
+            "hardcoded_label": list(_KNOWN_LABEL_CORRECTIONS.values()),
+        },
+        schema={"invoice_id": pl.Utf8, "hardcoded_label": pl.Utf8},
+    )
     period_label_df = (
         _default_invoice_period_label(claims_df)
         .join(overrides_df, on="invoice_id", how="left")
+        .join(_corrections_df, on="invoice_id", how="left")
         .with_columns(
-            pl.coalesce([pl.col("invoice_naming"), pl.col("default_label")]).alias(
-                "invoice_period_label"
-            )
+            # 우선순위: 수동 오버라이드 테이블(CS 직접 관리) > 코드 하드코딩 보정
+            # (_KNOWN_LABEL_CORRECTIONS, 아래 참고) > 기본 계산값.
+            pl.coalesce([
+                pl.col("invoice_naming"), pl.col("hardcoded_label"), pl.col("default_label"),
+            ]).alias("invoice_period_label")
         )
         .select("invoice_id", "invoice_period_label")
     )
