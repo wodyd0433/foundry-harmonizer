@@ -264,7 +264,8 @@ def compute(
         .select(
             "claim_pk",
             pl.col("battery_serial_number").alias(WarrantyClaim.serial_number),
-            pl.col("dtc_codes").alias(WarrantyClaim.dtc),
+            # OSv2 rejects null elements within array properties.
+            pl.col("dtc_codes").list.drop_nulls().alias(WarrantyClaim.dtc),
             pl.col("publication_date").alias("vsr_publication_date"),
         )
     )
