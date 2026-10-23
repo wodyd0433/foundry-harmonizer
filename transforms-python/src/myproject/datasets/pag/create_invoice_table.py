@@ -28,9 +28,8 @@ def compute(
     output_invoice_project_link: LightweightOutput,
     pag_warranty_claim: LightweightInput,
 ):
-    # invoice_id / invoice_date가 없는 claim도 Invoice로 올린다. PPN 청구서 PDF가
-    # 아직 들어오지 않은 debit note는 invoice_date가 비어 있을 뿐 실재하는 청구건이라,
-    # 걸러내면 Invoice 객체와 Claim 링크에서 통째로 사라진다.
+    # invoice_id는 Warranty Claim에서 debit_note_number로 채워져 들어온다. invoice_date가
+    # 없는 claim도 걸러내지 않는다. 걸러내면 Invoice 객체와 Claim 링크에서 통째로 사라진다.
     claims_df = pag_warranty_claim.polars()
 
     # PK 규칙은 _pk 모듈이 소유한다.

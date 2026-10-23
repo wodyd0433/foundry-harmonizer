@@ -46,7 +46,6 @@ def compute(output, common):
         pl.col("country_ISO_alpha2").first(),
         pl.col("region").first().alias("market"),
         pl.col("service_date").first().alias("invoice_date"),
-        pl.col("transaction_number").first().alias("invoice_id"),
         pl.col("customerComplaintDate").first().alias("occurrence_date"),
         pl.col("vehicleAcceptanceDate").first().alias("received_date"),
         # costs: origin → labor/part/extra/total_cost
@@ -90,12 +89,13 @@ def compute(output, common):
         pl.col("claim_category").first(),
     )
 
-    # ── 3. invoice_id 보완 ──
-    # 기본값은 Common Table의 transaction_number(PPN 청구서 번호)다. 청구서 PDF가 아직
-    # 들어오지 않아 transaction_number가 없는 claim은 debit note 번호로 대신 채운다.
-    # (비워 두면 Invoice 객체와 Claim-Invoice 링크에서 통째로 빠진다.)
+    # ── 3. invoice_id ──
+    # PAG의 청구 단위는 debit note이므로 invoice_id는 모든 claim에서 debit_note_number다.
+    # 예전에는 transaction_number(PPN 청구서 번호)를 우선 쓰고 없을 때만 debit note로
+    # 채웠는데, 그러면 같은 컬럼에 두 종류의 번호가 섞여 Invoice 식별자가 일관되지 않았다.
+    # debit note와 transaction_number는 1:1이라 Invoice grain(87건)은 바뀌지 않는다.
     agg = agg.with_columns(
-        pl.coalesce(pl.col("invoice_id"), pl.col("debit_note_number")).alias("invoice_id"),
+        pl.col("debit_note_number").alias("invoice_id"),
     )
 
     # ── 4. Compute derived columns ──
