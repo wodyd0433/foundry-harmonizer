@@ -169,6 +169,7 @@ def _part_grain_rows() -> pl.LazyFrame:
             "country_ISO_alpha2": ["US"] * 3,
             "market": ["Synthetic Market"] * 3,
             "supplier_code": ["27556"] * 3,
+            "supplier_site": ["OC"] * 3,
             "invoice_seg": ["SYNTH-SEGMENT"] * 3,
             "document_number": ["SYNTH-DOCUMENT"] * 3,
             "invoiceDate": [date(2026, 2, 1)] * 3,
@@ -220,7 +221,7 @@ def test_warranty_groups_by_part_key_and_preserves_upstream_voc():
     ).sort("claim_pk")
 
     assert actual.select(
-        "claim_pk", "voc_code", "voc", "labor_cost", "part_cost", "extra_cost", "total_cost"
+        "claim_pk", "voc_code", "voc", "labor_cost", "part_cost", "extra_cost", "total_cost", "invoice_id"
     ).to_dicts() == [
         {
             "claim_pk": "VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-A",
@@ -230,6 +231,7 @@ def test_warranty_groups_by_part_key_and_preserves_upstream_voc():
             "part_cost": 300.0,
             "extra_cost": 12.0,
             "total_cost": 342.0,
+            "invoice_id": "OC-SYNTH-DOCUMENT",
         },
         {
             "claim_pk": "VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-B",
@@ -239,6 +241,7 @@ def test_warranty_groups_by_part_key_and_preserves_upstream_voc():
             "part_cost": 300.0,
             "extra_cost": 9.0,
             "total_cost": 339.0,
+            "invoice_id": "OC-SYNTH-DOCUMENT",
         },
     ]
 
@@ -384,7 +387,7 @@ def test_invoice_claim_link_passes_part_grain_claim_pk_without_rewriting():
     ]
     claims = pl.DataFrame(
         {
-            "invoice_id": ["SYNTH-DOCUMENT"] * 2,
+            "invoice_id": ["OC-SYNTH-DOCUMENT"] * 2,
             "invoice_date": [date(2026, 2, 1)] * 2,
             "claim_pk": claim_pks,
             "repair_event_pk": ["VOLVO-SYNTH-VIN-2026-01-10"] * 2,
@@ -423,3 +426,6 @@ def test_invoice_claim_link_passes_part_grain_claim_pk_without_rewriting():
 
     actual = claim_link_output.write_table.call_args.args[0]
     assert actual.get_column("claim_pk").to_list() == claim_pks
+    assert actual.get_column("invoice_pk").unique().to_list() == [
+        "VOLVO-OC-SYNTH-SEGMENT-SYNTH-DOCUMENT-2026-02-01"
+    ]

@@ -8,7 +8,7 @@ Also produces:
 PDF Invoice 데이터셋과 조인하여 spec_site_join을 site 코드로 매핑 후
 invoice_pk를 VOLVO-{site}-{invoice_seg}-{document_number}-{invoice_date} 형식으로 생성.
 PDF 매칭 안 됨: VOLVO-{invoice_id}
-(invoice_id = WA/OC-period-{PHEV|EV}, warranty table에서 매핑 적용).
+(warranty claim invoice_id: PDF 존재 시 {site}-{document_number}, 없으면 WA/OC-period-{PHEV|EV}).
 """
 
 import polars as pl
@@ -50,15 +50,15 @@ def compute(
     claims_df = volvo_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_id").is_not_null())
 
-    # warranty claim의 invoice_id는 upstream document_number passthrough이므로
-    # PDF Invoice의 document_number와 직접 매칭한다.
+    # warranty claim의 invoice_id는 PDF 존재 시 {site}-{document_number} 형태이므로
+    # PDF Invoice의 {site}-{document_number} 키와 매칭한다.
     claims_with_pk = join_volvo_pdf_invoice(
         claims_df,
         volvo_pdf_invoice_lookup(pdf_invoice),
-        document_number_col="invoice_id",
+        invoice_id_col="invoice_id",
     ).with_columns(
         volvo_invoice_pk_expr(
-            document_number_col="invoice_id",
+            invoice_id_col="invoice_id",
             invoice_date_col="invoice_date",
         ).alias("invoice_pk"),
     )
