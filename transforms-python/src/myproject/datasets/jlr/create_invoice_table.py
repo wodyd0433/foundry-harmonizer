@@ -28,10 +28,30 @@ _INVOICE_NAMING_OVERRIDES_RID = "ri.foundry.main.dataset.755ac79a-5a2c-4066-8e88
 #     "2026 Q3", which is wrong.
 #   - MRMAQTR251231: covers a composite "Q3&Q4" period, which the simple
 #     one-quarter-per-invoice default label logic cannot represent.
+#   - PRMAPACK250723 / PRMAPACK260706 (2026-10): 같은 Pack1 파일의 "Claims 2025"/"Claims 2026"
+#     시트(invoice_date 둘 다 2026-07-06로 통일, pack_enriched.py 참고). 기본 순번 라벨로는
+#     "2026 Pack1"/"2026 Pack2"가 되어 같은 파일이라는 점이 드러나지 않으므로 클레임 연도를 명시.
 _KNOWN_LABEL_CORRECTIONS: dict[str, str] = {
     "MRMAQTR260331": "2026 Q1",
     "MRMAQTR251231": "2025 Q3&Q4",
+    "PRMAPACK250723": "2026 Pack1 (Claims 2025)",
+    "PRMAPACK260706": "2026 Pack1 (Claims 2026)",
 }
+
+# 2026-10: JLR와 협상이 인보이스 단위가 아니라 구간별로 먼저 진행됨 — Q2/SM1은 "2022 모델연식
+# 이후 H441"(협상 진행 중)을 제외한 나머지가 1차 협상 완료(협상 시트 Original Total과 1페니 단위
+# 일치 확인). ClaimGuard에서 두 구간을 따로 보기 위해 해당 클레임만 별도 invoice_pk로 분리한다.
+#   - 대상 raw invoice_id: 아래 집합 (다른 인보이스는 영향 없음)
+#   - 판정: claim_category == "Action"(= H441) AND VIN 10번째 자리(모델연식 코드)가 N/P/R/S/T(2022~)
+#     ※ 협상 시트가 쓰는 기준과 동일 — VIN 코드 J/K/L/M(2018~2021)까지만 시트에 포함됨을 실측 확인
+#   - 분리된 구간만 invoice_pk 끝에 접미사를 붙이므로 기존(협상 완료) 구간의 pk는 변하지 않는다
+#   - raw invoice_id(JLR Warranty Claim.invoice_id)는 건드리지 않아 JLR 검증 규칙에 영향 없음
+#   - ⚠️ jlr/excel_export.py(JLR Invoice Parser 레포)가 접미사 "-MY22H441" pk를 export에서 제외함
+_MY22_H441_SPLIT_INVOICE_IDS: list[str] = ["MRMAQTR260630", "MRMASM260604"]
+_MY22_PLUS_VIN_CODES: list[str] = ["N", "P", "R", "S", "T"]
+_MY22_PK_SUFFIX = "-MY22H441"
+_LABEL_SUFFIX_EXCL_MY22 = " (excl. 22MY+ H441)"
+_LABEL_SUFFIX_ONLY_MY22 = " (22MY+ H441 only)"
 
 _PERIOD_LABEL_SCHEMA = pl.Schema(
     {
@@ -154,10 +174,22 @@ def compute(
     claims_df = jlr_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
 
+    # 협상 구간 분리 플래그: 대상 인보이스의 "2022MY+ H441" 클레임 (상수 위 설명 참고)
+    claims_df = claims_df.with_columns(
+        (
+            pl.col("invoice_id").is_in(_MY22_H441_SPLIT_INVOICE_IDS)
+            & (pl.col("claim_category") == "Action")
+            & pl.col("vin").str.slice(9, 1).is_in(_MY22_PLUS_VIN_CODES)
+        )
+        .fill_null(False)
+        .alias("_my22_h441")
+    )
+
     claims_with_pk = claims_df.with_columns(
         pl.when(pl.col("invoice_id").is_not_null())
         .then(
             pl.lit(Customer.JLR) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8) + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8)
+            + pl.when(pl.col("_my22_h441")).then(pl.lit(_MY22_PK_SUFFIX)).otherwise(pl.lit(""))
         )
         .otherwise(
             pl.lit(Customer.JLR) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8) + pl.lit("-1")
@@ -240,6 +272,8 @@ def compute(
         pl.col("extra_cost_usd_tf").sum().alias("extra_cost_usd"),
         pl.col("total_cost_usd_tf").sum().alias("total_cost_usd"),
         pl.col("claim_category").drop_nulls().unique().sort().alias("claim_categories"),
+        # invoice_pk에 접미사가 포함되므로 그룹 내 값은 항상 동일 (표시 이름 접미사 결정용)
+        pl.col("_my22_h441").first().alias("_my22_h441"),
     )
 
     # ⚠️ IMPORTANT (design note): `invoice_pk` was already built ABOVE (in
@@ -263,9 +297,15 @@ def compute(
     invoices = invoices.join(
         period_label_df, on="invoice_id", how="left"
     ).with_columns(
-        pl.coalesce([pl.col("invoice_period_label"), pl.col("invoice_id")]).alias(
-            "invoice_id_display"
-        )
+        (
+            pl.coalesce([pl.col("invoice_period_label"), pl.col("invoice_id")])
+            # 협상 구간 분리 대상 인보이스: "2022MY+ H441" 구간 / 그 외(협상 완료) 구간 이름 접미사
+            + pl.when(pl.col("_my22_h441"))
+            .then(pl.lit(_LABEL_SUFFIX_ONLY_MY22))
+            .when(pl.col("invoice_id").is_in(_MY22_H441_SPLIT_INVOICE_IDS))
+            .then(pl.lit(_LABEL_SUFFIX_EXCL_MY22))
+            .otherwise(pl.lit(""))
+        ).alias("invoice_id_display")
     )
 
     # invoice_pk + RAW invoice_id + display label, keyed by invoice_pk. Written here
