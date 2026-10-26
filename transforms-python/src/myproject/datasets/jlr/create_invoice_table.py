@@ -35,7 +35,9 @@ _KNOWN_LABEL_CORRECTIONS: dict[str, str] = {
     "MRMAQTR260331": "2026 Q1",
     "MRMAQTR251231": "2025 Q3&Q4",
     "PRMAPACK250723": "2026 Pack1 (Claims 2025)",
-    "PRMAPACK260706": "2026 Pack1 (Claims 2026)",
+    # Claims 2026 시트는 TF 협의 중(귀책 미확정, 전부 X590-PENDING) → 이름에 Pending 표기 (2026-10-26 사용자 요청).
+    # 협의가 끝나면 이 줄에서 ", Pending"을 빼고 재빌드.
+    "PRMAPACK260706": "2026 Pack1 (Claims 2026, Pending)",
 }
 
 # 2026-10: JLR와 협상이 인보이스 단위가 아니라 구간별로 먼저 진행됨 — Q2/SM1은 "2022 모델연식
