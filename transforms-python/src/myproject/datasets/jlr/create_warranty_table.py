@@ -23,7 +23,10 @@ _QTR_EXTRA_COLS = [
     "Mark_up",
 ]
 # Sample Market extra cost columns
-_SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
+# 2026-10: "Sundry" 추가 — SM 인보이스는 포맷마다 Sundry(MRMASM241231, MRMASM260604) 또는
+# Miscellaneous(MRMASM251203) 중 한쪽 컬럼만 값이 있어(동시에 값이 있는 행 0건 실측) 이중 집계 위험 없음.
+# 기존에는 Sundry가 합산에서 빠져 SM1 2026이 협상 시트 Original Total보다 £1,413.55 적었음(2024 SM1은 £94.22).
+_SM_EXTRA_COLS = ["Handling", "Miscellaneous", "Sundry"]
 
 
 @transform.using(
