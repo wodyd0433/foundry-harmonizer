@@ -47,7 +47,19 @@ _KNOWN_LABEL_CORRECTIONS: dict[str, str] = {
 #   - 분리된 구간만 invoice_pk 끝에 접미사를 붙이므로 기존(협상 완료) 구간의 pk는 변하지 않는다
 #   - raw invoice_id(JLR Warranty Claim.invoice_id)는 건드리지 않아 JLR 검증 규칙에 영향 없음
 #   - ⚠️ jlr/excel_export.py(JLR Invoice Parser 레포)가 접미사 "-MY22H441" pk를 export에서 제외함
-_MY22_H441_SPLIT_INVOICE_IDS: list[str] = ["MRMAQTR260630", "MRMASM260604"]
+_MY22_H441_SPLIT_INVOICE_IDS: list[str] = ["MRMAQTR260630", "MRMASM260604", "MRMAQTR260331"]
+
+# 2026-10 Q1(MRMAQTR260331): 접수일(Claim_Accepted_Date) 기준으로 Back Log(2025-08~12)를 별도 인보이스로
+# 분리한다(협상 시트가 별도). 그 외 유효 구간(접수일 2026-01~03)은 위 "2022MY+ H441" 규칙을 따른다.
+#   - Back Log 안의 MY22+ H441 6건은 Back Log 협상 시트에 포함된 협상 완료분이므로 Back Log에 남긴다
+#   - 접수일은 클레임 테이블에 없어(received_date 전부 null) quarterly_enriched.claim_accepted_date를 조인
+#   - 거절 구간(접수일 2025-07 이전)은 quarterly_enriched에서 이미 제외되어 여기엔 없음
+_BACKLOG_SPLIT_INVOICE_IDS: list[str] = ["MRMAQTR260331"]
+_BACKLOG_ACCEPTED_START = "2025-08-01"
+_BACKLOG_ACCEPTED_END = "2025-12-31"
+_BACKLOG_PK_SUFFIX = "-BKLG"
+_LABEL_SUFFIX_BACKLOG = " (Back Log)"
+_QTR_ENRICHED_RID = "ri.foundry.main.dataset.01a8ad36-b5e5-4722-a80e-79f5757efd96"  # quarterly_enriched
 _MY22_PLUS_VIN_CODES: list[str] = ["N", "P", "R", "S", "T"]
 _MY22_PK_SUFFIX = "-MY22H441"
 _LABEL_SUFFIX_EXCL_MY22 = " (excl. 22MY+ H441)"
@@ -162,6 +174,7 @@ def _default_invoice_period_label(claims_df: pl.DataFrame) -> pl.DataFrame:
     ),
     jlr_warranty_claim=Input("ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e"),
     invoice_naming_overrides=Input(_INVOICE_NAMING_OVERRIDES_RID),
+    qtr_enriched=Input(_QTR_ENRICHED_RID),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -170,16 +183,46 @@ def compute(
     output_period_label: LightweightOutput,
     jlr_warranty_claim: LightweightInput,
     invoice_naming_overrides: LightweightInput,
+    qtr_enriched: LightweightInput,
 ):
     claims_df = jlr_warranty_claim.polars()
     claims_df = claims_df.filter(pl.col("invoice_date").is_not_null())
 
+    # Q1 접수일 조인 (클레임 테이블에 접수일이 없어 quarterly_enriched에서 가져옴 — 상수 위 설명 참고)
+    _acc_df = (
+        qtr_enriched.polars(lazy=True)
+        .filter(pl.col("inv_invoice_id").is_in(_BACKLOG_SPLIT_INVOICE_IDS))
+        .select(
+            pl.col("Claim_ID").cast(pl.Utf8).str.replace(r"^0+", "").alias("_acc_key"),
+            pl.col("claim_accepted_date").alias("_claim_accepted_date"),
+        )
+        .group_by("_acc_key")
+        .agg(pl.col("_claim_accepted_date").min())
+        .collect()
+    )
+    claims_df = claims_df.with_columns(
+        pl.col("claim_id").cast(pl.Utf8).str.replace(r"^0+", "").alias("_acc_key")
+    ).join(_acc_df, on="_acc_key", how="left").drop("_acc_key")
+
+    # Back Log 플래그: Q1 중 접수일 2025-08-01 ~ 2025-12-31
+    claims_df = claims_df.with_columns(
+        (
+            pl.col("invoice_id").is_in(_BACKLOG_SPLIT_INVOICE_IDS)
+            & (pl.col("_claim_accepted_date") >= _BACKLOG_ACCEPTED_START)
+            & (pl.col("_claim_accepted_date") <= _BACKLOG_ACCEPTED_END)
+        )
+        .fill_null(False)
+        .alias("_backlog")
+    )
+
     # 협상 구간 분리 플래그: 대상 인보이스의 "2022MY+ H441" 클레임 (상수 위 설명 참고)
+    # Back Log 구간의 MY22+ H441은 협상 완료분이라 Back Log에 남긴다.
     claims_df = claims_df.with_columns(
         (
             pl.col("invoice_id").is_in(_MY22_H441_SPLIT_INVOICE_IDS)
             & (pl.col("claim_category") == "Action")
             & pl.col("vin").str.slice(9, 1).is_in(_MY22_PLUS_VIN_CODES)
+            & ~pl.col("_backlog")
         )
         .fill_null(False)
         .alias("_my22_h441")
@@ -189,7 +232,9 @@ def compute(
         pl.when(pl.col("invoice_id").is_not_null())
         .then(
             pl.lit(Customer.JLR) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8) + pl.lit("-") + pl.col("invoice_id").cast(pl.Utf8)
-            + pl.when(pl.col("_my22_h441")).then(pl.lit(_MY22_PK_SUFFIX)).otherwise(pl.lit(""))
+            + pl.when(pl.col("_backlog")).then(pl.lit(_BACKLOG_PK_SUFFIX))
+            .when(pl.col("_my22_h441")).then(pl.lit(_MY22_PK_SUFFIX))
+            .otherwise(pl.lit(""))
         )
         .otherwise(
             pl.lit(Customer.JLR) + pl.lit("-") + pl.col("project").fill_null("") + pl.lit("-") + pl.col("invoice_date").cast(pl.Utf8) + pl.lit("-1")
@@ -274,6 +319,7 @@ def compute(
         pl.col("claim_category").drop_nulls().unique().sort().alias("claim_categories"),
         # invoice_pk에 접미사가 포함되므로 그룹 내 값은 항상 동일 (표시 이름 접미사 결정용)
         pl.col("_my22_h441").first().alias("_my22_h441"),
+        pl.col("_backlog").first().alias("_backlog"),
     )
 
     # ⚠️ IMPORTANT (design note): `invoice_pk` was already built ABOVE (in
@@ -300,7 +346,9 @@ def compute(
         (
             pl.coalesce([pl.col("invoice_period_label"), pl.col("invoice_id")])
             # 협상 구간 분리 대상 인보이스: "2022MY+ H441" 구간 / 그 외(협상 완료) 구간 이름 접미사
-            + pl.when(pl.col("_my22_h441"))
+            + pl.when(pl.col("_backlog"))
+            .then(pl.lit(_LABEL_SUFFIX_BACKLOG))
+            .when(pl.col("_my22_h441"))
             .then(pl.lit(_LABEL_SUFFIX_ONLY_MY22))
             .when(pl.col("invoice_id").is_in(_MY22_H441_SPLIT_INVOICE_IDS))
             .then(pl.lit(_LABEL_SUFFIX_EXCL_MY22))
