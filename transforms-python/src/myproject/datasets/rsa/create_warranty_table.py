@@ -1,5 +1,11 @@
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
+from ...common.technical_factor import (
+    LINE_TF_MAX,
+    LINE_TF_MIN,
+    item_tf_bounds,
+    uniform_or_effective_tf_expr,
+)
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import prepare_country_lookup
@@ -492,6 +498,19 @@ def compute(
     # -----------------------------------------------------------
     # 11. Final select with schema ordering
     # -----------------------------------------------------------
+    # claim 단위 TF: 라인아이템 TF 가 단일값이면 그 값, 혼재 시 실효 TF
+    result = result.join(
+        item_tf_bounds([labor_items_df, part_items_df, extra_items_df]),
+        on=WarrantyClaim.claim_pk,
+        how="left",
+    ).with_columns(
+        uniform_or_effective_tf_expr(
+            pl.col(LINE_TF_MIN),
+            pl.col(LINE_TF_MAX),
+            pl.col(WarrantyClaim.total_cost_tf),
+            pl.col(WarrantyClaim.total_cost),
+        ).alias(WarrantyClaim.technical_factor),
+    )
     result = result.select(WarrantyClaim.SCHEMA.names())
 
     output_dataset.write_table(result)

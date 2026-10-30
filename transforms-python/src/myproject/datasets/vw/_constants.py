@@ -109,10 +109,6 @@ COMPONENT = "Module"
 LABOR_CODE = "labor"      # Volvo 동일
 EXTRA_CODE = "OTHER"      # PSA 동일
 
-# Module PN → PJT lookup master (VW Module PN Project Master 데이터셋 RID).
-# 경로 대신 RID 를 사용하여 데이터셋 rename/이동 시에도 안정적으로 참조한다.
-MODULE_PN_MASTER_PATH = "ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"
-
 # Master 매칭 실패한 repair event 에 부여할 project 값 (2분할). downstream 까지 전파되어
 # validation rule 들이 이 청구도 검증/추적할 수 있다. 두 값 모두 접미사 없는 클린값이라
 # clean_project_expr 에 영향받지 않는다.
@@ -460,10 +456,6 @@ def line_seq_pk_expr(
 # gross(TF=100) × negotiated_tf 로 재정의하는 데 사용. VW Negotiated TF Rate 마스터
 # 데이터셋(create_negotiated_tf_rate.py 출력) 은 create_warranty_table 의 Input 으로
 # 직접 지정한다.
-
-# VW Negotiated TF Rate 마스터 데이터셋 RID (create_negotiated_tf_rate.py 출력).
-# 경로 대신 RID 사용 (MODULE_PN_MASTER 컨벤션과 동일 — rename/이동 시에도 안정).
-NEGOTIATED_TF_MASTER_PATH = "ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"
 
 
 def warranty_year_bucket_expr(

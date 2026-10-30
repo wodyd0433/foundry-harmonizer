@@ -84,7 +84,7 @@ def _back_calculate_to_tf100(cost_col: str) -> pl.Expr:
     vw_combined=Input(
         "ri.foundry.main.dataset.7b5c8bfa-f8cc-4436-a736-09d6b01b57d3"
     ),
-    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    module_pn_master=Input("ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"),
 )
 def compute(
     vw_combined: LightweightInput,

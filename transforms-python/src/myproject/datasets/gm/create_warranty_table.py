@@ -15,6 +15,11 @@ from ...schemas.customer import Customer
 from ..shared import repair_shop_pk_expr
 from ._repair_shop import gm_repair_shop_id_expr
 
+# Field Action(Battery/Dealer)은 TF 미적용(전액) → claim TF 1.0
+ACTION_TECHNICAL_FACTOR = 1.0
+# E101A는 TF 미확정으로 비용을 100% placeholder 로 두고 있다 → claim TF 1.0
+E101A_TECHNICAL_FACTOR = 1.0
+
 
 # ---------------------------------------------------------------------------
 # 컬럼명 정규화
@@ -279,6 +284,8 @@ def _harmonize(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
         pl.coalesce(pl.col("owt_claim_total"), pl.col("total_cost_usd")).alias("total_cost_usd"),
+        # claim 단위 TF = 비용에 실제 곱한 값 (TF × 50% supplier allocation)
+        tf_50pct.cast(pl.Float64).alias("technical_factor"),
         pl.col("_labor_cost_tf").alias("labor_cost_tf"),
         pl.col("_part_cost_tf").alias("part_cost_tf"),
         pl.col("_extra_cost_tf").alias("extra_cost_tf"),
@@ -374,6 +381,7 @@ def _harmonize_action_battery(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("battery_cost").alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
         pl.col("total_costs").alias("total_cost_usd"),
+        pl.lit(ACTION_TECHNICAL_FACTOR, dtype=pl.Float64).alias("technical_factor"),
         pl.col("total_labor_amt").alias("labor_cost_tf"),
         pl.col("battery_cost").alias("part_cost_tf"),
         pl.col("_extra_cost").alias("extra_cost_tf"),
@@ -471,6 +479,7 @@ def _harmonize_action_dealer(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("partcost").alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
         pl.col("totalcost").alias("total_cost_usd"),
+        pl.lit(ACTION_TECHNICAL_FACTOR, dtype=pl.Float64).alias("technical_factor"),
         pl.col("lbrcost").alias("labor_cost_tf"),
         pl.col("partcost").alias("part_cost_tf"),
         pl.col("_extra_cost").alias("extra_cost_tf"),
@@ -655,6 +664,7 @@ def _harmonize_e101a(df: pl.DataFrame, project: str) -> pl.DataFrame:
         pl.col("part_cost").fill_null(0.0).alias("part_cost_usd"),
         pl.col("_extra_cost").alias("extra_cost_usd"),
         pl.col("_total_cost").alias("total_cost_usd"),
+        pl.lit(E101A_TECHNICAL_FACTOR, dtype=pl.Float64).alias("technical_factor"),
         pl.col("_labor_cost_tf").alias("labor_cost_tf"),
         pl.col("_part_cost_tf").alias("part_cost_tf"),
         pl.col("_extra_cost_tf").alias("extra_cost_tf"),

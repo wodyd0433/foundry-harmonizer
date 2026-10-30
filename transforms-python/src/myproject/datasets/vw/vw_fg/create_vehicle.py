@@ -22,8 +22,8 @@ VIN_YEAR_MAP = {
 
 
 @transform.using(
-    source=Input(C.VW_CLAIMS_INITIAL_RID),
-    output=Output(C.OUTPUT_VEHICLE, checks=Vehicle.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
+    output=Output("ri.foundry.main.dataset.fcfa0c0b-4d51-4342-bac4-5efed923c25f", checks=Vehicle.checks("VW FG")),
 )
 def compute(source, output):
     df = source.polars(lazy=True)

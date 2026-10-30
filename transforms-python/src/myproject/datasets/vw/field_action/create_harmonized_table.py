@@ -129,9 +129,9 @@ def build_harmonized(
 
 
 @transform.using(
-    output_dataset=Output(C.OUTPUT_HARMONIZED),
-    vw_fa_combined=Input(C.VW_FA_COMBINED_RID),
-    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    output_dataset=Output("ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"),
+    vw_fa_combined=Input("ri.foundry.main.dataset.caa967f9-2a9a-4f5d-b5fe-32378461009c"),
+    module_pn_master=Input("ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"),
 )
 def compute(
     vw_fa_combined: LightweightInput,

@@ -38,7 +38,6 @@ VIN_YEAR_MAP = {
 }
 
 # AUDI FG Vehicle (audi_general/create_vehicle_table.py 출력). 이미 Vehicle 스키마 · 1행/VIN.
-_AUDI_FG_VEHICLE_RID = "ri.foundry.main.dataset.eb4ddd57-6692-4cfb-9ae4-3ade58c6d589"
 
 
 @transform.using(
@@ -51,14 +50,14 @@ _AUDI_FG_VEHICLE_RID = "ri.foundry.main.dataset.eb4ddd57-6692-4cfb-9ae4-3ade58c6
     vw_harmonized=Input(
         "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
-    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    module_pn_master=Input("ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"),
     # VW Claims Initial (VW FG source)
-    vw_claims_initial=Input(FG_C.VW_CLAIMS_INITIAL_RID),
+    vw_claims_initial=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
     # AUDI FG Vehicle (AUDI Field General)
-    audi_fg_vehicle=Input(_AUDI_FG_VEHICLE_RID),
+    audi_fg_vehicle=Input("ri.foundry.main.dataset.eb4ddd57-6692-4cfb-9ae4-3ade58c6d589"),
     # VW FA Harmonized (Field Action) — VW 그룹 VIN 통합에 추가 (Vehicle PK=VIN, 카테고리 무관;
     # merge_vehicle 은 dedup 안 하므로 중복 VIN 방지를 위해 여기서 keep-first 통합)
-    vw_fa_harmonized=Input(FA_C.OUTPUT_HARMONIZED),
+    vw_fa_harmonized=Input("ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"),
 )
 def compute(
     output_dataset: LightweightOutput,

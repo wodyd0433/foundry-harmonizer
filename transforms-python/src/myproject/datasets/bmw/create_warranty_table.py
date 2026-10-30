@@ -20,6 +20,12 @@ BMW invoice structure:
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
+from ...common.technical_factor import (
+    LINE_TF_MAX,
+    LINE_TF_MIN,
+    item_tf_bounds,
+    uniform_or_effective_tf_expr,
+)
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP, repair_shop_id_expr, repair_shop_pk_expr
@@ -126,6 +132,11 @@ def _build_warranty_claim(
         .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(extra_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(currency_by_claim, on=WarrantyClaim.claim_pk, how="left")
+        .join(
+            item_tf_bounds([labor_items_df, part_items_df, extra_items_df]),
+            on=WarrantyClaim.claim_pk,
+            how="left",
+        )
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
             pl.col(WarrantyClaim.part_cost).fill_null(0.0),
@@ -196,6 +207,13 @@ def _build_warranty_claim(
         pl.col(WarrantyClaim.part_cost_usd),
         pl.col(WarrantyClaim.extra_cost_usd),
         pl.col(WarrantyClaim.total_cost_usd),
+        # claim 단위 TF: 라인아이템 TF 가 단일값이면 그 값, 혼재 시 실효 TF
+        uniform_or_effective_tf_expr(
+            pl.col(LINE_TF_MIN),
+            pl.col(LINE_TF_MAX),
+            pl.col(WarrantyClaim.total_cost_tf),
+            pl.col(WarrantyClaim.total_cost),
+        ).alias(WarrantyClaim.technical_factor),
         pl.col(WarrantyClaim.labor_cost_tf),
         pl.col(WarrantyClaim.part_cost_tf),
         pl.col(WarrantyClaim.extra_cost_tf),

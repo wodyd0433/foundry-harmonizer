@@ -24,6 +24,12 @@ repair_event_pk:
 
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
+from ...common.technical_factor import (
+    LINE_TF_MAX,
+    LINE_TF_MIN,
+    item_tf_bounds,
+    uniform_or_effective_tf_expr,
+)
 from ...schemas.warranty_claim import WarrantyClaim
 from ...schemas.customer import Customer
 from ..shared import repair_shop_id_expr, repair_shop_pk_expr
@@ -336,6 +342,19 @@ def compute(
     # concat_str 가 null 을 전파해 FK 도 null 이 된다.
     result = result.with_columns(
         repair_shop_pk_expr(Customer.AUDI).alias(WarrantyClaim.repair_shop_pk),
+    )
+    # claim 단위 TF: 라인아이템 TF 가 단일값이면 그 값, 혼재 시 실효 TF
+    result = result.join(
+        item_tf_bounds([labor_df, part_df, extra_df]),
+        on=WarrantyClaim.claim_pk,
+        how="left",
+    ).with_columns(
+        uniform_or_effective_tf_expr(
+            pl.col(LINE_TF_MIN),
+            pl.col(LINE_TF_MAX),
+            pl.col(WarrantyClaim.total_cost_tf),
+            pl.col(WarrantyClaim.total_cost),
+        ).alias(WarrantyClaim.technical_factor),
     )
     result = result.select(WarrantyClaim.SCHEMA.names())
 

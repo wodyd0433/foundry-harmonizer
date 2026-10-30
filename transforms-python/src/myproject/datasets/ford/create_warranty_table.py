@@ -278,6 +278,8 @@ def compute(
         pl.col(WarrantyClaim.part_cost).alias(WarrantyClaim.part_cost_usd),
         pl.col(WarrantyClaim.extra_cost).alias(WarrantyClaim.extra_cost_usd),
         pl.col(WarrantyClaim.total_cost).alias(WarrantyClaim.total_cost_usd),
+        # claim 단위 TF = tf_rate_claim (dtc_category 게이트 미통과 시 null)
+        pl.col("_tf").alias(WarrantyClaim.technical_factor),
         (pl.col(WarrantyClaim.labor_cost) * pl.col("_tf")).alias(WarrantyClaim.labor_cost_tf),
         (pl.col(WarrantyClaim.part_cost) * pl.col("_tf")).alias(WarrantyClaim.part_cost_tf),
         (pl.col(WarrantyClaim.extra_cost) * pl.col("_tf")).alias(WarrantyClaim.extra_cost_tf),
@@ -310,6 +312,7 @@ def compute(
     # ─── Final NaN sanitization: replace NaN with null in all TF cost columns ───
     # The Ontology datasource sync rejects NaN as invalid Double values.
     _TF_COST_COLS = [
+        WarrantyClaim.technical_factor,
         WarrantyClaim.labor_cost_tf,
         WarrantyClaim.part_cost_tf,
         WarrantyClaim.extra_cost_tf,

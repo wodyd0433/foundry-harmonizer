@@ -11,8 +11,8 @@ from myproject.schemas.repair_event import RepairEvent
 
 
 @transform.using(
-    source=Input(C.OUTPUT_WARRANTY_CLAIM),
-    output=Output(C.OUTPUT_REPAIR_EVENT, checks=RepairEvent.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.47a97a8c-b772-4b22-ab84-3bde575e3b80"),
+    output=Output("ri.foundry.main.dataset.385f4af6-0038-4be7-b7f5-506147f22893", checks=RepairEvent.checks("VW FG")),
 )
 def compute(source, output):
     df = source.polars(lazy=True)

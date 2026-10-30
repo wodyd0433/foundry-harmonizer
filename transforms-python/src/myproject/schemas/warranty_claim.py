@@ -38,6 +38,9 @@ class WarrantyClaim:
             "part_cost_usd": pl.Float64,
             "extra_cost_usd": pl.Float64,
             "total_cost_usd": pl.Float64,
+            # technical_factor: claim 단위 TF(0~1 비율). 고객사 TF가 claim 내 단일값이면
+            # 그 값, 라인별로 혼재하면 실효 TF(= TF 적용 비용 / 원 비용). TF 미산정 claim은 null.
+            "technical_factor": pl.Float64,
             "labor_cost_tf": pl.Float64,
             "part_cost_tf": pl.Float64,
             "extra_cost_tf": pl.Float64,
@@ -93,6 +96,7 @@ class WarrantyClaim:
         part_cost_usd,
         extra_cost_usd,
         total_cost_usd,
+        technical_factor,
         labor_cost_tf,
         part_cost_tf,
         extra_cost_tf,

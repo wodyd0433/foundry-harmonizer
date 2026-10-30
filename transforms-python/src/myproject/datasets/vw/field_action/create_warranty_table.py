@@ -10,6 +10,7 @@ FS 대비 차이:
 import polars as pl
 from transforms.api import Input, LightweightInput, LightweightOutput, Output, transform
 
+from ....common.technical_factor import negotiated_or_effective_tf_expr
 from ....schemas.warranty_claim import WarrantyClaim
 from ...shared import repair_shop_id_expr, repair_shop_pk_expr
 from . import _constants as C
@@ -24,10 +25,10 @@ def _eff_tf_cost(kind: str) -> pl.Expr:
 
 
 @transform.using(
-    output_dataset=Output(C.OUTPUT_WARRANTY_CLAIM, checks=WarrantyClaim.checks()),
-    vw_harmonized=Input(C.OUTPUT_HARMONIZED),
-    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
-    negotiated_tf_master=Input(C.NEGOTIATED_TF_MASTER_PATH),
+    output_dataset=Output("ri.foundry.main.dataset.f5428f01-b19c-4b62-931a-453f75cb4658", checks=WarrantyClaim.checks()),
+    vw_harmonized=Input("ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"),
+    module_pn_master=Input("ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"),
+    negotiated_tf_master=Input("ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -95,6 +96,10 @@ def compute(
         _eff_tf_cost("part").alias("_part_cost_tf"),
         _eff_tf_cost("extra").alias("_extra_cost_tf"),
         _eff_tf_cost("total").alias("_total_cost_tf"),
+        # claim 단위 TF: 협의 TF율, 협의 미적용(5년+·미상)은 실효 TF(post-TF / TF=100).
+        negotiated_or_effective_tf_expr(
+            pl.col("_negotiated_tf"), pl.col("total_cost"), pl.col("total_cost_tf100")
+        ).alias("_technical_factor"),
         # FS 와 동일 규약: Repair Shop FK 는 claim 의 브랜드별 customer_id 를 접두어로 쓴다.
         repair_shop_id_expr("dealer_number").alias(WarrantyClaim.repair_shop_id),
     )
@@ -133,6 +138,7 @@ def compute(
         (pl.col("part_cost_tf100") * fx).alias(WarrantyClaim.part_cost_usd),
         (pl.col("extra_cost_tf100") * fx).alias(WarrantyClaim.extra_cost_usd),
         (pl.col("total_cost_tf100") * fx).alias(WarrantyClaim.total_cost_usd),
+        pl.col("_technical_factor").alias(WarrantyClaim.technical_factor),
         pl.col("_labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
         pl.col("_part_cost_tf").alias(WarrantyClaim.part_cost_tf),
         pl.col("_extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),

@@ -30,9 +30,9 @@ from . import _constants as C
     vw_harmonized=Input(
         "ri.foundry.main.dataset.df64217a-2f97-4389-879e-0a426ed52298"
     ),
-    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
+    module_pn_master=Input("ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"),
     # VW Negotiated TF Rate (협의 TF율 마스터)
-    negotiated_tf_master=Input(C.NEGOTIATED_TF_MASTER_PATH),
+    negotiated_tf_master=Input("ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"),
 )
 def compute(
     output_dataset: LightweightOutput,

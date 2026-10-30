@@ -21,14 +21,14 @@ from myproject.schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectL
 
 
 @transform.using(
-    source=Input(C.VW_CLAIMS_INITIAL_RID),
-    invoice_out=Output(C.OUTPUT_INVOICE, checks=Invoice.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
+    invoice_out=Output("ri.foundry.main.dataset.294d8a3e-1e9d-4796-ae9c-f5af1e6e145c", checks=Invoice.checks("VW FG")),
     invoice_claim_link_out=Output(
-        C.OUTPUT_INVOICE_CLAIM_LINK,
+        "ri.foundry.main.dataset.307e8533-ffd0-4406-b380-e78b948d188b",
         checks=InvoiceClaimLink.checks("VW FG"),
     ),
     invoice_project_link_out=Output(
-        C.OUTPUT_INVOICE_PROJECT_LINK,
+        "ri.foundry.main.dataset.d0a6d3ed-407d-4b24-a572-27bb2eca0e2f",
         checks=InvoiceProjectLink.checks("VW FG"),
     ),
 )

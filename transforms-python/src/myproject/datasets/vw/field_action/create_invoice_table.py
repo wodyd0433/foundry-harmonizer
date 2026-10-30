@@ -263,13 +263,13 @@ def _build_invoice_outputs(
 
 
 @transform.using(
-    output_dataset=Output(C.OUTPUT_INVOICE, checks=Invoice.checks()),
-    output_link=Output(C.OUTPUT_INVOICE_CLAIM_LINK, checks=InvoiceClaimLink.checks()),
+    output_dataset=Output("ri.foundry.main.dataset.bf08e132-1a06-4b9d-9762-589bf70e1be6", checks=Invoice.checks()),
+    output_link=Output("ri.foundry.main.dataset.8968d302-6a38-4770-bfce-c987c7371b88", checks=InvoiceClaimLink.checks()),
     output_invoice_project_link=Output(
-        C.OUTPUT_INVOICE_PROJECT_LINK, checks=InvoiceProjectLink.checks()
+        "ri.foundry.main.dataset.752147c9-b988-4569-8aab-03b0f9f37de4", checks=InvoiceProjectLink.checks()
     ),
-    vw_warranty_claim=Input(C.OUTPUT_WARRANTY_CLAIM),
-    vw_harmonized=Input(C.OUTPUT_HARMONIZED),
+    vw_warranty_claim=Input("ri.foundry.main.dataset.f5428f01-b19c-4b62-931a-453f75cb4658"),
+    vw_harmonized=Input("ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"),
 )
 def compute(
     output_dataset: LightweightOutput,

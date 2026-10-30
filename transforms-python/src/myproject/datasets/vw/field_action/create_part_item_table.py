@@ -66,10 +66,10 @@ def build_part_items(
 
 
 @transform.using(
-    output_dataset=Output(C.OUTPUT_CLAIM_PART_ITEM, checks=ClaimPartItem.checks()),
-    vw_harmonized=Input(C.OUTPUT_HARMONIZED),
-    module_pn_master=Input(C.MODULE_PN_MASTER_PATH),
-    negotiated_tf_master=Input(C.NEGOTIATED_TF_MASTER_PATH),
+    output_dataset=Output("ri.foundry.main.dataset.3f4e2d15-d1dd-4c0b-85ff-6a3d42a7f0bb", checks=ClaimPartItem.checks()),
+    vw_harmonized=Input("ri.foundry.main.dataset.0f8ade2a-344f-4c7d-bea2-90146830148d"),
+    module_pn_master=Input("ri.foundry.main.dataset.73164a57-a637-44e7-ba0c-8f1b7d63fad5"),
+    negotiated_tf_master=Input("ri.foundry.main.dataset.90efb738-4dea-4b69-bdd5-ea1bf26d7bbf"),
 )
 def compute(
     output_dataset: LightweightOutput,

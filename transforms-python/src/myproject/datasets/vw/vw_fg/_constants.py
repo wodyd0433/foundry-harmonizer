@@ -74,20 +74,8 @@ EXTRA_CODE = "OTHER"   # PSA 동일
 # ── Mileage 단위 ─────────────────────────────────────────────────────────────
 DEFAULT_MILEAGE_TYPE = "kilometer"
 
-# ── 입력 데이터셋 RID ─────────────────────────────────────────────────────────
-VW_CLAIMS_INITIAL_RID = "ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"
-
-# ── 출력 데이터셋 RID ─────────────────────────────────────────────────────────
-OUTPUT_WARRANTY_CLAIM = "ri.foundry.main.dataset.47a97a8c-b772-4b22-ab84-3bde575e3b80"
-OUTPUT_REPAIR_EVENT = "ri.foundry.main.dataset.385f4af6-0038-4be7-b7f5-506147f22893"
-OUTPUT_VEHICLE = "ri.foundry.main.dataset.fcfa0c0b-4d51-4342-bac4-5efed923c25f"
-OUTPUT_CLAIM_PART_ITEM = "ri.foundry.main.dataset.0e4147a9-60a6-40ef-926b-5dbd9cac9059"
-OUTPUT_CLAIM_LABOR_ITEM = "ri.foundry.main.dataset.1f4c64aa-d876-4973-a810-d98a96518345"
-OUTPUT_CLAIM_EXTRA_ITEM = "ri.foundry.main.dataset.3abf4e37-ae53-4f1e-b1c9-31bc60604586"
-OUTPUT_INVOICE = "ri.foundry.main.dataset.294d8a3e-1e9d-4796-ae9c-f5af1e6e145c"
-OUTPUT_INVOICE_CLAIM_LINK = "ri.foundry.main.dataset.307e8533-ffd0-4406-b380-e78b948d188b"
-OUTPUT_INVOICE_PROJECT_LINK = "ri.foundry.main.dataset.d0a6d3ed-407d-4b24-a572-27bb2eca0e2f"
-
+# ── 데이터셋 RID ──────────────────────────────────────────────────────────────
+# 데이터셋 RID 는 팀 규칙에 따라 각 transform 데코레이터의 Input()/Output() 에 리터럴로 직접 적는다.
 
 # ── OEM → customer_id 매핑 ───────────────────────────────────────────────────
 # VW FA 의 customer_id_expr(brand 기반) 와 동일 결과, FG 는 oem 컬럼 사용.

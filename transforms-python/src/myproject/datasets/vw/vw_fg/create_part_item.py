@@ -11,8 +11,8 @@ from myproject.schemas.claim_part_item import ClaimPartItem
 
 
 @transform.using(
-    source=Input(C.VW_CLAIMS_INITIAL_RID),
-    output=Output(C.OUTPUT_CLAIM_PART_ITEM, checks=ClaimPartItem.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
+    output=Output("ri.foundry.main.dataset.0e4147a9-60a6-40ef-926b-5dbd9cac9059", checks=ClaimPartItem.checks("VW FG")),
 )
 def compute(source, output):
     df = source.polars(lazy=True)

@@ -16,6 +16,7 @@ Currency is USD → exchange_rate_to_usd = 1.0.
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
 
+from ...common.technical_factor import line_tf_bounds_exprs, uniform_or_effective_tf_expr
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
@@ -82,6 +83,8 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             pl.col("material_cost_tf").sum().alias("part_cost_tf"),
             (pl.col("markup_cost_tf").fill_null(0.0) + pl.col("handling_cost_tf").fill_null(0.0)).sum().alias("extra_cost_tf"),
             pl.col("total_cost_source_tf").sum().alias("total_cost_tf"),
+            # 라인 TF 범위 (union 단계와 동일하게 null TF 는 1.0 으로 본다)
+            *line_tf_bounds_exprs(pl.col("tf").fill_null(1.0), "_line"),
             # Flatten arrays (append all serial_numbers into one list)
             pl.col(WARRANTY_SERIAL_COL).flatten().alias("serial_number_agg"),
         )
@@ -129,6 +132,10 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         (pl.col("part_cost") * exchange_rate).alias(WarrantyClaim.part_cost_usd),
         (pl.col("extra_cost") * exchange_rate).alias(WarrantyClaim.extra_cost_usd),
         (pl.col("total_cost") * exchange_rate).alias(WarrantyClaim.total_cost_usd),
+        # claim 단위 TF: 상류 tf 가 단일값이면 그 값, 모듈별 혼재 시 실효 TF
+        uniform_or_effective_tf_expr(
+            pl.col("_line_tf_min"), pl.col("_line_tf_max"), pl.col("total_cost_tf"), pl.col("total_cost")
+        ).alias(WarrantyClaim.technical_factor),
         pl.col("labor_cost_tf").alias(WarrantyClaim.labor_cost_tf),
         pl.col("part_cost_tf").alias(WarrantyClaim.part_cost_tf),
         pl.col("extra_cost_tf").alias(WarrantyClaim.extra_cost_tf),

@@ -13,10 +13,13 @@ from myproject.datasets.shared import repair_shop_id_expr, repair_shop_pk_expr
 from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.warranty_claim import WarrantyClaim
 
+# 운송비(freight) 합성 claim 은 TF=100 (before_tf = tf) → claim TF 1.0
+FREIGHT_TECHNICAL_FACTOR = 1.0
+
 
 @transform.using(
-    source=Input(C.VW_CLAIMS_INITIAL_RID),
-    output=Output(C.OUTPUT_WARRANTY_CLAIM, checks=WarrantyClaim.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
+    output=Output("ri.foundry.main.dataset.47a97a8c-b772-4b22-ab84-3bde575e3b80", checks=WarrantyClaim.checks("VW FG")),
 )
 def compute(source, output):
     df = source.polars(lazy=True)
@@ -88,6 +91,8 @@ def compute(source, output):
         pl.col("labour_cost_tf_usd").alias(WarrantyClaim.labor_cost_usd_tf),
         pl.col("additional_cost_tf_usd").alias(WarrantyClaim.extra_cost_usd_tf),
         pl.col("charged_amount_tf_usd").alias(WarrantyClaim.total_cost_usd_tf),
+        # claim 단위 TF = 원천 technical_factor (0~1)
+        pl.col("technical_factor").cast(pl.Float64, strict=False).alias(WarrantyClaim.technical_factor),
         # 통화/환율
         pl.col("currency").alias(WarrantyClaim.currency_code),
         pl.col("exchange_rate").alias(WarrantyClaim.exchange_rate_to_usd),
@@ -167,6 +172,7 @@ def compute(source, output):
         pl.lit(0.0).alias(WarrantyClaim.labor_cost_usd_tf),
         (pl.col("_freight_cost") * pl.col("_exchange_rate")).alias(WarrantyClaim.extra_cost_usd_tf),
         (pl.col("_freight_cost") * pl.col("_exchange_rate")).alias(WarrantyClaim.total_cost_usd_tf),
+        pl.lit(FREIGHT_TECHNICAL_FACTOR, dtype=pl.Float64).alias(WarrantyClaim.technical_factor),
         # 통화/환율
         pl.col("_currency").alias(WarrantyClaim.currency_code),
         pl.col("_exchange_rate").alias(WarrantyClaim.exchange_rate_to_usd),

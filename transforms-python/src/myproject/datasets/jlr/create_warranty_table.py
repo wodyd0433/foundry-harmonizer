@@ -8,6 +8,7 @@ v2 변경사항 (2026-06-15): repair_event_pk에 claim_category 포함
 
 import polars as pl
 from transforms.api import Input, Output, LightweightInput, LightweightOutput, transform
+from ...common.technical_factor import effective_tf_expr
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from ..shared import MILEAGE_TYPE_MAP
@@ -540,4 +541,16 @@ def compute(
         .drop(["_fx_rate", "_fx_date"])
     )
 
+    # claim 단위 TF: 라인별 TF 가 혼재하므로 실효 TF = total_cost_tf / (labor+part+extra).
+    # 원본 'Total' 컬럼(total_cost)은 세 항목 합과 다를 수 있어 분모로 쓰지 않는다.
+    result = result.with_columns(
+        effective_tf_expr(
+            pl.col(WarrantyClaim.total_cost_tf),
+            pl.sum_horizontal(
+                pl.col(WarrantyClaim.labor_cost),
+                pl.col(WarrantyClaim.part_cost),
+                pl.col(WarrantyClaim.extra_cost),
+            ),
+        ).alias(WarrantyClaim.technical_factor)
+    )
     output_dataset.write_table(result)

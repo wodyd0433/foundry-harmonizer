@@ -1,5 +1,11 @@
 from transforms.api import LightweightInput, LightweightOutput, transform, Input, Output
 import polars as pl
+from ...common.technical_factor import (
+    LINE_TF_MAX,
+    LINE_TF_MIN,
+    item_tf_bounds,
+    uniform_or_effective_tf_expr,
+)
 from ...schemas.customer import Customer
 from ...schemas.warranty_claim import WarrantyClaim
 from .utils import add_invoice_aware_claim_identity, assign_repair_event_groups, build_project_lookup, override_project
@@ -205,6 +211,11 @@ def compute(
         .join(part_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(extra_costs, on=WarrantyClaim.claim_pk, how="left")
         .join(currency_by_claim, on=WarrantyClaim.claim_pk, how="left")
+        .join(
+            item_tf_bounds([labor_items_df, part_items_df, extra_items_df]),
+            on=WarrantyClaim.claim_pk,
+            how="left",
+        )
         .with_columns(
             pl.col(WarrantyClaim.labor_cost).fill_null(0.0),
             pl.col(WarrantyClaim.part_cost).fill_null(0.0),
@@ -342,6 +353,13 @@ def compute(
         pl.col(WarrantyClaim.part_cost_usd),
         pl.col(WarrantyClaim.extra_cost_usd),
         pl.col(WarrantyClaim.total_cost_usd),
+        # claim 단위 TF: 라인아이템 TF 가 단일값이면 그 값, 혼재 시 실효 TF
+        uniform_or_effective_tf_expr(
+            pl.col(LINE_TF_MIN),
+            pl.col(LINE_TF_MAX),
+            pl.col(WarrantyClaim.total_cost_tf),
+            pl.col(WarrantyClaim.total_cost),
+        ).alias(WarrantyClaim.technical_factor),
         pl.col(WarrantyClaim.labor_cost_tf),
         pl.col(WarrantyClaim.part_cost_tf),
         pl.col(WarrantyClaim.extra_cost_tf),

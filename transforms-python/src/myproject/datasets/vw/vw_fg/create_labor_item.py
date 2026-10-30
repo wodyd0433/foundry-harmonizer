@@ -12,8 +12,8 @@ from myproject.schemas.claim_labor_item import ClaimLaborItem
 
 
 @transform.using(
-    source=Input(C.VW_CLAIMS_INITIAL_RID),
-    output=Output(C.OUTPUT_CLAIM_LABOR_ITEM, checks=ClaimLaborItem.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
+    output=Output("ri.foundry.main.dataset.1f4c64aa-d876-4973-a810-d98a96518345", checks=ClaimLaborItem.checks("VW FG")),
 )
 def compute(source, output):
     df = source.polars(lazy=True)

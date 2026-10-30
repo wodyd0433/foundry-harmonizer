@@ -134,6 +134,8 @@ def compute(output_dataset: LightweightOutput, psa_unified: LightweightInput, ex
         pl.col("part_cost_usd_f").alias(WarrantyClaim.part_cost_usd),
         pl.col("extra_cost_usd_f").alias(WarrantyClaim.extra_cost_usd),
         pl.col("total_cost_usd_f").alias(WarrantyClaim.total_cost_usd),
+        # claim 단위 TF = applicable_tf (campaign=1.0, RMA=가변)
+        pl.col("_tf").alias(WarrantyClaim.technical_factor),
         pl.col("labor_cost_tf_f").alias(WarrantyClaim.labor_cost_tf),
         pl.col("part_cost_tf_f").alias(WarrantyClaim.part_cost_tf),
         pl.col("extra_cost_tf_f").alias(WarrantyClaim.extra_cost_tf),

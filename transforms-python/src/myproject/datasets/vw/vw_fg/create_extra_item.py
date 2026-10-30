@@ -13,8 +13,8 @@ from myproject.schemas.claim_extra_item import ClaimExtraItem
 
 
 @transform.using(
-    source=Input(C.VW_CLAIMS_INITIAL_RID),
-    output=Output(C.OUTPUT_CLAIM_EXTRA_ITEM, checks=ClaimExtraItem.checks("VW FG")),
+    source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
+    output=Output("ri.foundry.main.dataset.3abf4e37-ae53-4f1e-b1c9-31bc60604586", checks=ClaimExtraItem.checks("VW FG")),
 )
 def compute(source, output):
     df = source.polars(lazy=True)

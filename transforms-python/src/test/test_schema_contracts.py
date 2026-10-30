@@ -59,7 +59,7 @@ EXPECTED_SCHEMA_DIGESTS = {
     "VehicleReport": "74cd16584d2a3511322a08b461a0c624521532bbd38d7dbdcbfc289fdc8d874c",
     "ClaimExtraItem": "315d22266e7f263dc447f968416aa4d3f1e2a9165cb5560db1b664c71ac363ff",
     "ClaimAttachment": "ce77c935a75912e6f24d18482c332b3f04af74134d6912201c3a02986c0f45d1",
-    "WarrantyClaim": "09a39453365da5085b643efbc809dabd9bd5466fc53256de789bd2a8fdf126ef",
+    "WarrantyClaim": "552c4a9fb72b06ead0fb52566229959cb02771606497c35c5e79ed09d4eb3ef9",
 }
 
 PRIMARY_KEYS = {

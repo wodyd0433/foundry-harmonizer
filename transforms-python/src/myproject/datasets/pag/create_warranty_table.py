@@ -72,6 +72,9 @@ def compute(output, common):
         .sum()
         .alias("extra_cost_tf"),
         pl.col("total_sum").sum().alias("total_cost_tf"),
+        # claim 단위 TF: Common Table 의 실효 TF(Σ *_sum / Σ *_origin)를 그대로 가져온다.
+        # (vin, claimNo, debit_note_number) 는 Common Table 에서 1행이다.
+        pl.col("technical_factor").first().cast(pl.Float64).alias(WarrantyClaim.technical_factor),
         # serial numbers / dtc from common
         # Common Table은 dtc_code로 바뀌었지만 이 데이터셋의 스키마 필드명은 dtc다.
         pl.col("serial_number").first(),
@@ -181,6 +184,7 @@ def compute(output, common):
         "part_cost_usd",
         "extra_cost_usd",
         "total_cost_usd",
+        WarrantyClaim.technical_factor,
         "labor_cost_tf",
         "part_cost_tf",
         "extra_cost_tf",

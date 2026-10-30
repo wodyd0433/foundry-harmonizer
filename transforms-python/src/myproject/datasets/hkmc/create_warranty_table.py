@@ -179,6 +179,8 @@ def compute(
         pl.col(WarrantyClaim.part_cost_usd),
         pl.col(WarrantyClaim.extra_cost_usd),
         pl.col(WarrantyClaim.total_cost_usd),
+        # claim 단위 TF = technical_factor(%) / 100
+        pl.col("_tf").cast(pl.Float64).alias(WarrantyClaim.technical_factor),
         pl.col(WarrantyClaim.labor_cost_tf),
         pl.col(WarrantyClaim.part_cost_tf),
         pl.col(WarrantyClaim.extra_cost_tf),
