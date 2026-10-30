@@ -116,6 +116,5 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
 
     result = result.with_columns(
         pl.col(RepairEvent.mileage_type).replace(MILEAGE_TYPE_MAP),
-        pl.col("^.*cost.*$").round(2),
     )
     output_dataset.write_table(result)

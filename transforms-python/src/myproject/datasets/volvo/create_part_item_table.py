@@ -70,5 +70,4 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         .collect()
     )
 
-    result = result.with_columns(pl.col("^.*cost.*$").round(2))
     output_dataset.write_table(result)
