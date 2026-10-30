@@ -498,7 +498,13 @@ def compute(
 
     sm_collected = sm_enriched.polars()
     if not sm_collected.is_empty():
-        frames.append(sm_df.collect())
+        # 2026-10-30 HOTFIX: SM은 QTR/Pack과 달리 claim 단위 group_by 없이 enriched 행을 그대로
+        # 쓰므로, samplemarket_enriched에 동일 행이 복제되면(voc_cache 중복 키로 인한 조인 복제,
+        # 실측 MRMASM260604 6,024행/고유 3,012) claim_pk가 중복되어 PK 체크로 빌드가 실패함.
+        # 복제 행은 값이 동일하므로 claim_pk당 1행만 유지(금액 영향 없음).
+        frames.append(
+            sm_df.collect().unique(subset=[WarrantyClaim.claim_pk], keep="first", maintain_order=True)
+        )
 
     result = pl.concat(frames) if len(frames) > 1 else frames[0]
     result = result.with_columns(pl.col(WarrantyClaim.mileage_type).replace(MILEAGE_TYPE_MAP))
