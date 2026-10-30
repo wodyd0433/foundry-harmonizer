@@ -3,6 +3,9 @@
 Multiple rows per claim represent different modules replaced.
 Group by (vin, claim_number, period, project, source, part_key) to aggregate:
   - serial_number: flatten into single list
+      EV: module_id_cleaned
+      PHEV 620D: serial_number, 중복 제거
+      PHEV (620D 제외): bma_id, 중복 제거 (같은 BMA 내 CMA 복수 교체)
   - cost columns: sum
   - TF-applied costs: pre-computed at row level, then summed
   - total_cost: uses total_cost_source (원본 spec/aeki 값)
@@ -25,6 +28,12 @@ from ._pk import (
 from ._union_ev_phev import union_ev_phev
 
 
+# Warranty Claim serial_number 원천: EV는 module_id_cleaned(union의 serial_number), PHEV는 bma_id
+WARRANTY_SERIAL_COL = "_warranty_serial_number"
+# PHEV 중 bma_id가 아닌 serial_number를 그대로 쓰는 프로젝트
+PHEV_SERIAL_NUMBER_PROJECTS = ["620D"]
+
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.083dea00-52a5-42a4-81b3-090dca391efd",
@@ -36,7 +45,7 @@ from ._union_ev_phev import union_ev_phev
 def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo_phev: LightweightInput):
     exchange_rate = pl.lit(1.0)
 
-    unified = union_ev_phev(volvo_ev, volvo_phev)
+    unified = union_ev_phev(volvo_ev, volvo_phev).with_columns(_warranty_serial_number_expr())
 
     # 1. Group by claim grain + source (each row = 1 module)
     # Including source prevents EV and PHEV provenance from being silently mixed.
@@ -74,7 +83,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             (pl.col("markup_cost_tf").fill_null(0.0) + pl.col("handling_cost_tf").fill_null(0.0)).sum().alias("extra_cost_tf"),
             pl.col("total_cost_source_tf").sum().alias("total_cost_tf"),
             # Flatten arrays (append all serial_numbers into one list)
-            pl.col("serial_number").flatten().alias("serial_number_agg"),
+            pl.col(WARRANTY_SERIAL_COL).flatten().alias("serial_number_agg"),
         )
     )
 
@@ -82,9 +91,12 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
     df = df.with_columns(
         # repair_date가 null이면 PK도 null이 된다.
         volvo_repair_event_pk_expr().alias(WarrantyClaim.repair_event_pk),
-        pl.when(pl.col("serial_number_agg").list.len() > 0)
-        .then(pl.col("serial_number_agg").list.drop_nulls())
-        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+        # PHEV는 같은 BMA/모듈에서 부품 여러 개가 교체되면 ID가 반복되므로 중복 제거한다 (비용은 합산 유지).
+        pl.when(pl.col("serial_number_agg").list.len() == 0)
+        .then(pl.lit(None, dtype=pl.List(pl.Utf8)))
+        .when(pl.col("source") == "PHEV")
+        .then(pl.col("serial_number_agg").list.drop_nulls().list.unique(maintain_order=True))
+        .otherwise(pl.col("serial_number_agg").list.drop_nulls())
         .alias("serial_number_final"),
     )
 
@@ -142,3 +154,23 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
         pl.col("^.*cost.*$").round(2),
     )
     output_dataset.write_table(result)
+
+
+def _uses_bma_id_expr() -> pl.Expr:
+    """serial 대신 bma_id를 쓰는 행인지 여부. PHEV 중 BMA 미적용 프로젝트는 제외한다."""
+    return (pl.col("source") == "PHEV") & ~pl.col("project").is_in(PHEV_SERIAL_NUMBER_PROJECTS)
+
+
+def _warranty_serial_number_expr() -> pl.Expr:
+    """Warranty Claim에 넣을 serial 목록. PHEV(620D 제외)는 bma_id, 나머지는 기존 serial_number를 사용한다."""
+    bma_id_list = (
+        pl.when(pl.col("bma_id").is_not_null())
+        .then(pl.concat_list(pl.col("bma_id").cast(pl.Utf8)))
+        .otherwise(pl.lit(None, dtype=pl.List(pl.Utf8)))
+    )
+    return (
+        pl.when(_uses_bma_id_expr())
+        .then(bma_id_list)
+        .otherwise(pl.col("serial_number"))
+        .alias(WARRANTY_SERIAL_COL)
+    )

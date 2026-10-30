@@ -202,6 +202,7 @@ def _part_grain_rows() -> pl.LazyFrame:
             "handling_cost_tf": [2.0, 2.5, 3.0],
             "total_cost_source_tf": [57.5, 113.5, 169.5],
             "serial_number": [["SERIAL-A1"], ["SERIAL-A2"], ["SERIAL-B1"]],
+            "bma_id": [None, None, None],
             "tf": [0.5] * 3,
         }
     ).lazy()
@@ -244,6 +245,56 @@ def test_warranty_groups_by_part_key_and_preserves_upstream_voc():
             "invoice_id": "OC-SYNTH-DOCUMENT",
         },
     ]
+
+
+def test_warranty_serial_number_uses_bma_id_for_phev_and_serial_for_ev():
+    rows = _part_grain_rows().with_columns(
+        pl.Series("source", ["EV", "PHEV", "PHEV"]),
+        pl.Series("bma_id", [None, "BMA-A2", None], dtype=pl.Utf8),
+    )
+    output = MagicMock()
+    with patch(
+        "myproject.datasets.volvo.create_warranty_table.union_ev_phev",
+        return_value=rows,
+    ):
+        warranty_compute._compute_func(output, MagicMock(), MagicMock())
+
+    actual = output.write_table.call_args.args[0]
+    serials = {
+        (row["claim_pk"], tuple(row["serial_number"] or []))
+        for row in actual.select("claim_pk", "serial_number").to_dicts()
+    }
+    assert serials == {
+        ("VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-A", ("SERIAL-A1",)),
+        ("VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-A", ("BMA-A2",)),
+        ("VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-B", ()),
+    }
+
+
+def test_warranty_serial_number_dedupes_bma_id_and_keeps_serial_for_phev_620d():
+    part_620d = _part_grain_rows().with_columns(
+        pl.Series("source", ["PHEV", "PHEV", "PHEV"]),
+        pl.Series("project", ["SYNTH-PROJECT", "SYNTH-PROJECT", "620D"]),
+        pl.Series("bma_id", ["BMA-A", "BMA-A", None], dtype=pl.Utf8),
+    )
+    # 620D 그룹에 같은 serial 행을 하나 더 넣어 중복 제거를 검증한다.
+    rows = pl.concat([part_620d, part_620d.filter(pl.col("project") == "620D")])
+    output = MagicMock()
+    with patch(
+        "myproject.datasets.volvo.create_warranty_table.union_ev_phev",
+        return_value=rows,
+    ):
+        warranty_compute._compute_func(output, MagicMock(), MagicMock())
+
+    actual = output.write_table.call_args.args[0]
+    serials = {
+        row["claim_pk"]: row["serial_number"]
+        for row in actual.select("claim_pk", "serial_number").to_dicts()
+    }
+    assert serials == {
+        "VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-SYNTH-PROJECT-PART-A": ["BMA-A"],
+        "VOLVO-SYNTH-VIN-SYNTH-CLAIM-2601-620D-PART-B": ["SERIAL-B1"],
+    }
 
 
 def test_part_labor_and_extra_claim_pk_match_part_grain_warranty_pk():
