@@ -10,9 +10,12 @@ ClaimGuard 는 Invoice 객체를 최상위 진입 그레인으로 사용하므�
 VW 가 ClaimGuard 에서 0 건으로 표시된다.
 
 [그레인 / 키]
-  - invoice_pk   = ``VW-{project}-{invoice_date}`` (= ``VW-{project}-2026-02-23``)
-  - invoice_id   = invoice_pk  (합성; 원천 인보이스 번호 없음)
-  - invoice_date = 상위 VW Warranty Claim 에서 전파된 하드코딩 값(2026-02-23)
+  - invoice_pk   = ``{customer_id}-{invoice_date}-{invoice_id|1}-Specific``
+                   (예: ``VW_VW-2026-02-23-1-Specific``). Field General 과 동일하게 project 를
+                   키에서 제외 → 브랜드·청구 배치당 invoice 1개, project 는 리스트로 보존
+                   (예: ``[MEB, non_lges, unmatched]``). Excel 다운로드도 invoice 단위로 합쳐진다.
+  - invoice_id   = 원천 인보이스 번호 없음 → null (키에는 ``1`` 로 대체)
+  - invoice_date = 상위 VW Warranty Claim 에서 전파된 브랜드별 배치 invoice_date
 
 [Cost] 다른 제조사와 동일하게 Warranty Claim 의 post-TF 컬럼(``*_cost_tf`` /
 ``*_cost_usd_tf``)을 invoice 비용으로 합산.
@@ -59,12 +62,13 @@ def compute(
     claims_with_pk = claims_df.filter(
         pl.col("invoice_date").is_not_null() & pl.col("project").is_not_null()
     ).with_columns(
-        # Phase 2: invoice_pk = "{customer_id}-{project}-{invoice_date}-{invoice_id|1}-{category}"
-        # customer_id=VW_{brand}, project 클린값, 끝에 category suffix(FA/FG 충돌 방지, Option X).
+        # invoice_pk = "{customer_id}-{invoice_date}-{invoice_id|1}-{category}"
+        # Field General 과 동일하게 project 를 키에서 제외해 같은 브랜드·같은 청구 배치의
+        # 여러 project(MEB / non_lges / unmatched)를 하나의 invoice 로 묶는다.
+        # project 는 아래 집계에서 정렬된 리스트로 보존된다.
+        # customer_id=VW_{brand}, 끝에 category suffix(FA/FG 충돌 방지, Option X).
         (
             pl.col("customer_id")
-            + pl.lit("-")
-            + pl.col("project")
             + pl.lit("-")
             + pl.col("invoice_date").cast(pl.Utf8)
             + pl.lit("-")
@@ -139,7 +143,7 @@ def compute(
         pl.col("claim_categories").alias(Invoice.claim_categories),
         (
             pl.lit("VW Invoice ")
-            + pl.col("project").list.first()
+            + pl.col("project").list.join(", ")
             + pl.lit(" ")
             + pl.col("invoice_date").cast(pl.Utf8)
         ).alias(Invoice.title),
