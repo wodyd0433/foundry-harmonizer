@@ -391,7 +391,9 @@ def add_pk_columns(df: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def claim_pk_expr(
-    customer_id_col: str = "customer_id", category: str | None = None
+    customer_id_col: str = "customer_id",
+    category: str | None = None,
+    invoice_scope_col: str | None = None,
 ) -> pl.Expr:
     """WarrantyClaim.claim_pk — 대리점은 claim 단위, 본사는 행 단위 (하이브리드).
 
@@ -406,6 +408,10 @@ def claim_pk_expr(
 
     선결 조건: ``add_pk_columns(df)`` 로 ``_row_seq`` 컬럼, 그리고 ``is_dealership`` /
     ``claim_key`` 컬럼이 있어야 함.
+
+    ``invoice_scope_col`` 이 주어지면 대리점 claim_pk 끝에 ``-{값}`` 을 덧붙인다(값이
+    null 이면 생략 → 기존 claim_pk 불변). 같은 KTSL claim_key 가 여러 수신 인보이스
+    파일에 있을 때(2차 SDD) 파일별 claim 으로 분리해 합산 충돌을 막는다.
     """
     cat = CLAIM_CATEGORY if category is None else category
     base = pl.concat_str(
@@ -418,9 +424,16 @@ def claim_pk_expr(
             pl.lit("-"),
         ]
     )
+    dealer_key = base + pl.col("claim_key")
+    if invoice_scope_col is not None:
+        dealer_key = dealer_key + (
+            pl.when(pl.col(invoice_scope_col).is_not_null())
+            .then(pl.lit("-") + pl.col(invoice_scope_col))
+            .otherwise(pl.lit(""))
+        )
     core = (
         pl.when(pl.col("is_dealership").fill_null(False))
-        .then(base + pl.col("claim_key"))
+        .then(dealer_key)
         .otherwise(base + pl.col("_row_seq").cast(pl.Utf8))
     )
     # Phase 2: customer_id(VW_{brand}) prefix + category suffix.

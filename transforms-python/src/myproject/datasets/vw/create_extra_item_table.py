@@ -56,7 +56,7 @@ def compute(
             & (pl.col("extra_cost") != 0)
         )
         .with_columns(
-            C.claim_pk_expr().alias("_claim_pk"),
+            C.claim_pk_expr(invoice_scope_col="invoice_id_override").alias("_claim_pk"),
             C.line_seq_pk_expr().alias("_line_pk"),
             (pl.col("tf").cast(pl.Float64).abs() / 100.0).alias("_tf_decimal"),
             pl.col("project").alias("_project"),

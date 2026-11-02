@@ -30,6 +30,9 @@ requirements:
     - transforms-media
     - palantir_models
     - pytest-transforms
+    # 운영 lock(polars 1.44.2)과 동일 계열 유지: polars 2.0 에서 Expr.flatten 등이 제거되어
+    # 재해석된 CI 환경에서 기존 코드/테스트가 깨지는 것을 방지한다.
+    - polars <2
 
 build:
   script: python setup.py install --single-version-externally-managed --record=record.txt

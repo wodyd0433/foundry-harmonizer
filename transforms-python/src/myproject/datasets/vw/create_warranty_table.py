@@ -78,6 +78,11 @@ def compute(
         harmonized_lazy = harmonized_lazy.with_columns(
             pl.lit(None, dtype=pl.Date).alias("invoice_date_override")
         )
+    # 수신 인보이스 파일명(2차 SDD 최종본만 non-null) — 없으면 null 로 보강.
+    if "invoice_id_override" not in harmonized_lazy.collect_schema().names():
+        harmonized_lazy = harmonized_lazy.with_columns(
+            pl.lit(None, dtype=pl.Utf8).alias("invoice_id_override")
+        )
 
     # 하이브리드 claim_pk (대리점 claim_key / 본사 _row_seq) 부여 후 claim 단위 집계.
     enriched = (
@@ -86,7 +91,9 @@ def compute(
             module_pn_master.polars(lazy=True),
         )
         .filter(pl.col("vin").is_not_null() & pl.col("repair_date").is_not_null())
-        .with_columns(C.claim_pk_expr().alias("_claim_pk"))
+        .with_columns(
+            C.claim_pk_expr(invoice_scope_col="invoice_id_override").alias("_claim_pk")
+        )
     )
 
     # claim_pk 단위 집계: 단일 값 컬럼은 first(), 비용은 SUM.
@@ -123,6 +130,8 @@ def compute(
         # 신규 유입분 합성 invoice_date override (신규 SKODA 포털=2026-07-16, 그 외 null).
         # claim 단위 대표값(first). 아래 select 에서 coalesce(override, brand식) 로 사용.
         pl.first("invoice_date_override").alias("invoice_date_override"),
+        # 수신 인보이스 파일명 → invoice_id / invoice_filename (claim_pk 에 포함되어 claim 내 단일값).
+        pl.first("invoice_id_override").alias("invoice_id_override"),
     )
 
     # ── 협의 TF율 적용 ─────────────────────────────────────────────────────────
@@ -171,7 +180,8 @@ def compute(
         pl.col("country_name").alias(WarrantyClaim.country_name),
         pl.col("country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         pl.col("country_code").alias(WarrantyClaim.market),
-        pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_id),
+        # 원천에 인보이스 번호가 없어 null. 2차 SDD 최종본은 수신 파일명을 사용한다.
+        pl.col("invoice_id_override").alias(WarrantyClaim.invoice_id),
         # VW 원천에 청구일이 없어 invoice_date 를 합성 고정값으로 사용한다.
         # 단일 상수 C.INVOICE_DATE 를 참조 (VW Repair Event latest_invoice_date 와 동일 값).
         # 이 값은 공통 Warranty Claim·Invoice(VW-{project}-{invoice_date}) 등
@@ -213,7 +223,7 @@ def compute(
         pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.state),
         pl.col(WarrantyClaim.repair_shop_id),
         repair_shop_pk_expr(pl.col("customer_id")).alias(WarrantyClaim.repair_shop_pk),
-        pl.lit(None, dtype=pl.Utf8).alias(WarrantyClaim.invoice_filename),
+        pl.col("invoice_id_override").alias(WarrantyClaim.invoice_filename),
         # ── VW 전용 추가 컬럼 (표준 WarrantyClaim 스키마 외) ──────────────────
         # 원천 authoritative 보증 경과 일수(일). detect_vw_warranty_out 이 claim_pk 로
         # 조인해 OOW 판정에 사용한다. merge_warranty_claim 은 표준 스키마 컬럼만 select 하므로
