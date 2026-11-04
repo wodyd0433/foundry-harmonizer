@@ -6,7 +6,7 @@
 
 | 고객사 | 이 저장소의 규칙 | 연동 저장소 | 연동 위치 |
 |---|---|---|---|
-| VOLVO | `transforms-python/src/myproject/datasets/volvo/_pk.py` `volvo_claim_pk_expr()` (`VOLVO-{vin}-{claim_number}-{period}-{project}-{part_key}`), `_pk.py` `volvo_part_key_expr()` (EV `failing_part` / PHEV `fitted_part`), `_union_ev_phev.py` | [Repo] QMS Mass Upload (`ri.stemma.main.repository.97d7b1a2-1da6-466d-a834-9a6c554253fc`) | `transforms-python/src/myproject/lib/volvo_claim_grain.py` → `Volvo QMS EF Cost Additional` |
+| VOLVO | `transforms-python/src/myproject/datasets/volvo/_pk.py` `volvo_claim_pk_expr()` (`VOLVO-{vin}-{claim_number}-{period}-{project}-{part_key}`), `_pk.py` `volvo_part_key_expr()` (EV `failing_part` / PHEV `fitted_part`), `_union_ev_phev.py` | [Repo] QMS Mass Upload (`ri.stemma.main.repository.97d7b1a2-1da6-466d-a834-9a6c554253fc`) | `transforms-python/src/myproject/lib/staging/volvo_claim_grain.py` → `Volvo QMS EF Cost Additional` |
 
 확인 쿼리 예시 (QMS EF Cost Staging에서 Volvo Additional 누락 여부):
 
