@@ -19,6 +19,19 @@ from transforms.api import transform, Input, Output
 from myproject.datasets.vw.vw_fg import _constants as C
 from myproject.schemas.invoice import Invoice, InvoiceClaimLink, InvoiceProjectLink
 
+# 집계용 공통 컬럼(이름은 기존 유지) ← 청구 줄의 TF 적용 후 금액 컬럼.
+# freight 합성 행은 TF 대상이 아니므로 freight_cost_invoice 를 그대로 쓴다.
+TF_COST_COLUMNS = {
+    "material_cost_before_tf": "material_cost_tf",
+    "labour_cost_before_tf": "labour_cost_tf",
+    "additional_cost_before_tf": "additional_cost_tf",
+    "total_cost_before_tf": "total_cost_tf",
+    "material_cost_before_tf_usd": "material_cost_tf_usd",
+    "labour_cost_before_tf_usd": "labour_cost_tf_usd",
+    "additional_cost_before_tf_usd": "additional_cost_tf_usd",
+    "total_cost_before_tf_usd": "charged_amount_tf_usd",
+}
+
 
 @transform.using(
     source=Input("ri.foundry.main.dataset.fb1b45e7-34ef-46ea-929b-1cae7f35d63d"),
@@ -52,6 +65,10 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
         C.repair_event_pk_expr().alias("repair_event_pk"),
         C.invoice_pk_expr().alias("invoice_pk"),
         C.project_pk_expr().alias("project_pk"),
+    )
+    # 인보이스 금액은 VW 문서 지급액 기준(TF 적용 후). 청구 줄·정산과 같은 기준.
+    base_df = base_df.with_columns(
+        pl.col(source_col).alias(target_col) for target_col, source_col in TF_COST_COLUMNS.items()
     )
 
     # ── Freight 합성 행: freight_cost_invoice > 0 인 인보이스별 1행 ──────────
