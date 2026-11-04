@@ -153,7 +153,13 @@ def compute(
         pl.col("source_filename"),
         pl.col("country_name"),
         pl.col("country_ISO_alpha2"),
-        pl.col("Total_Cost_Gross").cast(pl.Float64, strict=False).alias("_inv_total_cost"),
+        # 인보이스 총액: Total_Cost_Gross, 없으면 Net_Cost (2026-11-04).
+        # 두 컬럼이 모두 있는 기간(2503~2609)은 전 건 값이 같다 → 같은 의미의 총액.
+        # 2611 Specific(23N03)처럼 Net_Cost만 있는 인보이스도 인보이스 총액을 쓴다.
+        pl.coalesce(
+            pl.col("Total_Cost_Gross").cast(pl.Float64, strict=False),
+            pl.col("Net_Cost").cast(pl.Float64, strict=False),
+        ).alias("_inv_total_cost"),
         pl.col("Labor_Cost").cast(pl.Float64, strict=False).alias("_inv_labor_cost"),
         pl.col("Material_Cost").cast(pl.Float64, strict=False).alias("_inv_part_cost"),
         pl.col("Misc_Amt_total").cast(pl.Float64, strict=False).alias("_inv_misc"),
