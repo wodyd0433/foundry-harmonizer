@@ -29,6 +29,19 @@ _QTR_EXTRA_COLS = [
 # 기존에는 Sundry가 합산에서 빠져 SM1 2026이 협상 시트 Original Total보다 £1,413.55 적었음(2024 SM1은 £94.22).
 _SM_EXTRA_COLS = ["Handling", "Miscellaneous", "Sundry"]
 
+# 2026-11: vehicle_name의 "(X761)" 같은 프로젝트 코드를 쓰되, X761(F-Pace, 전체 11건/8개 인보이스)은
+# CS가 X590과 합쳐서 운용하므로 X590으로 통합한다. 검증 룰이 customer_id="JLR" AND project="X590"만
+# 구독하고 있어, 통합하지 않으면 X761 클레임은 검증 대상에서 빠진다(Q3 MQT OOW £667.35 차이의 원인).
+_PROJECT_MERGE = {"X761": "X590"}
+
+
+def _project_expr() -> pl.Expr:
+    raw = pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")])
+    expr = raw
+    for src, dst in _PROJECT_MERGE.items():
+        expr = pl.when(raw == src).then(pl.lit(dst)).otherwise(expr)
+    return expr
+
 
 @transform.using(
     output_dataset=Output(
@@ -163,7 +176,7 @@ def compute(
             pl.col("market").str.extract(r"\(([A-Z]{2,3})\)", 1).alias(WarrantyClaim.market),
             pl.col("inv_invoice_id").alias(WarrantyClaim.invoice_id),  # 수정: null 고정 → inv_invoice_id 사용 (MRMAQTR...)
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
-            pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]).alias(WarrantyClaim.project),  # X590 fallback (미등록 VIN 대비)
+            _project_expr().alias(WarrantyClaim.project),  # X590 fallback (미등록 VIN 대비), X761은 X590으로 통합
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
@@ -282,8 +295,7 @@ def compute(
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
             # v4.0: SM도 X590으로 통합 (ClaimGuard 표시 통일)
             # SM 전용 룰 제외(part_cost_duplicate, extra_cost_duplicate)는 각 룰 코드에서 처리
-            pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")])
-            .alias(WarrantyClaim.project),
+            _project_expr().alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
@@ -438,7 +450,7 @@ def compute(
             # "X590"으로 되돌려 정식 편입.
             pl.when(pl.col("_liability_confirmed") == False)  # noqa: E712
             .then(pl.lit("X590-PENDING"))
-            .otherwise(pl.coalesce([pl.col("vehicle_name").str.extract(r"\(([^)]+)\)", 1), pl.lit("X590")]))
+            .otherwise(_project_expr())
             .alias(WarrantyClaim.project),
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
