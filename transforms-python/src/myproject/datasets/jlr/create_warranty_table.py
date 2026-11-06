@@ -448,10 +448,9 @@ def compute(
             # 자동으로 제외되면서도 Warranty Claim에는 존재해 참조 가능(예:
             # JLR Claim Liability Analyzer). JLR 판정이 확정되면 project를
             # "X590"으로 되돌려 정식 편입.
-            pl.when(pl.col("_liability_confirmed") == False)  # noqa: E712
-            .then(pl.lit("X590-PENDING"))
-            .otherwise(_project_expr())
-            .alias(WarrantyClaim.project),
+            # 2026-11-05(사용자 결정): Pending 분리 불필요 — 귀책 미확정 건도 X590으로 정식 편입한다.
+            # (이전: _liability_confirmed == False → "X590-PENDING". 되돌리려면 이 PR을 revert.)
+            _project_expr().alias(WarrantyClaim.project),
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
