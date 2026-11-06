@@ -62,9 +62,9 @@ def compute(
             pl.col(MasterTable.part_number),
             pl.col(MasterTable.serial_number),
             pl.col(MasterTable.dtc),
-            # voc_code: FCA 원본에 VOC 코드 없음 → null
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc_code),
-            pl.lit(None).cast(pl.Utf8).alias(MasterTable.voc),
+            # voc_code / voc: Warranty Claim 에서 DTC Rule + QMS VOC Table 로 확정한 값 전달
+            pl.col(MasterTable.voc_code),
+            pl.col(MasterTable.voc),
             pl.lit(None).cast(pl.Utf8).alias(MasterTable.comment),
             pl.col("city").alias(MasterTable.city),
             pl.col("state").alias(MasterTable.state),

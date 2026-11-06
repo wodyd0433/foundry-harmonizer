@@ -16,6 +16,72 @@ COUNTRY_ISO_MAP = {"Canada": "CA", "United States": "US", "International": None}
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
 REPAIR_EVENT_MILEAGE_TOLERANCE = 50
 
+# QMS VOC Table 의 VOC 코드 그룹 (Volvo EV/PHEV 와 동일)
+QMS_VOC_GROUP_CODE = "CQM055"
+
+
+def _dtc_base_expr(expr: pl.Expr) -> pl.Expr:
+    """'P1A20-00' → 'P1A20'. FCA VSR DTC 는 FTB(-xx) 접미사가 붙어 있어 Rule 의 base DTC 와 비교한다."""
+    return expr.cast(pl.Utf8).str.strip_chars().str.to_uppercase().str.split("-").list.first()
+
+
+def _build_dtc_voc_lookup(dtc_rule_df: pl.DataFrame, qms_voc_df: pl.DataFrame) -> pl.DataFrame:
+    """Primary DTC Rule(DTC, Rank, QMS_VOC_Category 국문명)을 QMS VOC Table 과 이어
+    (_dtc_base, _dtc_rank, voc_code, voc) lookup 을 만든다. voc 는 Volvo 와 동일하게 영문명(DTL_CD_NM_EN)."""
+    voc_lookup = (
+        qms_voc_df.filter(pl.col("GRP_CD") == QMS_VOC_GROUP_CODE)
+        .select(
+            pl.col("DTL_CD_NM_KR").str.strip_chars().alias("_voc_category"),
+            pl.col("DTL_CD").alias(WarrantyClaim.voc_code),
+            pl.col("DTL_CD_NM_EN").alias(WarrantyClaim.voc),
+        )
+        .filter(pl.col("_voc_category").is_not_null())
+        .unique(subset=["_voc_category"], keep="first", maintain_order=True)
+    )
+
+    rules = (
+        dtc_rule_df.select(
+            _dtc_base_expr(pl.col("DTC")).alias("_dtc_base"),
+            pl.col("Rank").cast(pl.Utf8).str.strip_chars().cast(pl.Int64, strict=False).alias("_dtc_rank"),
+            pl.col("QMS_VOC_Category").str.strip_chars().alias("_voc_category"),
+        )
+        .filter(pl.col("_dtc_base").is_not_null() & (pl.col("_dtc_base") != ""))
+    )
+
+    invalid_rank = rules.filter(pl.col("_dtc_rank").is_null())
+    if invalid_rank.height > 0:
+        raise ValueError(f"Primary DTC Rule has non-integer Rank for DTC: {invalid_rank['_dtc_base'].to_list()}")
+
+    duplicated = rules.filter(pl.col("_dtc_base").is_duplicated())
+    if duplicated.height > 0:
+        raise ValueError(f"Primary DTC Rule has duplicated DTC: {sorted(set(duplicated['_dtc_base'].to_list()))}")
+
+    lookup = rules.join(voc_lookup, on="_voc_category", how="left")
+    unmatched = lookup.filter(pl.col(WarrantyClaim.voc_code).is_null())
+    if unmatched.height > 0:
+        raise ValueError(
+            "Primary DTC Rule QMS_VOC_Category not found in QMS VOC Table (DTL_CD_NM_KR): "
+            f"{sorted(set(unmatched['_voc_category'].to_list()))}"
+        )
+
+    return lookup.select("_dtc_base", "_dtc_rank", WarrantyClaim.voc_code, WarrantyClaim.voc)
+
+
+def _assign_voc_from_dtc(result: pl.DataFrame, dtc_voc_lookup: pl.DataFrame) -> pl.DataFrame:
+    """claim 의 DTC 중 Rule Rank 가 가장 작은 DTC 의 VOC 를 voc_code / voc 로 붙인다."""
+    best_voc = (
+        result.select(WarrantyClaim.claim_pk, WarrantyClaim.dtc)
+        .filter(pl.col(WarrantyClaim.claim_pk).is_not_null())
+        .explode(WarrantyClaim.dtc)
+        .with_columns(_dtc_base_expr(pl.col(WarrantyClaim.dtc)).alias("_dtc_base"))
+        .join(dtc_voc_lookup, on="_dtc_base", how="inner")
+        .sort([WarrantyClaim.claim_pk, "_dtc_rank"])
+        .group_by(WarrantyClaim.claim_pk, maintain_order=True)
+        .first()
+        .select(WarrantyClaim.claim_pk, WarrantyClaim.voc_code, WarrantyClaim.voc)
+    )
+    return result.join(best_voc, on=WarrantyClaim.claim_pk, how="left")
+
 
 def _build_invoice_associations(lop_df: pl.DataFrame) -> pl.DataFrame:
     identified = add_invoice_aware_claim_identity(
@@ -68,6 +134,10 @@ def _build_invoice_associations(lop_df: pl.DataFrame) -> pl.DataFrame:
     case_project_map=Input("ri.foundry.main.dataset.1b4147c0-0532-4c06-ad53-eae752da61b0"),
     manual_excel_map=Input("ri.foundry.main.dataset.79a3fdac-09fd-42e9-83b0-2df1c149bbc8"),
     country_code=Input("ri.foundry.main.dataset.d7b99c8b-1d48-4cf3-a49b-19d30d7a4bf0"),
+    # Volvo EV/PHEV 와 동일한 QMS VOC 마스터
+    qms_voc=Input("ri.foundry.main.dataset.ebcc0295-968d-41f1-a8c7-e79eaae2b90a"),
+    # DTC 우선순위(Rank) 및 DTC → QMS VOC 카테고리(국문명) 매핑
+    primary_dtc_rule=Input("ri.foundry.main.dataset.beadc34e-b8a8-473e-bc59-a7d5356b6c21"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -81,6 +151,8 @@ def compute(
     case_project_map: LightweightInput,
     manual_excel_map: LightweightInput,
     country_code: LightweightInput,
+    qms_voc: LightweightInput,
+    primary_dtc_rule: LightweightInput,
 ):
     project_lookup = build_project_lookup(case_project_map.polars(), manual_excel_map.polars())
 
@@ -297,11 +369,13 @@ def compute(
         .alias(WarrantyClaim.serial_number)
     )
 
-    # Add voc_code / voc columns as null (not available in VSR data)
-    result = result.with_columns(
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc_code),
-        pl.lit(None).cast(pl.Utf8).alias(WarrantyClaim.voc),
-    )
+    # -----------------------------------------------------------
+    # 6a. voc_code / voc: VSR DTC → Primary DTC Rule(우선순위) → QMS VOC Table
+    #     DTC가 여러 개면 Rule 의 Rank 가 가장 작은(우선순위 높은) DTC 의 VOC 를 쓴다.
+    #     Rule 에 없는 DTC 만 있거나 DTC 가 없으면 null.
+    # -----------------------------------------------------------
+    dtc_voc_lookup = _build_dtc_voc_lookup(primary_dtc_rule.polars(), qms_voc.polars())
+    result = _assign_voc_from_dtc(result, dtc_voc_lookup)
 
     # -----------------------------------------------------------
     # 6b. Determine claim_category based on matched VSR dtc_codes
