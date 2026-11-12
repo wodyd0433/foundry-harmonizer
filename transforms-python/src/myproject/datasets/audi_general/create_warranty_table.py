@@ -51,6 +51,9 @@ CLAIM_ID_WHITESPACE_PATTERN = r"\s+"
 # invoice 번호와 달리 값이 바뀌지 않는다.
 FREIGHT_CLAIM_ID_PREFIX = "FREIGHT-"
 EXTRA_CLAIM_PK_B_NR_PATTERN = r"-NoVIN-(B\d+)-"
+# 원천에 VIN이 없는 차량 claim의 임시 VIN. 실제 VIN이 아니다.
+# QMS가 VIN 17자리를 필수로 받고, QMS 등록 이력도 같은 값을 썼다 (예: invoice 2000371938).
+NO_VIN_VEHICLE_PLACEHOLDER = "W0000000000000000"
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -282,6 +285,11 @@ def compute(
 
     # ─── A6: Assign repair_event_pk (7-day OR 15km, aligned with Claim Validation) ──
     base = _assign_repair_event_pk(base, Customer.AUDI, REPAIR_EVENT_DATE_TOLERANCE_DAYS, REPAIR_EVENT_MILEAGE_TOLERANCE)
+
+    # ─── A7: QMS 17자리 VIN 요건용 임시 VIN (claim_pk, repair_event_pk 생성 후) ──
+    # 원천에 VIN이 없는 차량 claim만 채운다. 키는 VIN null 상태로 이미 만들어졌으므로 바뀌지 않는다.
+    # Extra(freight) claim은 PART B에서 따로 만들어 VIN null을 유지한다.
+    base = base.with_columns(pl.col(WarrantyClaim.vin).fill_null(NO_VIN_VEHICLE_PLACEHOLDER))
 
     # ══════════════════════════════════════════════════════════════════
     # PART B: Extra Claims (85 rows from Extra Item, HKMC pattern)
