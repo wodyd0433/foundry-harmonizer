@@ -199,6 +199,88 @@ def _prepare_regular_settlement(source: LightweightInput, project: str) -> pl.Da
     return _add_regular_revision_columns(result)
 
 
+def _apply_dispute_credit(
+    settlement: pl.DataFrame,
+    credit: pl.DataFrame,
+) -> pl.DataFrame:
+    """BOLT General 에 이의제기 크레딧 수령 결과를 표시한다.
+
+    BOLT General 은 재청구 차수(baseline -> latest) 개념이 없고, 대신 여러 인보이스에
+    걸친 중복청구를 모아 이의제기한 뒤 크레딧으로 환급받는다. 그 결과를 QDAP 의
+    ``bill_status`` 로는 알 수 없다 (크레딧 수령 10,109 건 중 QDAP 이 Disputed 로
+    표시한 건은 1 건뿐이었다). 그래서 수령 내역을 별도 입력으로 받아 표시한다.
+
+    기존 BOLT/VITM revision 컬럼은 ``_add_regular_revision_columns`` 가 전부 NULL 로
+    채워두므로, 매칭된 행에만 값을 넣어 E101A/BOLT_ACTION 과 동일한 방식으로
+    Settlement 에 노출된다. ``match_method`` 로 재청구 기반 감액과 구분한다.
+
+    금액은 크레딧 파일에서 가져오지 않고 **이미 산출된 값을 그대로 사용**한다.
+    10,109 건 전수 대조에서 ``supplier_allocation_50pct`` 합계가 실제 수령액
+    $4,783,297.47 과 센트 단위까지 일치함을 확인했다.
+    """
+    if credit.height == 0:
+        return settlement
+
+    credit_keyed = (
+        credit.select(
+            pl.col("transaction_id").cast(pl.Utf8).str.strip_chars(),
+            pl.col("owt_claim_total").cast(pl.Float64, strict=False).alias("_credit_owt_total"),
+            pl.col("credit_amount_usd").cast(pl.Float64, strict=False).alias("_credit_amount"),
+            pl.col("duplicate_type").alias("_credit_duplicate_type"),
+            pl.col("action_period").alias("_credit_action_period"),
+            pl.col("source_file").alias("_credit_source_file"),
+        )
+        .filter(pl.col("transaction_id").is_not_null() & (pl.col("transaction_id") != ""))
+        .unique(subset=["transaction_id"], keep="first")
+    )
+
+    joined = settlement.with_columns(
+        pl.col("transaction_id").cast(pl.Utf8).str.strip_chars().alias("_join_key")
+    ).join(
+        credit_keyed.rename({"transaction_id": "_join_key"}),
+        on="_join_key",
+        how="left",
+    )
+
+    credited = pl.col("_credit_amount").is_not_null()
+
+    joined = joined.with_columns(
+        # 재청구 차수가 아니라 이의제기 결과이므로 상태는 REDUCED 고정.
+        pl.when(credited).then(pl.lit("REDUCED")).otherwise(pl.col("revision_status")).alias("revision_status"),
+        # gross = 중복으로 인정된 General 청구 원금, after_tf = 실제 회수액(TF x 50% 반영).
+        pl.when(credited).then(pl.col("_credit_owt_total")).otherwise(pl.col("gross_reduction")).alias("gross_reduction"),
+        pl.when(credited).then(pl.col("supplier_allocation_50pct")).otherwise(pl.col("reduction_after_tf")).alias("reduction_after_tf"),
+        pl.when(credited).then(pl.lit("DISPUTE_CREDIT_UPLOAD")).otherwise(pl.col("match_method")).alias("match_method"),
+        pl.when(credited).then(pl.col("_credit_source_file")).otherwise(pl.col("latest_source_file")).alias("latest_source_file"),
+        pl.col("_credit_duplicate_type").alias("credit_duplicate_type"),
+        pl.col("_credit_action_period").alias("credit_action_period"),
+        # 산출값과 실제 수령액의 차이. 0 이 정상이며, 어긋나면 계산 로직 점검 신호.
+        pl.when(credited)
+        .then(pl.col("_credit_amount") - pl.col("supplier_allocation_50pct"))
+        .otherwise(None)
+        .alias("credit_vs_allocation_diff"),
+    )
+
+    matched = joined.filter(credited).height
+    logger.info(
+        "Dispute credit applied: %d/%d settlement rows marked REDUCED "
+        "(credit file rows=%d, unmatched=%d)",
+        matched,
+        joined.height,
+        credit_keyed.height,
+        credit_keyed.height - matched,
+    )
+
+    return joined.drop(
+        "_join_key",
+        "_credit_owt_total",
+        "_credit_amount",
+        "_credit_duplicate_type",
+        "_credit_action_period",
+        "_credit_source_file",
+    )
+
+
 def _ensure_e101a_columns(history: pl.DataFrame) -> pl.DataFrame:
     missing = [
         _typed_null(dtype, column)
@@ -854,6 +936,7 @@ def _build_bolt_action_revision_settlement(
         "/LG Energy Solution-33d359/[application] Agentic Claim Processing/"
         "Datasets/Customers/GM/1) Bolt/Rebilling History/Bolt Action Dealer Invoice History"
     ),
+    bolt_dispute_credit=Input("ri.foundry.main.dataset.b824efac-5f5a-4b46-a4ed-9de79222a8f7"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -862,8 +945,13 @@ def compute(
     e101a_invoice_history: LightweightInput,
     bolt_action_battery_history: LightweightInput,
     bolt_action_dealer_history: LightweightInput,
+    bolt_dispute_credit: LightweightInput,
 ) -> None:
-    bolt = _prepare_regular_settlement(bolt_invoice, "BOLT")
+    # BOLT General 에만 이의제기 크레딧 수령 결과를 표시한다 (VITM 은 해당 내역 없음).
+    bolt = _apply_dispute_credit(
+        _prepare_regular_settlement(bolt_invoice, "BOLT"),
+        bolt_dispute_credit.polars(),
+    )
     vitm = _prepare_regular_settlement(vitm_invoice, "VITM")
     e101a = _build_e101a_revision_settlement(e101a_invoice_history.polars())
     bolt_action = _build_bolt_action_revision_settlement(
@@ -927,6 +1015,10 @@ def compute(
         "baseline_source_file",
         "latest_source_file",
         "match_method",
+        # BOLT General 이의제기 크레딧 수령 결과 (match_method='DISPUTE_CREDIT_UPLOAD').
+        "credit_duplicate_type",
+        "credit_action_period",
+        "credit_vs_allocation_diff",
     ]
     combined = combined.select([column for column in final_cols if column in combined.columns])
     combined = combined.sort("project", "transaction_id")
