@@ -86,7 +86,7 @@ def compute(output_dataset: LightweightOutput, volvo_ev: LightweightInput, volvo
             # 라인 TF 범위 (union 단계와 동일하게 null TF 는 1.0 으로 본다)
             *line_tf_bounds_exprs(pl.col("tf").fill_null(1.0), "_line"),
             # Flatten arrays (append all serial_numbers into one list)
-            pl.col(WARRANTY_SERIAL_COL).flatten().alias("serial_number_agg"),
+            pl.col(WARRANTY_SERIAL_COL).list.explode(keep_nulls=False, empty_as_null=False).alias("serial_number_agg"),
         )
     )
 
