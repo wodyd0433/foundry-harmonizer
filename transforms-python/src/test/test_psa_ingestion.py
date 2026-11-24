@@ -142,6 +142,11 @@ def _build(emails: pl.DataFrame, **overrides) -> pl.DataFrame:
                 "is_current": pl.Boolean,
             },
         ),
+        # Read only for whether a BOLT General rebilling reached OWT Settlement. PSA has
+        # no BOLT General submissions, but the frame still has to arrive in its real shape.
+        "owt_settlement": pl.DataFrame(
+            schema={"match_method": pl.String, "latest_source_file": pl.String},
+        ),
         "now": NOW,
     }
     defaults.update(overrides)

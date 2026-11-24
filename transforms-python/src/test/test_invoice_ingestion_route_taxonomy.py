@@ -13,6 +13,7 @@ import polars as pl
 
 from myproject.datasets.ingestion.adapters.gm_email_invoice import to_contract
 from myproject.datasets.ingestion.invoice_ingestion_status import (
+    _owt_rebilling_reflected,
     build_invoice_ingestion_status,
 )
 
@@ -145,6 +146,45 @@ def _psa_parsed(rows: list[dict]) -> pl.DataFrame:
     )
 
 
+def _owt_settlement(rows: list[dict]) -> pl.DataFrame:
+    """GM OWT Settlement, read only for whether a BOLT General rebilling was reflected."""
+    return pl.DataFrame(
+        rows,
+        schema={"match_method": pl.String, "latest_source_file": pl.String},
+        orient="row",
+    )
+
+
+def test_bolt_general_rebilling_is_settled_only_when_owt_records_it():
+    """A parsed rebilling workbook is not a settled one.
+
+    BOLT General rebilling had no path into OWT Settlement at all, yet the tracker called
+    it "Settlement matched" as soon as the workbook parsed. Every one of the 32 invoices
+    received from 2026-08-26 sat that way while the settlement figures stayed on the
+    original, which is what CS kept reporting. Only the reflection record counts.
+    """
+    reflected = _owt_rebilling_reflected(
+        _owt_settlement(
+            [
+                {"match_method": "REBILLING_TRANSACTION_ID", "latest_source_file": "321819.xlsx"},
+                {"match_method": "REBILLING_TRANSACTION_ID", "latest_source_file": "321819.xlsx"},
+                # Dispute credits touch the same columns but are a different outcome.
+                {"match_method": "DISPUTE_CREDIT_UPLOAD", "latest_source_file": "credit.xlsx"},
+                {"match_method": None, "latest_source_file": None},
+            ]
+        )
+    )
+
+    assert reflected.get_column("source_filename").to_list() == ["321819.xlsx"]
+    assert reflected.get_column("_owt_rebilling_reflected").to_list() == [True]
+
+
+def test_owt_rebilling_reflection_is_empty_without_the_settlement_columns():
+    """The settlement schema changing must not silently mark everything as settled."""
+    assert _owt_rebilling_reflected(pl.DataFrame({"invoice_id": ["321819"]})).height == 0
+    assert _owt_rebilling_reflected(_owt_settlement([])).height == 0
+
+
 def _build(**overrides) -> pl.DataFrame:
     defaults = {
         "emails": _emails([]),
@@ -159,6 +199,7 @@ def _build(**overrides) -> pl.DataFrame:
         "contestable": _claim_pks([]),
         "settlement_items": _settlement_items([]),
         "settlements": _settlements([]),
+        "owt_settlement": _owt_settlement([]),
         "now": NOW,
     }
     defaults.update(overrides)

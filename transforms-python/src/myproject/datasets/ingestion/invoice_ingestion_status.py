@@ -83,6 +83,10 @@ BOLT_INVOICE_PROCESSED = "ri.foundry.main.dataset.4cd837f2-3c0e-4441-95ed-645ecb
 # perfectly well.
 BOLT_INVOICE_STACKED = "ri.foundry.main.dataset.d2407610-34b1-4132-82f7-bfd1c6ada8c0"
 BOLT_REBILLING_PARSED = "ri.foundry.main.dataset.5e33b346-d9bb-418b-8b92-2fdb038d5b71"
+GM_OWT_SETTLEMENT = "ri.foundry.main.dataset.f9b80669-e1fe-44d9-ad0c-8c13a49d4fcc"
+# create_owt_settlement_table 이 BOLT General 재청구 반영 행에 기록하는 값.
+REBILLING_MATCH_METHOD = "REBILLING_TRANSACTION_ID"
+SCOPE_BOLT_GENERAL = "BOLT_GENERAL"
 # PSA's harmonized claims, carrying the invoice workbook in invoice_filename exactly as
 # GM's do. The two are separate tables only because each customer harmonizes separately;
 # from here down they are the same shape, which is what makes one ladder serve both.
@@ -663,6 +667,36 @@ def _submissions(
     )
 
 
+def _owt_rebilling_reflected(owt_settlement: pl.DataFrame) -> pl.DataFrame:
+    """BOLT General 재청구가 Settlement 에 **실제로 반영된** 원본 파일명 목록.
+
+    기존에는 재청구 제출물의 SETTLEMENT 단계를 ``_settlement_workbook``, 즉 "그 파일명으로
+    정산 산출물이 만들어졌는지"로만 판정했다. BOLT General 은 재청구 결과를 Settlement 에
+    반영하는 경로 자체가 없었기 때문에, 파일이 파싱만 되어도 "Settlement matched" 로 표시되고
+    정산 숫자는 원본 그대로였다. 2026-08-26 이후 접수된 32개 인보이스가 모두 그 상태였고
+    CS 가 반복 문의한 원인이 되었다.
+
+    이제 ``create_owt_settlement_table`` 이 반영 행에 ``match_method`` 와 재청구 원본
+    파일명(``latest_source_file``)을 기록하므로, 그 기록을 근거로 판정한다.
+    """
+    empty = pl.DataFrame(
+        schema={"source_filename": pl.Utf8, "_owt_rebilling_reflected": pl.Boolean}
+    )
+    required = {"match_method", "latest_source_file"}
+    if owt_settlement.height == 0 or required.difference(owt_settlement.columns):
+        return empty
+
+    return (
+        owt_settlement.filter(pl.col("match_method") == pl.lit(REBILLING_MATCH_METHOD))
+        .select(
+            pl.col("latest_source_file").cast(pl.Utf8).str.strip_chars().alias("source_filename")
+        )
+        .filter(pl.col("source_filename").is_not_null() & (pl.col("source_filename") != ""))
+        .unique()
+        .with_columns(pl.lit(True).alias("_owt_rebilling_reflected"))
+    )
+
+
 def build_invoice_ingestion_status(
     emails: pl.DataFrame,
     submissions: pl.DataFrame,
@@ -676,6 +710,7 @@ def build_invoice_ingestion_status(
     contestable: pl.DataFrame,
     settlement_items: pl.DataFrame,
     settlements: pl.DataFrame,
+    owt_settlement: pl.DataFrame,
     now: datetime,
 ) -> pl.DataFrame:
     """Join each emailed workbook to how far it has travelled through the pipeline.
@@ -703,6 +738,7 @@ def build_invoice_ingestion_status(
     parsed = _parsed_counts(layers)
     current = _current_counts(layers)
     settlement_workbooks = _settlement_workbooks(settlements, settlement_items)
+    owt_rebilling = _owt_rebilling_reflected(owt_settlement)
 
     known_filenames = (
         pl.concat(
@@ -720,8 +756,10 @@ def build_invoice_ingestion_status(
         .join(parsed, on="source_filename", how="left")
         .join(current, on="source_filename", how="left")
         .join(settlement_workbooks, on="source_filename", how="left")
+        .join(owt_rebilling, on="source_filename", how="left")
         .with_columns(
             pl.col("_settlement_workbook").fill_null(value=False),
+            pl.col("_owt_rebilling_reflected").fill_null(value=False),
             pl.col("_settlement_claims").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_current").fill_null(0).cast(pl.Int64),
             pl.col("claim_count_harmonized").fill_null(0).cast(pl.Int64),
@@ -746,7 +784,18 @@ def build_invoice_ingestion_status(
     # and only the Revised send produced this outcome. Crediting the Original with it
     # would report a misdirected file as progressing, which is the opposite of what its
     # sender needs to be told.
-    settled_by_own_outcome = is_rebilling & pl.col("_settlement_workbook")
+    #
+    # BOLT General 은 예외다. 이 스코프의 재청구는 정산 산출물 워크북을 만들지 않고
+    # GM OWT Settlement 행에 직접 반영되므로, 파일명으로 산출물을 찾는 방식으로는
+    # "반영됨"을 알 수 없다. 반영 경로가 아예 없던 기간에도 이 판정이 참이 되어
+    # Settlement matched 로 표시되었고, 실제 정산 금액은 원본 그대로였다.
+    # 그래서 BOLT General 만 OWT Settlement 의 실제 반영 기록으로 판정한다.
+    is_bolt_general = pl.col("submission_scope") == pl.lit(SCOPE_BOLT_GENERAL)
+    settled_by_own_outcome = is_rebilling & (
+        pl.when(is_bolt_general)
+        .then(pl.col("_owt_rebilling_reflected"))
+        .otherwise(pl.col("_settlement_workbook"))
+    )
 
     # A workbook whose customer processed layer is not wired in here still proves it was
     # parsed by virtue of reaching the harmonized table, or of a settlement outcome having
@@ -1158,6 +1207,7 @@ def build_invoice_ingestion_status(
     contestable=Input(WARRANTY_CLAIM_CONTESTABLE_COST),
     settlement_items=Input(AUTOMATIC_SETTLEMENT_ITEM),
     settlements=Input(AUTOMATIC_SETTLEMENT),
+    owt_settlement=Input(GM_OWT_SETTLEMENT),
 )
 def compute(
     output: LightweightOutput,
@@ -1173,6 +1223,7 @@ def compute(
     contestable: LightweightInput,
     settlement_items: LightweightInput,
     settlements: LightweightInput,
+    owt_settlement: LightweightInput,
 ) -> None:
     output.write_table(
         build_invoice_ingestion_status(
@@ -1188,6 +1239,7 @@ def compute(
             contestable=contestable.polars(),
             settlement_items=settlement_items.polars(),
             settlements=settlements.polars(),
+            owt_settlement=owt_settlement.polars(),
             now=datetime.now(timezone.utc).replace(tzinfo=None),
         )
     )
