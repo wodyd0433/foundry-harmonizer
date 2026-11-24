@@ -199,6 +199,119 @@ def _prepare_regular_settlement(source: LightweightInput, project: str) -> pl.Da
     return _add_regular_revision_columns(result)
 
 
+def _apply_bolt_general_rebilling(
+    settlement: pl.DataFrame,
+    rebilling: pl.DataFrame,
+) -> pl.DataFrame:
+    """BOLT General 재청구(재발행) 결과를 Settlement 에 반영한다.
+
+    E101A / BOLT_ACTION 은 재청구본과 원본이 같은 invoice history 데이터셋에 버전으로
+    쌓이지만 BOLT General 은 구조가 다르다. 원본은 QDAP 조인 경로로 들어오고 재청구본은
+    별도 미디어셋으로 수신되어 ``Bolt Warranty Invoice Rebilling Parsed`` 로 파싱된다.
+    그래서 비교 기준을 다음과 같이 잡는다.
+
+        baseline = 원본 (이 함수에 들어온 settlement 행)
+        latest   = 재청구 파싱 결과 중 invoice 별 최신 version_number
+
+    재청구본이 있는 invoice_id 에 한해서만 판정하고 다른 invoice 는 건드리지 않는다.
+    금액 비교는 공급자 배분액(50%) 기준으로, 실제 분담액 변화를 그대로 나타낸다.
+
+    이 경로가 없어서 재청구 파일이 수신·분류·파싱까지 정상 처리되어도 Settlement 숫자는
+    계속 원본 그대로였다 (#321819: 원본 115건 / $81,054.66, 재청구 108건 / $73,460.12).
+    """
+    if rebilling.height == 0:
+        return settlement
+
+    required = {
+        "invoice_id",
+        "transaction_id",
+        "version_number",
+        "owt_claim_total",
+        "supplier_allocation_amount_50pct",
+    }
+    missing = required.difference(rebilling.columns)
+    if missing:
+        logger.warning("Rebilling input missing columns %s; skipping", sorted(missing))
+        return settlement
+
+    latest = (
+        rebilling.with_columns(
+            pl.col("invoice_id").cast(pl.Utf8).str.strip_chars().alias("invoice_id"),
+            pl.col("transaction_id").cast(pl.Utf8).str.strip_chars().alias("transaction_id"),
+            pl.col("version_number").cast(pl.Int64, strict=False).alias("version_number"),
+        )
+        .filter(pl.col("invoice_id").is_not_null() & (pl.col("invoice_id") != ""))
+        .filter(pl.col("version_number") == pl.col("version_number").max().over("invoice_id"))
+        .unique(subset=["invoice_id", "transaction_id"], keep="first")
+    )
+
+    revised_invoice_ids = latest.get_column("invoice_id").unique().to_list()
+
+    keyed = latest.select(
+        pl.col("invoice_id").alias("_rb_invoice_id"),
+        pl.col("transaction_id").alias("_rb_transaction_id"),
+        pl.col("version_number").alias("_rb_version"),
+        pl.col("owt_claim_total").cast(pl.Float64, strict=False).alias("_rb_owt"),
+        pl.col("supplier_allocation_amount_50pct").cast(pl.Float64, strict=False).alias("_rb_alloc"),
+        pl.col("source_attachment_name").cast(pl.Utf8).alias("_rb_file"),
+    )
+
+    joined = settlement.with_columns(
+        pl.col("invoice_id").cast(pl.Utf8).str.strip_chars().alias("_rb_invoice_id"),
+        pl.col("transaction_id").cast(pl.Utf8).str.strip_chars().alias("_rb_transaction_id"),
+    ).join(keyed, on=["_rb_invoice_id", "_rb_transaction_id"], how="left")
+
+    in_revised = pl.col("_rb_invoice_id").is_in(revised_invoice_ids)
+    # 재청구 대상 invoice 인데 해당 거래가 최신 버전에 없으면 삭제된 청구건이다.
+    kept = pl.col("_rb_alloc").is_not_null()
+    baseline_alloc = pl.col("supplier_allocation_50pct")
+    latest_alloc = pl.when(kept).then(pl.col("_rb_alloc")).otherwise(pl.lit(0.0))
+    # 이의제기 크레딧으로 이미 판정된 행은 덮어쓰지 않는다 (그 경로가 더 구체적인 결과).
+    target = in_revised & pl.col("match_method").is_null()
+
+    joined = joined.with_columns(
+        pl.when(target & ~kept)
+        .then(pl.lit("REMOVED"))
+        .when(target & ((latest_alloc - baseline_alloc).abs() <= AMOUNT_TOLERANCE))
+        .then(pl.lit("UNCHANGED"))
+        .when(target & (latest_alloc < baseline_alloc))
+        .then(pl.lit("REDUCED"))
+        .when(target)
+        .then(pl.lit("INCREASED"))
+        .otherwise(pl.col("revision_status"))
+        .alias("revision_status"),
+        pl.when(target).then(baseline_alloc).otherwise(pl.col("baseline_amount")).alias("baseline_amount"),
+        pl.when(target).then(latest_alloc).otherwise(pl.col("latest_amount")).alias("latest_amount"),
+        pl.when(target)
+        .then(pl.col("owt_claim_total") - pl.col("_rb_owt").fill_null(0.0))
+        .otherwise(pl.col("gross_reduction"))
+        .alias("gross_reduction"),
+        pl.when(target)
+        .then(baseline_alloc - latest_alloc)
+        .otherwise(pl.col("reduction_after_tf"))
+        .alias("reduction_after_tf"),
+        pl.when(target).then(pl.lit(1, dtype=pl.Int64)).otherwise(pl.col("baseline_version")).alias("baseline_version"),
+        pl.when(target).then(pl.col("_rb_version") + 1).otherwise(pl.col("latest_version")).alias("latest_version"),
+        pl.when(target).then(pl.lit("REBILLING_TRANSACTION_ID")).otherwise(pl.col("match_method")).alias("match_method"),
+        pl.when(target).then(pl.col("_rb_file")).otherwise(pl.col("latest_source_file")).alias("latest_source_file"),
+    )
+
+    marked = joined.filter(target).height
+    removed = joined.filter(target & ~kept).height
+    logger.info(
+        "BOLT General rebilling applied: %d rows over %d invoice(s), %d removed line(s); "
+        "rebilling latest rows=%d",
+        marked,
+        len(revised_invoice_ids),
+        removed,
+        keyed.height,
+    )
+
+    return joined.drop(
+        "_rb_invoice_id", "_rb_transaction_id", "_rb_version", "_rb_owt", "_rb_alloc", "_rb_file"
+    )
+
+
 def _apply_dispute_credit(
     settlement: pl.DataFrame,
     credit: pl.DataFrame,
@@ -937,6 +1050,7 @@ def _build_bolt_action_revision_settlement(
         "Datasets/Customers/GM/1) Bolt/Rebilling History/Bolt Action Dealer Invoice History"
     ),
     bolt_dispute_credit=Input("ri.foundry.main.dataset.b824efac-5f5a-4b46-a4ed-9de79222a8f7"),
+    bolt_general_rebilling=Input("ri.foundry.main.dataset.5e33b346-d9bb-418b-8b92-2fdb038d5b71"),
 )
 def compute(
     output_dataset: LightweightOutput,
@@ -946,11 +1060,17 @@ def compute(
     bolt_action_battery_history: LightweightInput,
     bolt_action_dealer_history: LightweightInput,
     bolt_dispute_credit: LightweightInput,
+    bolt_general_rebilling: LightweightInput,
 ) -> None:
-    # BOLT General 에만 이의제기 크레딧 수령 결과를 표시한다 (VITM 은 해당 내역 없음).
-    bolt = _apply_dispute_credit(
-        _prepare_regular_settlement(bolt_invoice, "BOLT"),
-        bolt_dispute_credit.polars(),
+    # BOLT General 에만 적용한다 (VITM 은 두 내역 모두 없음).
+    # 순서 주의: 이의제기 크레딧이 더 구체적인 결과이므로 먼저 표시하고,
+    # 재청구는 아직 판정되지 않은 행에만 적용한다.
+    bolt = _apply_bolt_general_rebilling(
+        _apply_dispute_credit(
+            _prepare_regular_settlement(bolt_invoice, "BOLT"),
+            bolt_dispute_credit.polars(),
+        ),
+        bolt_general_rebilling.polars(),
     )
     vitm = _prepare_regular_settlement(vitm_invoice, "VITM")
     e101a = _build_e101a_revision_settlement(e101a_invoice_history.polars())
