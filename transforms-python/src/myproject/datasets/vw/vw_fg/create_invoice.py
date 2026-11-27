@@ -147,11 +147,11 @@ def compute(source, invoice_out, invoice_claim_link_out, invoice_project_link_ou
         pl.col("labour_cost_before_tf").sum().alias(Invoice.labor_cost),
         pl.col("additional_cost_before_tf").sum().alias(Invoice.extra_cost),
         pl.col("total_cost_before_tf").sum().alias(Invoice.total_cost),
-        # USD (freight 포함)
-        pl.col("material_cost_before_tf_usd").sum().alias(Invoice.part_cost_usd),
-        pl.col("labour_cost_before_tf_usd").sum().alias(Invoice.labor_cost_usd),
-        pl.col("additional_cost_before_tf_usd").sum().alias(Invoice.extra_cost_usd),
-        pl.col("total_cost_before_tf_usd").sum().alias(Invoice.total_cost_usd),
+        # USD (freight 포함). 환율 없는 행이 있으면 0 이 아니라 null.
+        C.usd_sum_expr("material_cost_before_tf_usd").alias(Invoice.part_cost_usd),
+        C.usd_sum_expr("labour_cost_before_tf_usd").alias(Invoice.labor_cost_usd),
+        C.usd_sum_expr("additional_cost_before_tf_usd").alias(Invoice.extra_cost_usd),
+        C.usd_sum_expr("total_cost_before_tf_usd").alias(Invoice.total_cost_usd),
         pl.concat_list(pl.lit(C.CLAIM_CATEGORY)).alias(Invoice.claim_categories),
         # 통화/환율
         pl.col("currency").first().alias(Invoice.currency_code),

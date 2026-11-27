@@ -224,6 +224,21 @@ VALID_PROJECTS = [
 ]
 
 
+def usd_sum_expr(column: str) -> pl.Expr:
+    """USD 금액 합계. 값 하나라도 비어 있으면(환율 없음) 합계도 비운다.
+
+    Polars ``sum()`` 은 null 을 건너뛰므로 전부 null 이면 0 이 된다.
+    환율이 없는 인보이스가 "US$0" 로 보이지 않도록 null 을 그대로 전파한다.
+    group_by().agg() 안에서 사용한다.
+    """
+    return (
+        pl.when(pl.col(column).null_count() > 0)
+        .then(pl.lit(None, dtype=pl.Float64))
+        .otherwise(pl.col(column).sum())
+        .alias(column)
+    )
+
+
 def project_pk_expr() -> pl.Expr:
     """project_pk: "{customer_id}-{project}" — Project 객체 PK 와 직접 매칭.
 

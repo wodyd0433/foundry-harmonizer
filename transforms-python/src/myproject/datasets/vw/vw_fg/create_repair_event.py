@@ -41,16 +41,16 @@ def compute(source, output):
         pl.col("labor_cost_tf").sum(),
         pl.col("extra_cost_tf").sum(),
         pl.col("total_cost_tf").sum(),
-        # 비용 합산 — USD
-        pl.col("part_cost_usd").sum(),
-        pl.col("labor_cost_usd").sum(),
-        pl.col("extra_cost_usd").sum(),
-        pl.col("total_cost_usd").sum(),
+        # 비용 합산 — USD (환율 없는 claim 이 있으면 0 이 아니라 null)
+        C.usd_sum_expr("part_cost_usd"),
+        C.usd_sum_expr("labor_cost_usd"),
+        C.usd_sum_expr("extra_cost_usd"),
+        C.usd_sum_expr("total_cost_usd"),
         # 비용 합산 — USD post-TF
-        pl.col("part_cost_usd_tf").sum(),
-        pl.col("labor_cost_usd_tf").sum(),
-        pl.col("extra_cost_usd_tf").sum(),
-        pl.col("total_cost_usd_tf").sum(),
+        C.usd_sum_expr("part_cost_usd_tf"),
+        C.usd_sum_expr("labor_cost_usd_tf"),
+        C.usd_sum_expr("extra_cost_usd_tf"),
+        C.usd_sum_expr("total_cost_usd_tf"),
         # 통화/환율 (그룹 내 첫 번째 값 — VW FG 동일 통화)
         pl.col("currency_code").first(),
         pl.col("exchange_rate_to_usd").first(),
