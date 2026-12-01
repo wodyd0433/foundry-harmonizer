@@ -38,6 +38,12 @@ _KNOWN_LABEL_CORRECTIONS: dict[str, str] = {
     # Claims 2026 시트는 TF 협의 중(귀책 미확정, 전부 X590-PENDING) → 이름에 Pending 표기 (2026-10-26 사용자 요청).
     # 협의가 끝나면 이 줄에서 ", Pending"을 빼고 재빌드.
     "PRMAPACK260706": "2026 Pack1 (Claims 2026)",  # 2026-11-05: Pending 표기 제거(사용자 결정, X590 정식 편입)
+    # 2026-12-01 (사용자 결정): 2026 Sample Market 인보이스 3개. 인보이스 날짜순 기본 순번(SM1/SM2/SM3)으로 두면
+    # 새 인보이스(날짜 02-07)가 SM1이 되어 기존 SM1(UK 5600)이 SM2로 밀리므로, 이름에 원본 파일명의 숫자를 붙여 고정한다.
+    # 분할 접미사 " (excl. 22MY+ H441)" 등은 이 이름 뒤에 코드가 자동으로 붙인다.
+    "MRMASM260604": "2026 SM1 5600",  # UK 5600 Modules 31_08 1.xlsx
+    "MRMASM260207": "2026 SM2 832",   # UK Modules 832 1.xlsx
+    "MRMASM260928": "2026 SM3 2175",  # LGES UK Modules (2,175 Scrapped) Summary 1.xlsx
 }
 
 # 2026-10: JLR와 협상이 인보이스 단위가 아니라 구간별로 먼저 진행됨 — Q2/SM1은 "2022 모델연식
