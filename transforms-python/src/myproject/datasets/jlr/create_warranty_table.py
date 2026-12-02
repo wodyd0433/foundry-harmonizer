@@ -43,6 +43,16 @@ def _project_expr() -> pl.Expr:
     return expr
 
 
+# 2026-12-02 (사용자 결정): Rejected 클레임은 ClaimGuard/KPI 공식 계산(project="X590")에서 빼고 Excel 표에서만 보이게 한다.
+# project를 "X590-REJECTED"로 분리하고, Excel에 필요한 일부 룰만 validation_configs/jlr.py에서 이 project에 구독한다.
+# (과거 "X590-PENDING" 분리와 같은 방식. 되돌리려면 이 함수의 rejected 조건을 제거.)
+_REJECTED_PROJECT = "X590-REJECTED"
+
+
+def _project_expr_with_rejected(rejected: pl.Expr) -> pl.Expr:
+    return pl.when(rejected).then(pl.lit(_REJECTED_PROJECT)).otherwise(_project_expr())
+
+
 @transform.using(
     output_dataset=Output(
         "ri.foundry.main.dataset.b6938b84-01bb-4e32-a575-94cae12f777e",
@@ -295,7 +305,8 @@ def compute(
             pl.col("invoice_date").alias(WarrantyClaim.invoice_date),
             # v4.0: SM도 X590으로 통합 (ClaimGuard 표시 통일)
             # SM 전용 룰 제외(part_cost_duplicate, extra_cost_duplicate)는 각 룰 코드에서 처리
-            _project_expr().alias(WarrantyClaim.project),
+            # 2026-12-02: 새 SM 인보이스(832)의 Final_Decision=Rejected는 project를 X590-REJECTED로 분리
+            _project_expr_with_rejected(pl.col("Final_Decision") == "Rejected").alias(WarrantyClaim.project),
             pl.col("Labor_Cost").alias(WarrantyClaim.labor_cost),
             pl.col("Part_Cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
@@ -388,6 +399,8 @@ def compute(
             # 2026-09: JLR 귀책 미확정 건(Cost_category 미분류/Rejected) 여부.
             # pack_enriched.py에서 status='Pending Liability'인 건에 False로 표시됨.
             pl.first("_liability_confirmed"),
+            # 2026-12-02: Pack1(Claims 2026) 분류표의 Rejected → project X590-REJECTED 분리용
+            pl.first("status"),
         )
         .with_columns(
             pl.col("repair_date").str.to_date("%Y-%m-%d", strict=False),
@@ -450,7 +463,8 @@ def compute(
             # "X590"으로 되돌려 정식 편입.
             # 2026-11-05(사용자 결정): Pending 분리 불필요 — 귀책 미확정 건도 X590으로 정식 편입한다.
             # (이전: _liability_confirmed == False → "X590-PENDING". 되돌리려면 이 PR을 revert.)
-            _project_expr().alias(WarrantyClaim.project),
+            # 2026-12-02: status == "Rejected"(PRMAPACK260706 분류표)는 project를 X590-REJECTED로 분리
+            _project_expr_with_rejected(pl.col("status") == "Rejected").alias(WarrantyClaim.project),
             pl.col("labor_cost").alias(WarrantyClaim.labor_cost),
             pl.col("part_cost").alias(WarrantyClaim.part_cost),
             pl.col("extra_cost").alias(WarrantyClaim.extra_cost),
