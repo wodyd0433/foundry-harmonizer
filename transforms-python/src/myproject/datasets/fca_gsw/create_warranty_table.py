@@ -32,7 +32,9 @@ Confirmed mapping (2026-04-07):
   (10) received_date        = null 고정            (GSW에 없음)
   (11) country              = harmonizer_market    (Finland typo 수정 포함)
   (12) market               = market_code
-  (13) invoice_id           = path 파일명에서 월/월 범위 파싱
+  (13) invoice_id           = 1) path 파일명에서 월/월 범위 파싱
+                              2) 실패 시 파일 내 최신 accounting_date 년-월
+                              3) 실패 시 메일 수신일(source_email_date) - 1개월
   (14) invoice_date         = harmonizer_invoice_date (월초 기준일, 100% non-null)
   (15) project              = project              ("GSW")
   (16) labor_cost           = SUM(labor_cost)      from FCA GSW Claim Labor Item
@@ -76,11 +78,44 @@ from ..shared import MILEAGE_TYPE_MAP, repair_shop_id_expr, repair_shop_pk_expr
 
 REPAIR_EVENT_DATE_TOLERANCE_DAYS = 7
 REPAIR_EVENT_MILEAGE_TOLERANCE = 80  # km 단위 (DT/RU 50 miles ≈ 80 km)
-INVOICE_ID_PATTERN = r"_([A-Za-z]+(?:[-_][A-Za-z]+)* \d{4})(?:_|\.xlsx$)"
+# "_<Month> <YYYY>" 또는 "_<Month>-<Month> <YYYY>" 뒤에 숫자가 아닌 문자(또는 끝)가 오면 매칭.
+# 예: "_May 2026_SV.xlsx", "_October 2026_SV(v.2).xlsx", "_November 2026 - SV.xlsx"
+INVOICE_ID_PATTERN = r"_([A-Za-z]+(?:[-_][A-Za-z]+)* \d{4})(?:\D|$)"
+INVOICE_ID_DATE_FORMAT = "%B %Y"  # "November 2026"
+EMAIL_DATE_LENGTH = 10  # ISO "YYYY-MM-DD"
+EMAIL_TO_INVOICE_MONTH_OFFSET = "-1mo"  # 인보이스는 해당 월 마감 후 다음 달 메일로 수신
 
 
-def _invoice_id_from_path(path_column: str = "path") -> pl.Expr:
-    return pl.col(path_column).cast(pl.Utf8).str.extract(INVOICE_ID_PATTERN, 1)
+def _invoice_id_expr(
+    path_column: str = "path",
+    accounting_date_column: str = "accounting_date",
+    email_date_column: str = "source_email_date",
+) -> pl.Expr:
+    """파일(path) 단위로 invoice_id("<Month> <YYYY>")를 정한다.
+
+    1순위: 파일명에서 추출
+    2순위: 같은 파일 내 가장 최신 accounting_date의 년-월
+    3순위: 메일 수신일 - 1개월의 년-월
+    """
+    from_filename = pl.col(path_column).cast(pl.Utf8).str.extract(INVOICE_ID_PATTERN, 1)
+    from_accounting_date = (
+        pl.col(accounting_date_column)
+        .cast(pl.Date, strict=False)
+        .max()
+        .over(path_column)
+        .dt.strftime(INVOICE_ID_DATE_FORMAT)
+    )
+    from_email_date = (
+        pl.col(email_date_column)
+        .cast(pl.Utf8)
+        .str.slice(0, EMAIL_DATE_LENGTH)
+        .str.to_date("%Y-%m-%d", strict=False)
+        .dt.offset_by(EMAIL_TO_INVOICE_MONTH_OFFSET)
+        .max()
+        .over(path_column)
+        .dt.strftime(INVOICE_ID_DATE_FORMAT)
+    )
+    return pl.coalesce(from_filename, from_accounting_date, from_email_date)
 
 
 @transform.using(
@@ -136,9 +171,9 @@ def compute(
         pl.col("Country_ISO_alpha2").alias(WarrantyClaim.country_ISO_alpha2),
         # (13) market: 숫자형 시장 코드
         pl.col("market_code").alias(WarrantyClaim.market),
-        # (13) invoice_id: parse from invoice_filename (path)
+        # (13) invoice_id: 파일명 → 최신 accounting_date 년-월 → 메일일-1개월 순으로 결정
         #      e.g. "LG ES _Batteries HV_May 2026_SV.xlsx" → "May 2026"
-        _invoice_id_from_path("path").alias(WarrantyClaim.invoice_id),
+        _invoice_id_expr().alias(WarrantyClaim.invoice_id),
         # (14) invoice_date: 전처리에서 월초로 정규화한 기준일
         #      - harmonizer_invoice_date: accounting_date와 같은 연월의 1일
         pl.col("harmonizer_invoice_date").alias(WarrantyClaim.invoice_date),
