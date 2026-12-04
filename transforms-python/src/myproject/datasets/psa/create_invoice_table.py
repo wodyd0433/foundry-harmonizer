@@ -57,7 +57,8 @@ def compute(
         pl.col("project").drop_nulls().unique().sort().alias("project"),
         pl.concat_str([pl.lit(Customer.PSA), pl.col("project")], separator="-")
         .drop_nulls().unique().sort().alias("project_pk"),
-        pl.col("invoice_date").first().alias("invoice_date"),
+        # 최신 회계일자(accounting_date) 기준: 최근 들어온 Invoice가 상단에 오도록 max 사용
+        pl.col("invoice_date").max().alias("invoice_date"),
         pl.len().cast(pl.Int64).alias("claim_count"),
         pl.col("labor_cost_tf").sum().alias("labor_cost"),
         pl.col("part_cost_tf").sum().alias("part_cost"),
