@@ -46,7 +46,11 @@ _QTR_EXTRA_COLS = [
     "Mark_up",
 ]
 # Sample Market extra cost columns
-_SM_EXTRA_COLS = ["Handling", "Miscellaneous"]
+# 2026-12-03: "Sundry" 추가 — create_warranty_table.py의 SM extra_cost 합산(_SM_EXTRA_COLS)에는 이미 Sundry가 포함돼
+# (SM 인보이스는 포맷마다 Sundry 또는 Miscellaneous 한쪽만 값이 있어 이중 집계 없음) Warranty Claim.extra_cost와
+# Claim Extra Item 합계가 SM1(MRMASM260604) £1,413.55, 832(MRMASM260207) £1,004.50, MRMASM241231 £94.22 어긋나
+# QMS Export Debit 검산(RECONCILIATION_FAILED)이 실패했다.
+_SM_EXTRA_COLS = ["Handling", "Miscellaneous", "Sundry"]
 
 
 def _build_extra_items(
